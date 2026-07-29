@@ -1,0 +1,14 @@
+        /* Keep the row inputs and the Remove button on one baseline. Embedded
+           inside the Job Edit form, that form's own input styling (block
+           inputs with a bottom margin) was pushing the Remove button out of
+           line with the fields in its row, scope a fix to this table only. */
+        #cs-paint-color-table td { vertical-align: middle; }
+        /* !important: the Job Edit form's own ".job-form input" rule sets
+           margin-bottom: 2rem !important, which was winning over this
+           ID-scoped reset and pushing the Remove button below the row's
+           baseline (the inputs' invisible bottom margin made each cell
+           taller than the visible fields). */
+        #cs-paint-color-table input,
+        #cs-paint-color-table select { margin: 0 !important; vertical-align: middle; }
+        #cs-paint-color-table td:last-child { text-align: right; white-space: nowrap; }
+        #cs-paint-color-table .cs-remove-row { margin: 0; vertical-align: middle; }

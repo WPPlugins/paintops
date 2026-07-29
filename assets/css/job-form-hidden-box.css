@@ -1,0 +1,5 @@
+.hidden-box {
+		  max-height: 0;
+		  overflow: hidden;
+		  transition: max-height 0.3s ease-out, padding 0.3s ease-out;
+		}

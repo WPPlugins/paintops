@@ -1,0 +1,29 @@
+.paintops-situational-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+}
+.paintops-situational-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--po-card-border, #ddd);
+    border-radius: 6px;
+    padding: 10px 12px;
+    background: var(--po-tile-bg, #fafafa);
+    color: var(--po-text, #333);
+    cursor: pointer;
+    font-weight: 500;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.paintops-situational-chip:hover {
+    border-color: var(--po-text-muted, #999);
+}
+.paintops-situational-chip.checked {
+    border-color: var(--po-accent, #0366d6);
+    background: var(--po-accent-soft, #eef5fc);
+}
+.paintops-situational-chip input[type="checkbox"] {
+    flex-shrink: 0;
+    margin: 0;
+}

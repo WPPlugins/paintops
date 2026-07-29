@@ -1,0 +1,14 @@
+.po-guide{background:#fff;border:1px solid #dcdcde;border-left:4px solid #2f5aae;border-radius:6px;padding:14px 20px 18px;margin:14px 0 20px;max-width:940px;}
+.po-guide h2{margin:0 0 8px;font-size:16px;}
+.po-guide p{margin:8px 0;font-size:13px;color:#3c434a;}
+.po-basics{background:#f0f4fb;border-radius:5px;padding:9px 12px;font-size:13px;color:#3c434a;margin:12px 0;}
+.po-perm-table{border-collapse:collapse;width:100%;margin:12px 0 8px;font-size:13px;}
+.po-perm-table th,.po-perm-table td{text-align:left;padding:8px 12px;border-bottom:1px solid #f0f0f1;vertical-align:top;}
+.po-perm-table th{background:#f6f7f7;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:#646970;}
+.po-perm-table td:first-child{font-weight:600;white-space:nowrap;}
+.po-perm-table tr:last-child td{border-bottom:0;}
+.po-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 10px;border-radius:11px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;}
+.po-badge-on{background:#e5f4ea;color:#1a7a43;}
+.po-badge-off{background:#f0f0f1;color:#787c82;}
+.po-finer{font-size:13px;color:#3c434a;margin:8px 0 0;padding-left:18px;}
+.po-finer li{margin:6px 0;}

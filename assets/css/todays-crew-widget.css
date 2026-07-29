@@ -1,0 +1,5 @@
+        .paintops-today-row { padding:8px 0; border-bottom:1px solid #eee; font-size:14px; }
+        .paintops-today-row:last-child { border-bottom:none; }
+        .paintops-today-time { color:#777; font-size:12px; }
+        .paintops-today-worker { display:inline-block; background:#4682B4; color:#fff; font-size:11px; padding:2px 6px; border-radius:4px; margin:4px 4px 0 0; }
+        .paintops-today-off { margin-top:10px; margin-bottom:0; font-size:13px; color:#A26769; }

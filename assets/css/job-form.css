@@ -1,0 +1,26 @@
+.paintops-status-description {
+    background: #f0f6ff;
+    border: 1px solid #cfe0fa;
+    border-radius: 6px;
+    padding: 10px 14px;
+    margin-top: 8px;
+    margin-bottom: 24px;
+    font-size: 13px;
+    color: #444;
+}
+
+    .paintops-scope-area-checks {
+        display: flex;
+        gap: 24px;
+        margin: 4px 0 20px;
+    }
+    .paintops-scope-area-check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+        cursor: pointer;
+    }
+    .paintops-scope-area-check input[type="checkbox"] {
+        margin: 0;
+    }
