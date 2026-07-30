@@ -41,13 +41,27 @@ define('PAINTOPS_EXPENSE_CHECK_DAYS', 60);
 function paintops_get_stale_quotes(): array {
     global $wpdb;
     $jobs_table = paintops_table('jobs');
+    $comm_table = paintops_table('comm_log');
 
+    // A follow-up counts as activity (Mike 2026-07-29): sending the
+    // follow-up email logs comm_type followup_email, and tapping Text
+    // Follow-Up logs text_click through the app-wide data-po-comm
+    // listener, but neither touches jobs.updated_on, so the quote used
+    // to stay flagged right after the owner followed up. Any comm_log
+    // entry for the job inside the stale window now clears it; if the
+    // customer still goes quiet, the quote resurfaces once that
+    // follow-up itself is older than the window.
     return $wpdb->get_results($wpdb->prepare(
-        "SELECT * FROM %i
-         WHERE jobType = 1 AND completed != 1
-           AND updated_on <= DATE_SUB(NOW(), INTERVAL %d DAY)
-         ORDER BY updated_on ASC
-         LIMIT 10", $jobs_table, PAINTOPS_QUOTE_STALE_DAYS)) ?: [];
+        "SELECT j.* FROM %i j
+         WHERE j.jobType = 1 AND j.completed != 1 AND j.not_won != 1
+           AND j.updated_on <= DATE_SUB(NOW(), INTERVAL %d DAY)
+           AND NOT EXISTS (
+               SELECT 1 FROM %i c
+               WHERE c.job_id = j.id
+                 AND c.sent_at > DATE_SUB(NOW(), INTERVAL %d DAY)
+           )
+         ORDER BY j.updated_on ASC
+         LIMIT 10", $jobs_table, PAINTOPS_QUOTE_STALE_DAYS, $comm_table, PAINTOPS_QUOTE_STALE_DAYS)) ?: [];
 }
 
 /**
@@ -151,6 +165,26 @@ function paintops_render_dashboard_alerts(): string {
     // of the section on the same page load. Writes the same job_payments
     // row the Pro Financials form would, so cards/Profits/an eventual
     // upgrade all see a normal payment.
+    // "Archive" POST from the stale-quotes section (Mike 2026-07-29): the
+    // owner knows a quote is dead (customer said no, went elsewhere) and
+    // following up would be pointless. Semantically identical to the
+    // board's "Mark as Not Won" (same not_won flag, same estimate
+    // win-stamp clearing), so the quote leaves this list AND the board's
+    // open Quotes column together, lands in Not Won, and stays counted
+    // in win-rate stats. Reversible from the board's Not Won drawer.
+    $archive_notice = '';
+    if (isset($_POST['paintops_archive_quote'])
+        && function_exists('paintops_user_can_manage') && paintops_user_can_manage()) {
+        $aq_id = (int) ($_POST['job_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
+        if ($aq_id > 0 && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_archive_quote_nonce'] ?? '')), 'paintops_archive_quote_' . $aq_id)) {
+            $wpdb->update(paintops_table('jobs'), ['not_won' => 1], ['id' => $aq_id, 'jobType' => 1], ['%d'], ['%d', '%d']);
+            if (function_exists('paintops_clear_estimate_win_stamp')) {
+                paintops_clear_estimate_win_stamp($aq_id);
+            }
+            $archive_notice = 'Quote archived as Not Won. Find it again in the job board\'s Not Won column.';
+        }
+    }
+
     $paid_notice = '';
     if (isset($_POST['paintops_mark_job_paid'])
         && function_exists('paintops_user_can_manage') && paintops_user_can_manage()
@@ -186,7 +220,7 @@ function paintops_render_dashboard_alerts(): string {
     $is_free = !function_exists('paintops_pro_active') || !paintops_pro_active();
     $unpaid_jobs = ($can_view_financials && $is_free) ? paintops_get_unpaid_completed_jobs() : [];
 
-    if (empty($stale_quotes) && empty($missing_expenses) && empty($unpaid_invoices) && empty($unpaid_jobs) && $paid_notice === '') {
+    if (empty($stale_quotes) && empty($missing_expenses) && empty($unpaid_invoices) && empty($unpaid_jobs) && $paid_notice === '' && $archive_notice === '') {
         return '';
     }
 
@@ -194,6 +228,21 @@ function paintops_render_dashboard_alerts(): string {
     // literal <style> block in the captured template below
     // (assets/css/dashboard-alerts.css).
     paintops_enqueue_style('dashboard-alerts');
+    // Optimistic dismissal (Mike 2026-07-29): the server-side comm_log
+    // exclusion above only takes effect on the NEXT page load, so fade
+    // the row out immediately when a follow-up link in this card is
+    // tapped. Email follow-up navigates away (compose screen), Text
+    // stays on the page, so this mainly covers the sms: link.
+    paintops_add_inline_script(
+        "document.addEventListener('click', function (e) {" .
+        "var a = e.target && e.target.closest ? e.target.closest('.paintops-alerts-card [data-po-comm]') : null;" .
+        "if (!a) { return; }" .
+        "var row = a.closest('.paintops-alert-row');" .
+        "if (!row) { return; }" .
+        "row.style.transition = 'opacity .6s ease';" .
+        "setTimeout(function () { row.style.opacity = '0.35'; }, 150);" .
+        "});"
+    );
 
     ob_start();
     ?>
@@ -202,6 +251,10 @@ function paintops_render_dashboard_alerts(): string {
 
         <?php if ($paid_notice !== '') : ?>
             <div class="paintops-notice is-success" style="margin:0 0 10px;"><?php echo esc_html($paid_notice); ?></div>
+        <?php endif; ?>
+
+        <?php if ($archive_notice !== '') : ?>
+            <div class="paintops-notice is-success" style="margin:0 0 10px;"><?php echo esc_html($archive_notice); ?></div>
         <?php endif; ?>
 
         <?php if (!empty($unpaid_jobs)) :
@@ -293,10 +346,17 @@ function paintops_render_dashboard_alerts(): string {
                                 $alert_sms_phone = preg_replace('/[^0-9+]/', '', $job->custPhone);
                                 $alert_sms_href = 'sms:' . $alert_sms_phone . '?&body=' . rawurlencode($alert_sms_text);
                             ?>
-                                | <a href="<?php echo esc_attr($alert_sms_href); ?>">Text Follow-Up</a>
+                                | <a href="<?php echo esc_attr($alert_sms_href); ?>" data-po-comm="text" data-po-job="<?php echo (int) $job->id; ?>" data-po-recipient="<?php echo esc_attr($alert_sms_phone); ?>" data-po-src="Needs Your Attention">Text Follow-Up</a>
                             <?php endif; ?>
                         <?php elseif ($alert_estimate) : ?>
                             &middot; <span class="paintops-alert-flag">no email on file</span> &middot; <a href="<?php echo esc_url(paintops_admin_url(['editEid' => (int) $job->id])); ?>">Add contact info</a>
+                        <?php endif; ?>
+                        <?php if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()) : ?>
+                            &middot; <form method="post" style="display:inline;margin:0;" onsubmit="return confirm('Archive this quote as Not Won? It leaves this list and moves to the job board\'s Not Won column (reversible there).');">
+                                <?php wp_nonce_field('paintops_archive_quote_' . (int) $job->id, 'paintops_archive_quote_nonce'); ?>
+                                <input type="hidden" name="job_id" value="<?php echo (int) $job->id; ?>">
+                                <button type="submit" name="paintops_archive_quote" value="1" style="background:none;border:none;padding:0;margin:0;font:inherit;cursor:pointer;text-decoration:underline;color:var(--po-text-muted,#667581);" title="For a quote you know is dead: hides it here and marks it Not Won on the board.">Archive</button>
+                            </form>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>

@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.265
+Stable tag: 1.0.267
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,13 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.267 =
+* Jobs dashboard: quotes you know are dead can now be archived straight from Needs Your Attention; Archive marks the quote Not Won (same as the job board action, reversible there) and Not Won quotes no longer appear in the stale-quotes list.
+
+= 1.0.266 =
+* Jobs dashboard: sending a follow-up email or tapping Text Follow-Up now clears the quote from Needs Your Attention (any logged communication inside the stale window counts as activity, and the quote resurfaces if the customer stays quiet past it). The dashboard Text Follow-Up tap is also logged to the job's communications like everywhere else.
+* Pro: new one-time welcome screen shown after activation with what's new and first setup steps.
 
 = 1.0.265 =
 * Time Off: the Year/Month/Day row now carries its 3-column layout inline, so it renders identically on every site regardless of stylesheet load order (it previously collided with the 4-column address-row definition and could render 4-up on some themes).
