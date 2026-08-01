@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.267
+Stable tag: 1.0.269
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,12 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.269 =
+* Pro: Google review requests. Set your Google review link and a default email under Settings, and the Jobs page suggests completed jobs whose customers haven't been asked yet, with a preview-and-edit compose screen, one-click dismiss, and every send logged to the job's communications.
+
+= 1.0.268 =
+* Pro: after upgrading from the free version, the leftover deactivated free copy is now removed automatically (with a confirmation notice). No data is affected.
 
 = 1.0.267 =
 * Jobs dashboard: quotes you know are dead can now be archived straight from Needs Your Attention; Archive marks the quote Not Won (same as the job board action, reversible there) and Not Won quotes no longer appear in the stale-quotes list.

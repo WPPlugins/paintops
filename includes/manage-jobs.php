@@ -1758,6 +1758,14 @@ else{
         }
     }
 
+    // Google review request compose/preview screen (premium; the render
+    // function only exists in the Pro build, so the free build falls
+    // straight through to the normal Jobs page).
+    $review_compose_id = intval($_GET['reviewCompose'] ?? 0);
+    if ($review_compose_id > 0 && function_exists('paintops_render_review_compose_page')) {
+        paintops_render_review_compose_page($review_compose_id);
+    }
+
     // ===================================================
     // Generate form
     // ===================================================
@@ -2644,6 +2652,8 @@ foreach (($past_jobs ?: []) as $pj) {
 			paintops_render_setup_banner();
 		}
 		echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		// Review Requests card, premium build only (see pro-services.php).
+		echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		echo wp_kses((function_exists('paintops_render_todays_crew_widget') ? paintops_render_todays_crew_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		echo wp_kses((function_exists('paintops_render_quote_stats_widget') ? paintops_render_quote_stats_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
