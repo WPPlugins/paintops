@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.269
+Stable tag: 1.0.270
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,9 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.270 =
+* Quotes now carry a validity date (default 30 days, configurable under Business Settings, 0 disables). The valid-until date prints at the bottom of the quote, and once it passes, the customer accept page stops taking online acceptances and invites the customer to request updated pricing. Already-accepted quotes are never affected.
 
 = 1.0.269 =
 * Pro: Google review requests. Set your Google review link and a default email under Settings, and the Jobs page suggests completed jobs whose customers haven't been asked yet, with a preview-and-edit compose screen, one-click dismiss, and every send logged to the job's communications.

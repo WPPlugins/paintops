@@ -4,7 +4,7 @@
  * Plugin Name: PaintOps
  * Plugin URI: https://paintoperations.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.0.269
+ * Version: 1.0.270
  * Author: PaintOps
  * Author URI: https://paintoperations.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.0.269' );
+    define( 'PAINTOPS_VERSION', '1.0.270' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -2408,6 +2408,46 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_quote_terms() : string {
         $terms = get_option( 'paintops_quote_terms', '' );
         return ( is_string( $terms ) ? trim( $terms ) : '' );
+    }
+
+    // Days a quote stays valid, from Business Settings; 0 disables expiration.
+    function paintops_quote_valid_days() : int {
+        return max( 0, (int) get_option( 'paintops_quote_valid_days', 30 ) );
+    }
+
+    // Pseudo-local end-of-day expiration timestamp for an estimate, null when disabled.
+    function paintops_quote_expiration_ts(  $estimate  ) : ?int {
+        $days = paintops_quote_valid_days();
+        if ( $days <= 0 || empty( $estimate->createdOn ) ) {
+            return null;
+        }
+        $created = strtotime( (string) $estimate->createdOn );
+        if ( !$created ) {
+            return null;
+        }
+        $exp = $created + $days * DAY_IN_SECONDS;
+        return $exp - $exp % DAY_IN_SECONDS + (DAY_IN_SECONDS - 1);
+    }
+
+    // True when an unaccepted estimate is past its validity window.
+    function paintops_quote_is_expired(  $estimate  ) : bool {
+        if ( !empty( $estimate->accepted ) ) {
+            return false;
+        }
+        $exp = paintops_quote_expiration_ts( $estimate );
+        return null !== $exp && current_time( 'timestamp' ) > $exp;
+    }
+
+    // The printed valid-until line; '' when disabled or already accepted.
+    function paintops_quote_validity_line(  $estimate, string $quote_word = 'quote'  ) : string {
+        if ( !empty( $estimate->accepted ) ) {
+            return '';
+        }
+        $exp = paintops_quote_expiration_ts( $estimate );
+        if ( null === $exp ) {
+            return '';
+        }
+        return 'This ' . $quote_word . ' is valid until ' . gmdate( 'F j, Y', $exp ) . '.';
     }
 
     /**
@@ -5482,6 +5522,8 @@ if ( function_exists( 'paintops_fs' ) ) {
             // save AND on output. Saving an empty box is a deliberate "show
             // no terms" (stores '', distinct from never-saved null).
             update_option( 'paintops_quote_terms', wp_kses_post( wp_unslash( $_POST['paintops_quote_terms'] ?? '' ) ) );
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
+            update_option( 'paintops_quote_valid_days', max( 0, (int) ($_POST['paintops_quote_valid_days'] ?? 30) ) );
             echo '<div class="notice notice-success"><p>Company profile saved.</p></div>';
         }
         // Vehicle & Mileage save, premium build only.
@@ -5943,6 +5985,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $quote_terms_saved = get_option( 'paintops_quote_terms', null );
         $quote_terms_value = ( $quote_terms_saved === null ? paintops_quote_terms_starter() : (string) $quote_terms_saved );
         echo '<tr><th scope="row"><label for="paintops_quote_terms">Quote Terms &amp; Conditions</label></th><td>' . '<textarea id="paintops_quote_terms" name="paintops_quote_terms" rows="10" class="large-text" style="font-size:13px;">' . esc_textarea( $quote_terms_value ) . '</textarea>' . '<p class="description">Shown on every customer quote page (expandable, above the signature line) and on the printable quote. ' . (( $quote_terms_saved === null ? '<strong>This starter text is NOT live yet</strong> - edit it (fill the [bracketed] parts) and Save to publish it. ' : '' )) . 'Clear the box and Save to show no terms. Have an attorney review your final wording; this starter is not legal advice.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="paintops_quote_valid_days">Quote Valid For (days)</label></th><td>' . '<input type="number" id="paintops_quote_valid_days" name="paintops_quote_valid_days" min="0" step="1" value="' . (int) paintops_quote_valid_days() . '" style="width:90px;">' . '<p class="description">Quotes print a valid-until date this many days after creation, and the customer accept page stops taking online acceptances once it passes. Set 0 to disable expiration.</p></td></tr>';
         echo '</table>';
         echo '<p><button type="submit" name="paintops_save_company_profile" value="1" class="button button-primary">Save Company Profile</button></p>';
         echo '</form>';

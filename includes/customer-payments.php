@@ -160,6 +160,10 @@ function paintops_handle_public_quote_request() : void {
     }
     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- presence check only, compared against fixed values, the raw value is never output or stored
     if ( isset( $_POST['paintops_accept_quote'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_accept_nonce'] ?? '' ) ), 'paintops_accept_quote_' . $est_id ) ) {
+        if ( function_exists( 'paintops_quote_is_expired' ) && paintops_quote_is_expired( $estimate ) ) {
+            paintops_render_customer_quote_shell( '<h1>This quote has expired</h1><p>Prices can change over time, so this quote can no longer be accepted online. Please reply to the email it came in, or give us a call, and we\'ll be happy to refresh it for you.</p>' );
+            exit;
+        }
         paintops_process_quote_accept( $estimate, $job );
         exit;
     }
@@ -545,6 +549,14 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
            the page auto-refreshes into the Deposit Paid state. */
         ?>
     <?php 
+    } elseif ( function_exists( 'paintops_quote_is_expired' ) && paintops_quote_is_expired( $estimate ) ) {
+        ?>
+        <p><span class="paintops-status-badge">Expired</span></p>
+        <p>This quote expired on <?php 
+        echo esc_html( gmdate( 'F j, Y', (int) paintops_quote_expiration_ts( $estimate ) ) );
+        ?>. Prices can change over time, so it can no longer be accepted online.</p>
+        <p>Want updated pricing? Use the email or phone link below and we'll refresh it for you.</p>
+    <?php 
     } else {
         ?>
         <?php 
@@ -607,6 +619,18 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             ?></div>
             </details>
             <p style="font-size:12px;color:#777;margin:0 0 4px;">By accepting you agree to the Terms &amp; Conditions above.</p>
+            <?php 
+            $paintops_cp_validity = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
+            ?>
+            <?php 
+            if ( $paintops_cp_validity !== '' ) {
+                ?>
+                <p style="font-size:12px;color:#777;margin:0 0 4px;"><?php 
+                echo esc_html( $paintops_cp_validity );
+                ?></p>
+            <?php 
+            }
+            ?>
             <?php 
         }
         ?>
@@ -1001,6 +1025,10 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
     paintops_render_quote_body_fragment( $estimate, $job, true );
     ?>
   <?php 
+    $quote_validity_full = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
+    if ( $quote_validity_full !== '' ) {
+        echo '<div style="margin-top:22px;font-size:12px;color:#555;">' . esc_html( $quote_validity_full ) . '</div>';
+    }
     // Terms & Conditions in FULL on the printable/formal page (v1.0.105),
     // this is the document a GC files, so no collapsing here.
     $quote_terms_full = ( function_exists( 'paintops_quote_terms' ) ? paintops_quote_terms() : '' );

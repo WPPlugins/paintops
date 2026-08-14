@@ -1785,6 +1785,11 @@ if (!empty($d_jobID)){
 				// (Mike 2026-07-22). Only when no terms are configured does the
 				// old one-line generic disclaimer render as a fallback (worded
 				// with the record's own Quote/Estimate/Bid word).
+				$paintopsValidityEst = (object) ['createdOn' => $createdOn, 'accepted' => $d_accepted];
+				$paintopsValidityLine = function_exists('paintops_quote_validity_line') ? paintops_quote_validity_line($paintopsValidityEst, strtolower($paintopsQuoteWord)) : '';
+				if ($paintopsValidityLine !== '') {
+					echo '<div style="margin-top:22px;font-size:12px;color:#555;">' . esc_html($paintopsValidityLine) . '</div>';
+				}
 				$paintopsStaffTerms = function_exists('paintops_quote_terms') ? paintops_quote_terms() : '';
 				if ($paintopsStaffTerms !== '') {
 					echo '<div style="margin-top:28px;border-top:1px solid #ddd;padding-top:16px;">'
@@ -1793,7 +1798,7 @@ if (!empty($d_jobID)){
 						. '</div>';
 				} elseif ($isBid != 1) {
 					echo '<div style="font-size: 10px; color: #555; border-top: 1px solid #ccc; padding-top: 10px; margin-top: 40px;">'
-						. '<p style="margin: 0;">Legal Disclaimer: This ' . esc_html(strtolower($paintopsQuoteWord)) . ' is valid for 30 days. Change requests may impact the price of this ' . esc_html(strtolower($paintopsQuoteWord)) . '. Scheduling is subject to change depending on environmental conditions.</p>'
+						. '<p style="margin: 0;">Legal Disclaimer: Change requests may impact the price of this ' . esc_html(strtolower($paintopsQuoteWord)) . '. Scheduling is subject to change depending on environmental conditions.</p>'
 						. '</div>';
 				}
 			  ?>
