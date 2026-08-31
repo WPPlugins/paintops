@@ -319,11 +319,19 @@ function paintops_pwa_footer(): void {
     if (!paintops_pwa_is_app_page()) {
         return;
     }
+    // Some render paths (a few estimates/financials routes) reached here
+    // without the head enqueue having fired, printing this markup with no
+    // stylesheet: the banner then showed a false offline message on every
+    // load (found 2026-08-31 walkthrough). Two defenses: enqueue here too
+    // (late styles still print in the footer, and enqueues are idempotent)
+    // and inline display:none so the markup is invisible until the JS
+    // toggles it via the stylesheet's !important is-visible rules.
+    paintops_pwa_enqueue_assets();
     ?>
-<div id="paintops-offline-banner" role="status" aria-live="polite">
+<div id="paintops-offline-banner" role="status" aria-live="polite" style="display:none">
   You are offline. Showing saved job info; changes cannot be saved until you reconnect.
 </div>
-<button id="paintops-install-chip" type="button" aria-label="Install PaintOps app">
+<button id="paintops-install-chip" type="button" aria-label="Install PaintOps app" style="display:none">
   <span>Install PaintOps</span><span class="pi-x" data-role="dismiss">&times;</span>
 </button>
 <?php

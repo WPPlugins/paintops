@@ -212,7 +212,16 @@ if ($postAction=='addEstimate'
 		}
 		else{
 			$newEstId = intval($wpdb->insert_id);
-			echo '<div class="paintops-notice is-success">' . esc_html($paintopsSaveDocWord) . ' #' . (int) $newEstId . ' was added. You can <a href="' . esc_url(paintops_admin_url(['estimates' => 1, 'viewID' => $newEstId])) . '">view it now</a> or convert it to a PDF to send to the customer.</div>';
+			// The old one-line banner sat alone on an otherwise empty page and
+			// its convert-to-PDF mention was not even a link (2026-08-31
+			// walkthrough). Give the three real next steps as actions instead;
+			// printing and PDF live on the document view behind Open.
+			echo '<div class="paintops-notice is-success">' . esc_html($paintopsSaveDocWord) . ' #' . (int) $newEstId . ' was added.</div>';
+			echo '<p style="margin:14px 0 0;">'
+				. '<a class="paintops-btn paintops-btn-primary" href="' . esc_url(paintops_admin_url(['estimates' => 1, 'viewID' => $newEstId])) . '">Open ' . esc_html($paintopsSaveDocWord) . '</a>'
+				. ' <a class="paintops-btn paintops-btn-secondary" style="margin-left:8px;" href="' . esc_url(paintops_admin_url(['estimates' => 1, 'csaction' => 'send', 'getEstId' => (int) $newEstId])) . '">Email It to the Customer</a>'
+				. ' <a style="margin-left:12px;" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $jobID])) . '">Back to the job</a>'
+				. '</p>';
 			// Update job with estimate ID
 
 			if (!empty($newEstId)) {
@@ -641,7 +650,7 @@ $itemizeHasData = ($slot1CountsAsItemizeData && (float) $supplyCost1 > 0)
     || !empty($supplyExtraItems);
 
 ?>
-<b style="color:#2f5aae;font-size:125%;padding-top:24px;">Create a New Quote For <a target="_blank" href="?viewEid=<?php echo (int) $getJobID; ?>">Job #<?php echo esc_html("$getJobID $fullWorkTitle"); ?></a></b><br>
+<b style="color:#2f5aae;font-size:125%;padding-top:24px;">Create a New Quote For <a target="_blank" href="<?php echo paintops_href(['viewEid' => (int) $getJobID]); ?>">Job #<?php echo esc_html("$getJobID $fullWorkTitle"); ?></a></b><br>
 <?php if (!empty($paintops_carried_forward_quote)): ?>
 <div class="paintops-notice is-success" style="margin-top:8px;">Prefilled from this job's most recent quote so you can adjust it. Saving creates a new quote and leaves the previous one intact.</div>
 <?php endif; ?>
@@ -1009,7 +1018,8 @@ paintops_enqueue_script(
         <strong>Click to Itemize Expenses</strong> <span style="color:#777;">and/or Provide a Total Below</span>
     </div>
 
-    <div id="quote1" style="<?php echo esc_attr($itemizeHasData ? 'display:block;' : 'display:none;'); ?>margin-top:14px;">
+    <?php // Always collapsed on page load (Mike 2026-08-31); the header click or a calculator Add to Quote opens it. ?>
+    <div id="quote1" style="display:none;margin-top:14px;">
 		<div class="addr-row">
 			<div>
 			<label for="supplyDesc1">[1] Total <?php echo esc_html($laborWord); ?> Description</label>
@@ -1203,16 +1213,31 @@ if (!isset($_POST['send_email'])) {
 
 	// Plain-text email body (concatenation, no heredoc, per wp.org review
 	// guidance).
+	// Signature from the parts that actually exist (2026-08-31): with no
+	// user name and no company profile yet, the old fixed lines produced
+	// a bare "Best regards," followed by blanks in every email sent
+	// before setup was finished. Fall back to the display name and the
+	// site title so the email always signs off as somebody.
+	$paintops_sender_name = trim("$first_name $last_name");
+	if ($paintops_sender_name === '') {
+		$paintops_sender_name = (string) $current_user->display_name;
+	}
+	$paintops_company_display = trim((string) ($company['name'] ?? ''));
+	if ($paintops_company_display === '') {
+		$paintops_company_display = (string) get_bloginfo('name');
+	}
+	$paintops_signature_lines = [];
+	foreach ([$paintops_sender_name, $paintops_company_display, trim((string) ($company['phone'] ?? '')), trim((string) ($company['email'] ?? '')), trim((string) $companyWebsiteHost)] as $paintops_sig_line) {
+		if ($paintops_sig_line !== '') {
+			$paintops_signature_lines[] = $paintops_sig_line;
+		}
+	}
 	$message = "Hi $custFirst,\n\n"
 		. "Here is your {$jobCatN1} for the work at $custServiceAddress.\n\n"
 		. "If you have any questions, feel free to reach out - I'm happy to help.\n\n"
 		. "{$accept_instructions}\n\n"
 		. "Best regards,\n\n"
-		. "$first_name $last_name\n"
-		. "{$company['name']}\n"
-		. "{$company['phone']}\n"
-		. "{$company['email']}\n"
-		. "{$companyWebsiteHost}";
+		. implode("\n", $paintops_signature_lines);
 	$message = stripslashes($message);
 	// Opt-in credit line at the very bottom of the email (plain text;
 	// shown only when the admin enabled it, see paintops_show_powered_by()).
@@ -1359,7 +1384,20 @@ if (!isset($_POST['send_email'])) {
 			}
 
 		} else {
-			echo "<div class=\"notice notice-error\"><p>Failed to send email to " . esc_html($to) . ".</p></div>";
+			// A failed wp_mail used to dead-end the whole flow with one bare
+			// line (2026-08-31 walkthrough). Cheap hosts often ship with no
+			// working mail service, so hand the owner the customer link to
+			// send themselves and say what to fix.
+			$paintops_fail_est_id = absint(wp_unslash($_GET['getEstId'] ?? 0));
+			$paintops_fail_link = ($paintops_fail_est_id > 0 && function_exists('paintops_customer_quote_url'))
+				? paintops_customer_quote_url($paintops_fail_est_id)
+				: '';
+			echo "<div class=\"notice notice-error\"><p><strong>The email to " . esc_html($to) . " could not be sent.</strong> This usually means the site's hosting has no mail service configured; an SMTP plugin normally fixes it.</p>";
+			if ($paintops_fail_link !== '') {
+				echo "<p>The customer link still works. Copy it and text or email it yourself:</p>";
+				echo "<p><input type=\"text\" readonly value=\"" . esc_attr($paintops_fail_link) . "\" style=\"width:100%;max-width:560px;\"></p>";
+			}
+			echo "<p>You can also use the Text " . esc_html($sendDocWord) . " option from the " . esc_html($sendDocWordLower) . " page.</p></div>";
 		}
 	}
 
@@ -1484,7 +1522,7 @@ if (!empty($d_jobID)){
 		$followupNonce = wp_create_nonce('paintops_send_followup_' . (int) $d_jobID);
 		// Links to the compose/preview screen (2026-07-21); the send
 		// itself happens from that form's POST, never from a bare GET.
-		$followupEmailItem = '<a href="?followupCompose=' . (int) $d_jobID . '"><span class="dashicons dashicons-email" aria-hidden="true"></span>Send Follow-Up Email</a>';
+		$followupEmailItem = '<a href="' . paintops_href(['followupCompose' => (int) $d_jobID]) . '"><span class="dashicons dashicons-email" aria-hidden="true"></span>Send Follow-Up Email</a>';
 
 		if (!empty($d_custPhone)) {
 			$followupJobForSms = (object) ['custFirst' => $d_custFirst, 'custLast' => ''];
@@ -1502,13 +1540,13 @@ if (!empty($d_jobID)){
 	// with no recipient. When contact info is missing, the status badge
 	// below points staff to add it.
 	$emailQuoteLink = !empty($d_custEmail)
-		? '<a href="?estimates=1&amp;csaction=send&amp;getEstId=' . (int) $viewID . '"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Email ' . esc_html($d_docWord) . '</a>'
+		? '<a href="' . paintops_href(['estimates' => 1, 'csaction' => 'send', 'getEstId' => (int) $viewID]) . '"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Email ' . esc_html($d_docWord) . '</a>'
 		: '';
 
 	// More Actions panel items (the less-frequent actions, one tap behind
 	// the gear, same treatment as the Job View page).
 	$moreItemsHtml = $followupEmailItem . $followupTextItem
-		. '<a href="?estimates=1&amp;csaction=create&amp;jobID=' . (int) $d_jobID . '"><span class="dashicons dashicons-update" aria-hidden="true"></span>Replace ' . esc_html($d_docWord) . '</a>';
+		. '<a href="' . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $d_jobID]) . '"><span class="dashicons dashicons-update" aria-hidden="true"></span>Replace ' . esc_html($d_docWord) . '</a>';
 
 	// "Opened" status + missing-contact nudge, shown as small badges just
 	// above the action row. See paintops_mark_quote_viewed() in
@@ -1544,7 +1582,7 @@ if (!empty($d_jobID)){
 	if (empty($d_custEmail)) { $missingContact[] = 'email'; }
 	if (empty($d_custPhone)) { $missingContact[] = 'phone'; }
 	if (!empty($missingContact)) {
-		$statusBadgesHtml .= '<span class="job-badge job-badge-muted">No ' . esc_html(implode(' or ', $missingContact)) . ' on file - <a href="?editEid=' . (int) $d_jobID . '">Add contact info</a></span>';
+		$statusBadgesHtml .= '<span class="job-badge job-badge-muted">No ' . esc_html(implode(' or ', $missingContact)) . ' on file - <a href="' . paintops_href(['editEid' => (int) $d_jobID]) . '">Add contact info</a></span>';
 	}
 }
 	$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table('estimates'), $viewID));
@@ -1609,7 +1647,7 @@ if (!empty($d_jobID)){
 			<?php $d_recordLabel = function_exists('paintops_job_record_label')
 				? paintops_job_record_label((int) ($d_jobType ?? 1), (int) ($d_isBid ?? 0), (string) ($d_quoteLabel ?? 'quote'))
 				: 'Job'; ?>
-			<a href="?viewEid=<?php echo (int) $d_jobID; ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($d_recordLabel); ?></a>
+			<a href="<?php echo paintops_href(['viewEid' => (int) $d_jobID]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($d_recordLabel); ?></a>
 			<div class="paintops-quote-toolbar" style="max-width:700px;margin:24px auto 0;">
 				<?php if ($statusBadgesHtml !== '') : ?>
 					<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;"><?php echo wp_kses($statusBadgesHtml, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>

@@ -339,7 +339,7 @@ function paintops_render_dashboard_alerts(): string {
                         <?php if ($custName !== '') : ?> &middot; <?php echo esc_html($custName); ?><?php endif; ?>
                         <span class="paintops-alert-flag">(<?php echo esc_html((string) $days); ?> days, no update)</span>
                         <?php if ($alert_estimate && !empty($job->custEmail) && $alert_followup_eligible) : ?>
-                            &middot; <a href="?followupCompose=<?php echo (int) $job->id; ?>">Send Follow-Up Email</a>
+                            &middot; <a href="<?php echo paintops_href(['followupCompose' => (int) $job->id]); ?>">Send Follow-Up Email</a>
                             <?php if (!empty($job->custPhone) && function_exists('paintops_followup_template') && function_exists('paintops_render_followup_placeholders')) :
                                 $alert_template = paintops_followup_template();
                                 $alert_sms_text = paintops_render_followup_placeholders($alert_template['sms_body'], $job, $alert_estimate);

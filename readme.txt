@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.270
+Stable tag: 1.0.275
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,32 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.275 =
+* Fixed: many in-app links (Create Quote in More Actions, calendar month arrows, back links, save banners, and others) could land on the site's blog page on sites using plain permalinks. Every link now carries the app page with it.
+* Fixed: the Jobs page rows squeezed the job title to almost nothing inside themes with a normal content column. Rows now adapt to the width of their own card.
+* Fixed: a false "You are offline" banner and an unstyled Install PaintOps button could appear at the bottom of some screens.
+* Fixed: new quotes printed the paint color confirmation paragraph twice in the Exclusions. The duplicate starter clause is removed and already-saved notes are cleaned up automatically on update.
+* Improved: if the quote email fails to send (common on hosting without a mail service), the screen now explains why and shows the customer's accept link to copy and send yourself.
+* Improved: after saving a quote you now get Open, Email It to the Customer, and Back to the Job actions instead of a bare one-line notice.
+* Fixed: the customer accept page now always shows the accept-by date, even before Quote Terms are saved.
+* Changed: the Complete / Not Complete pill on the job view now submits a form instead of following a link, so browser prefetching can never flip a job's status.
+* Fixed: on the free plan, the Collect link on finished unpaid jobs goes to the job's Mark as Paid action instead of an upgrade screen. Pro still goes straight to the Payments log.
+* Fixed: quote emails and review request emails no longer show blank spots before the business profile is filled in. The signature and business name fall back to the site title.
+* Changed: the itemize section on the quote form starts collapsed.
+
+= 1.0.274 =
+* The Complete / Not Complete toggle on the job view now redirects to a clean URL after saving, so browser refresh or Back can never flip it again, and the app tells page-caching plugins never to cache its screens for logged-in users (a cached copy could show a job's old status after a change).
+* The Jobs page's Collect link on unpaid finished jobs now opens the job's Financials page instead of the job view.
+
+= 1.0.273 =
+* The Jobs page has a new default view: clean rows grouped into Active Jobs, Quotes Out, and Wrapping Up, in the same order every day, with crew, dates, amounts, quote viewed/quiet states, and one-click follow-ups. The classic three-column board is still there via the Switch to Board view link at the bottom of the page.
+
+= 1.0.272 =
+* A fresh coat for the whole app: modern type, softer corners, and cleaner card surfaces across every screen and every theme. The Seaside theme also gets a soft page background so cards stand out, and its secondary text regains a readable muted tone.
+
+= 1.0.271 =
+* Pro: job receipt coversheets opened from a Business-page tax year now limit their expense lines and attached receipts to that year, so year-straddling jobs print a clean per-year filing bundle (undated entries stay included, and whole-job Profit Summary figures are labeled as such).
 
 = 1.0.270 =
 * Quotes now carry a validity date (default 30 days, configurable under Business Settings, 0 disables). The valid-until date prints at the bottom of the quote, and once it passes, the customer accept page stops taking online acceptances and invites the customer to request updated pricing. Already-accepted quotes are never affected.

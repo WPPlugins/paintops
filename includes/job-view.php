@@ -235,8 +235,8 @@ function paintops_job_action_items(object $row): array {
         : 'Quote';
     $quoteLabel = $has_quote ? "View {$docWord}" : "Create {$docWord}";
     $quoteUrl = $has_quote
-        ? ('?estimates=1&viewID=' . (int) $row->estimateID)
-        : ('?estimates=1&csaction=create&jobID=' . $job_id);
+        ? paintops_admin_url(['estimates' => 1, 'viewID' => (int) $row->estimateID])
+        : paintops_admin_url(['estimates' => 1, 'csaction' => 'create', 'jobID' => $job_id]);
 
     // The record label itself is now "Request" pre-conversion (see
     // paintops_job_record_label), so no suffix logic needed anymore.
@@ -255,11 +255,11 @@ function paintops_job_action_items(object $row): array {
         ],
         [
             'key' => 'expense', 'icon' => 'dashicons-media-spreadsheet', 'label' => 'Add Expense',
-            'url' => '?jobAddReceipt=' . $job_id, 'show' => $can_add_expense,
+            'url' => paintops_admin_url(['jobAddReceipt' => $job_id]), 'show' => $can_add_expense,
         ],
         [
             'key' => 'photos', 'icon' => 'dashicons-format-status', 'label' => 'Notes & Photos',
-            'url' => '?jobPhotos=' . $job_id, 'show' => $can_add_photos,
+            'url' => paintops_admin_url(['jobPhotos' => $job_id]), 'show' => $can_add_photos,
         ],
         [
             // "Job Financials", ABOVE Create Quote (Mike 2026-07-23), the
@@ -270,7 +270,7 @@ function paintops_job_action_items(object $row): array {
             // the nav's Profits/Vehicle/Business items use (Mike 2026-07-22),
             // so nothing in More Actions looks free that isn't.
             'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
-            'url' => '?jobFinancials=' . $job_id, 'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
+            'url' => paintops_admin_url(['jobFinancials' => $job_id]), 'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
         ],
         [
             'key' => 'quote', 'icon' => 'dashicons-media-document', 'label' => $quoteLabel,
@@ -278,11 +278,11 @@ function paintops_job_action_items(object $row): array {
         ],
         [
             'key' => 'edit', 'icon' => 'dashicons-edit', 'label' => $editLabel,
-            'url' => '?editEid=' . $job_id, 'show' => $is_staff,
+            'url' => paintops_admin_url(['editEid' => $job_id]), 'show' => $is_staff,
         ],
         [
             'key' => 'callback', 'icon' => 'dashicons-calendar-alt', 'label' => 'Add Callback / Punchlist',
-            'url' => '?scheduleFollowUp=' . $job_id, 'show' => $is_staff,
+            'url' => paintops_admin_url(['scheduleFollowUp' => $job_id]), 'show' => $is_staff,
         ],
         [
             // 'comm' marks a CUSTOMER-contact action: both action-item
@@ -545,10 +545,16 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     $pvCompleteClass = $pvCompleteIsOn ? 'job-badge-complete-yes' : 'job-badge-complete-no';
     $pvCompleteLabel = $pvCompleteIsOn ? 'Complete' : 'Not Complete';
     if ($is_staff && (int) $row->jobType === 2 && function_exists('paintops_user_can_manage') && paintops_user_can_manage()) {
-        $pvToggleUrl = wp_nonce_url(paintops_admin_url(['viewEid' => (int) $row->id, 'paintopsToggleComplete' => 1]), 'paintops_toggle_complete_' . (int) $row->id);
+        // A tiny POST form styled as the same pill (2026-08-31): the old
+        // GET link could be prefetched or double-requested, toggling the
+        // job twice in a row so nothing seemed to stick (Mike's 1.0.273
+        // stale-state report). Forms are never prefetched.
         $pvConfirm = $pvCompleteIsOn ? 'Mark this job as NOT complete?' : 'Mark this job complete?';
         $pvTitle = $pvCompleteIsOn ? 'Click to mark as not complete' : 'Click to mark complete';
-        $isCompleted = '<a class="job-badge ' . $pvCompleteClass . '" style="margin-left:8px;vertical-align:middle;text-decoration:none;cursor:pointer;" href="' . esc_url($pvToggleUrl) . '" title="' . esc_attr($pvTitle) . '" onclick="return confirm(' . esc_attr(wp_json_encode($pvConfirm)) . ');">' . $pvCompleteLabel . '</a>';
+        $isCompleted = '<form method="post" action="' . esc_url(paintops_admin_url(['viewEid' => (int) $row->id])) . '" style="display:inline;margin:0;" onsubmit="return confirm(' . esc_attr(wp_json_encode($pvConfirm)) . ');">'
+            . wp_nonce_field('paintops_toggle_complete_' . (int) $row->id, 'paintops_toggle_nonce', true, false)
+            . '<button type="submit" name="paintopsToggleComplete" value="1" class="job-badge ' . $pvCompleteClass . '" style="margin-left:8px;vertical-align:middle;cursor:pointer;border:none;font-family:inherit;" title="' . esc_attr($pvTitle) . '">' . $pvCompleteLabel . '</button>'
+            . '</form>';
     } elseif ((int) $row->jobType === 2) {
         $isCompleted = '<span class="job-badge ' . $pvCompleteClass . '" style="margin-left:8px;vertical-align:middle;">' . $pvCompleteLabel . '</span>';
     } else {
@@ -658,13 +664,13 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     $customerPhFm = function_exists('paintops_format_phone_number') ? paintops_format_phone_number((string) $row->custPhone, 1) : esc_html($row->custPhone);
 
     if ($row->estimateID > 0) {
-        $estLink = '<a href="?estimates=1&viewID=' . (int) $row->estimateID . '">' . (int) $row->estimateID . '</a>';
+        $estLink = '<a href="' . paintops_href(['estimates' => 1, 'viewID' => (int) $row->estimateID]) . '">' . (int) $row->estimateID . '</a>';
     } else {
-        $estLink = '<a href="?estimates=1&csaction=create&jobID=' . (int) $row->id . '">None</a>';
+        $estLink = '<a href="' . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $row->id]) . '">None</a>';
     }
 
     $invoiceLink = $row->invoiceID > 0
-        ? '<a href="?invoices=1&viewID=' . (int) $row->invoiceID . '">' . (int) $row->invoiceID . '</a>'
+        ? '<a href="' . paintops_href(['invoices' => 1, 'viewID' => (int) $row->invoiceID]) . '">' . (int) $row->invoiceID . '</a>'
         : 'None';
 
     if (function_exists('paintops_maps_api_key') && paintops_maps_api_key() !== '') {

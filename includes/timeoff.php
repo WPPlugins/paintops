@@ -131,7 +131,7 @@ if (isset($_POST['addTimeOff'])
 				// (int) casts (wp.org review 2026-07-20): sanitize_text_field
 				// keeps quote characters, so raw POST values could break out
 				// of the href attribute; month/year are numbers, cast them.
-				echo "<div style=\"color:green\">Time off was added to the schedule. Confirm by <a href=\"?calendar=1&cmonth=" . (int) $startMonth . "&cyear=" . (int) $startYear . "\">viewing the calendar</a>.</div>";
+				echo "<div style=\"color:green\">Time off was added to the schedule. Confirm by <a href=\"" . paintops_href(['calendar' => 1, 'cmonth' => (int) $startMonth, 'cyear' => (int) $startYear]) . "\">viewing the calendar</a>.</div>";
 			
 		}
 	}

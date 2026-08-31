@@ -63,9 +63,9 @@ function paintops_app_themes(): array {
                 '--po-btn2-bg'         => '#fff',
                 '--po-positive'        => '#1e7e34',
                 '--po-negative'        => '#c0392b',
-                '--po-radius'          => '8px',
-                '--po-radius-sm'       => '6px',
-                '--po-radius-xs'       => '4px',
+                '--po-radius'          => '12px',
+                '--po-radius-sm'       => '10px',
+                '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '20px',
                 '--po-nav-bg'          => 'var(--nv-primary-accent, #4682B4)',
                 '--po-nav-active'      => '#B8AF7B',
@@ -117,9 +117,9 @@ function paintops_app_themes(): array {
                 '--po-btn2-bg'         => '#1d232b',
                 '--po-positive'        => '#4ec06d',
                 '--po-negative'        => '#ff7a6b',
-                '--po-radius'          => '8px',
-                '--po-radius-sm'       => '6px',
-                '--po-radius-xs'       => '4px',
+                '--po-radius'          => '12px',
+                '--po-radius-sm'       => '10px',
+                '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '20px',
                 '--po-nav-bg'          => '#34567a',
                 '--po-nav-active'      => '#8f8551',
@@ -399,9 +399,9 @@ input[type="text"], input[type="email"], input[type="date"], input[type="number"
                 '--po-btn2-bg'         => '#ffffff',
                 '--po-positive'        => '#1e7e34',
                 '--po-negative'        => '#c0392b',
-                '--po-radius'          => '8px',
-                '--po-radius-sm'       => '6px',
-                '--po-radius-xs'       => '4px',
+                '--po-radius'          => '12px',
+                '--po-radius-sm'       => '10px',
+                '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '18px',
                 '--po-nav-bg'          => '#14213d',
                 // Black active pill (white label = 21:1), a bold retro anchor.
@@ -440,8 +440,8 @@ body, body.paintops-app-canvas { background: #ededed; }
                 // main ink, effectively REMOVING the fade on this theme
                 // (his words: remove these completely). Other themes keep
                 // their own values.
-                '--po-text-muted'      => '#2b3440',
-                '--po-text-soft'       => '#2b3440',
+                '--po-text-muted'      => '#5b6673',
+                '--po-text-soft'       => '#6b7684',
                 '--po-card-bg'         => '#ffffff',
                 '--po-card-border'     => '#d7e3ec',
                 '--po-card-shadow'     => '0 1px 3px rgba(41,50,65,.06)',
@@ -456,9 +456,9 @@ body, body.paintops-app-canvas { background: #ededed; }
                 '--po-btn2-bg'         => '#ffffff',
                 '--po-positive'        => '#1e7e34',
                 '--po-negative'        => '#c0392b',
-                '--po-radius'          => '10px',
-                '--po-radius-sm'       => '8px',
-                '--po-radius-xs'       => '6px',
+                '--po-radius'          => '12px',
+                '--po-radius-sm'       => '10px',
+                '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '20px',
                 '--po-nav-bg'          => '#3D5A80',
                 // Coral (#EE6C4D) active pill, the signature coastal pop.
@@ -483,7 +483,7 @@ body, body.paintops-app-canvas { background: #ededed; }
             // body-prefixed selector outguns the bar's own
             // 3-class !important rule, which prints later in the document.
             'css'         => '
-body, body.paintops-app-canvas { background: #ffffff; }
+body, body.paintops-app-canvas { background: #f4f6f9; }
 body .paintops-appbar .pab-item.is-active { background: #f2fbfd !important; color: #293241 !important; }
 ',
         ],
@@ -515,9 +515,9 @@ body .paintops-appbar .pab-item.is-active { background: #f2fbfd !important; colo
                 '--po-btn2-bg'         => '#ffffff',
                 '--po-positive'        => '#1e7e34',
                 '--po-negative'        => '#c0392b',
-                '--po-radius'          => '8px',
-                '--po-radius-sm'       => '6px',
-                '--po-radius-xs'       => '4px',
+                '--po-radius'          => '12px',
+                '--po-radius-sm'       => '10px',
+                '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '18px',
                 '--po-nav-bg'          => '#5C6B73',
                 '--po-nav-active'      => '#253237',

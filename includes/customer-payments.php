@@ -620,17 +620,20 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             </details>
             <p style="font-size:12px;color:#777;margin:0 0 4px;">By accepting you agree to the Terms &amp; Conditions above.</p>
             <?php 
-            $paintops_cp_validity = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
-            ?>
+        }
+        ?>
             <?php 
-            if ( $paintops_cp_validity !== '' ) {
-                ?>
+        // Outside the Terms guard (2026-08-31 walkthrough): the accept-by date must show even before the owner has saved any Terms, since acceptance is blocked after it passes.
+        ?>
+            <?php 
+        $paintops_cp_validity = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
+        ?>
+            <?php 
+        if ( $paintops_cp_validity !== '' ) {
+            ?>
                 <p style="font-size:12px;color:#777;margin:0 0 4px;"><?php 
-                echo esc_html( $paintops_cp_validity );
-                ?></p>
-            <?php 
-            }
-            ?>
+            echo esc_html( $paintops_cp_validity );
+            ?></p>
             <?php 
         }
         ?>

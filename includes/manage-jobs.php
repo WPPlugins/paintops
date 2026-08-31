@@ -1598,10 +1598,10 @@ else{
 				$bannerIsStaff = paintops_user_can_manage();
 				if ($bannerIsStaff) {
 					$quoteLinkHtml = ($bannerEstimateId > 0)
-						? " <a href=\"?estimates=1&viewID={$bannerEstimateId}\">View {$bannerDocWord} Document</a>"
-						: " <a href=\"?estimates=1&csaction=create&jobID={$savedJobId}\">Create {$bannerDocWord}</a>";
+						? " <a href=\"" . paintops_href(['estimates' => 1, 'viewID' => (int) $bannerEstimateId]) . "\">View {$bannerDocWord} Document</a>"
+						: " <a href=\"" . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $savedJobId]) . "\">Create {$bannerDocWord}</a>";
 				} elseif (function_exists('paintops_user_can_create_quote') && paintops_user_can_create_quote($savedJobId)) {
-					$quoteLinkHtml = " <a href=\"?estimates=1&csaction=create&jobID={$savedJobId}\">Create {$bannerDocWord}</a>";
+					$quoteLinkHtml = " <a href=\"" . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $savedJobId]) . "\">Create {$bannerDocWord}</a>";
 				} else {
 					$quoteLinkHtml = '';
 				}
@@ -1616,12 +1616,12 @@ else{
 					if (function_exists('paintops_save_job_paint_colors_from_post')) {
 						paintops_save_job_paint_colors_from_post($editJobId);
 					}
-					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$editJobId} was updated. <a href=\"?viewEid={$editJobId}\">View it here</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$editJobId} was updated. <a href=\"" . paintops_href(['viewEid' => (int) $editJobId]) . "\">View it here</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 
 				} elseif ($bannerIsStaff) {
-					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"?viewEid={$savedJobId}\">View it</a> or <a href=\"?editEid={$savedJobId}\">edit it</a> if you need to make changes.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a> or <a href=\"" . paintops_href(['editEid' => (int) $savedJobId]) . "\">edit it</a> if you need to make changes.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 				} else {
-					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"?viewEid={$savedJobId}\">View it</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 				}
 
 				// The Save button is fixed to the footer, so after a submit the
@@ -1713,7 +1713,7 @@ else{
                         ]);
                     }
                     echo "<div class=\"paintops-notice is-success\">Follow-up email sent to " . esc_html($followup_job->custEmail) . ".</div>";
-                    echo '<a href="?viewEid=' . (int) $followup_job->id . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View Job</a>';
+                    echo '<a href="' . paintops_href(['viewEid' => (int) $followup_job->id]) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View Job</a>';
                     if (!is_admin()) { get_footer(); exit; }
                 } else {
                     echo "<div style=\"color:red\">The email could not be sent. Check your site's email settings and try again.</div>";
@@ -1748,7 +1748,7 @@ else{
                         </p>
                         <p>
                             <button type="submit" name="paintops_send_followup" value="1" class="paintops-btn paintops-btn-primary">Send Follow-Up Email</button>
-                            <a href="?viewEid=<?php echo (int) $followup_job->id; ?>" class="paintops-back-link" style="margin-left:10px;"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>Cancel</a>
+                            <a href="<?php echo paintops_href(['viewEid' => (int) $followup_job->id]); ?>" class="paintops-back-link" style="margin-left:10px;"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>Cancel</a>
                         </p>
                     </form>
                 </div>
@@ -2405,7 +2405,7 @@ foreach (($past_jobs ?: []) as $pj) {
 					$onJobs = '';
 					if ($resultsC) {
 						foreach ($resultsC as $rowC) {
-							$onJobs .= " Job <a href=\"?viewEid=".$rowC->id."\" target=\"_blank\" rel=\"noopener noreferrer\">#".$rowC->id."</a>";
+							$onJobs .= " Job <a href=\"" . paintops_href(['viewEid' => (int) $rowC->id]) . "\" target=\"_blank\" rel=\"noopener noreferrer\">#".$rowC->id."</a>";
 						}
 					}
 					if (!empty($onJobs)){
@@ -2550,15 +2550,30 @@ foreach (($past_jobs ?: []) as $pj) {
 		// Jobs only; runs BEFORE the row fetch so the page renders the new
 		// state. The worker-facing Mark Complete flow (one-way, emails the
 		// office) is separate and unchanged.
-		if (isset($_GET['paintopsToggleComplete'])
+		// POST, not GET (2026-08-31): a state-changing GET link could be
+		// fired by link prefetchers or duplicated requests, silently
+		// flipping the job and flipping it right back, which matches the
+		// stale-state symptom Mike reported on 1.0.273. A form post is
+		// never prefetched.
+		if (isset($_POST['paintopsToggleComplete'])
 			&& paintops_user_can_manage()
-			&& wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'] ?? '')), 'paintops_toggle_complete_' . $getJobID)) {
+			&& wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_toggle_nonce'] ?? '')), 'paintops_toggle_complete_' . $getJobID)) {
 			$toggleRow = $wpdb->get_row($wpdb->prepare("SELECT id, jobType, completed FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $getJobID));
 			if ($toggleRow && (int) $toggleRow->jobType === 2) {
 				$toggleNew = ((int) $toggleRow->completed === 1) ? 0 : 1;
 				$wpdb->update(paintops_table('jobs'), ['completed' => $toggleNew], ['id' => $getJobID], ['%d'], ['%d']);
-				echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">' . ($toggleNew === 1 ? 'Marked complete.' : 'Marked as not complete.') . '</div>';
+				// Redirect-after-write (2026-08-31, Mike's stale-state report):
+				// landing back on a CLEAN ?viewEid= URL means refresh/back can
+				// never re-fire the toggle, and the fresh param defeats any
+				// page cache holding the old state (paired with the new
+				// DONOTCACHEPAGE guard in paintops_enqueue_app_style()).
+				wp_safe_redirect(paintops_admin_url(['viewEid' => $getJobID, 'completeToggled' => $toggleNew === 1 ? 'yes' : 'no']));
+				exit;
 			}
+		}
+		if (isset($_GET['completeToggled'])) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only notice flag set by the nonce-verified toggle redirect above, value compared against fixed strings
+			echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">' . (sanitize_key(wp_unslash($_GET['completeToggled'])) === 'yes' ? 'Marked complete.' : 'Marked as not complete.') . '</div>';
 		}
 
 		// (The free-tier "Mark as Paid" action lived here 1.0.140-1.0.144;
@@ -2651,11 +2666,21 @@ foreach (($past_jobs ?: []) as $pj) {
 		if (function_exists('paintops_render_setup_banner')) {
 			paintops_render_setup_banner();
 		}
+		if (function_exists('paintops_handle_jobs_view_toggle')) {
+			paintops_handle_jobs_view_toggle();
+		}
 		echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		// Review Requests card, premium build only (see pro-services.php).
 		echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		echo wp_kses((function_exists('paintops_render_todays_crew_widget') ? paintops_render_todays_crew_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-		echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		// Rows view (2026-08-31 redesign) is the default; the board stays
+		// available behind the toggle. See includes/job-rows.php.
+		if (function_exists('paintops_jobs_view') && paintops_jobs_view() === 'rows' && function_exists('paintops_render_job_rows')) {
+			echo wp_kses(paintops_render_job_rows(), paintops_kses_allowed_html(), paintops_kses_protocols());
+		} else {
+			echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses('<div style="margin:10px 0 0;font-size:13.5px;">' . (function_exists('paintops_render_jobs_view_toggle') ? paintops_render_jobs_view_toggle() : '') . '</div>', paintops_kses_allowed_html(), paintops_kses_protocols());
+		}
 		echo wp_kses((function_exists('paintops_render_quote_stats_widget') ? paintops_render_quote_stats_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 	}
 
@@ -2997,7 +3022,7 @@ function paintops_render_job_search_page(): string {
 					: '';
 				$po_tpl_html = "<div class=\"job-card\">
 				<div class=\"job-card-header\">
-				<a href='?viewEid={$row->id}'><b class=\"job-title\">{$isJobType} #{$row->id} {$fullWorkTitle}</b></a>
+				<a href='" . paintops_href(['viewEid' => (int) $row->id]) . "'><b class=\"job-title\">{$isJobType} #{$row->id} {$fullWorkTitle}</b></a>
 				<div class=\"job-card-badges\">
 				  <span class=\"job-badge {$badgeClass}\">{$isJobType}</span>{$cardVisitBadge}
 				  <span class=\"job-badge {$completedBadgeClass}\">{$completedLabel}</span>

@@ -4,7 +4,7 @@
  * Plugin Name: PaintOps
  * Plugin URI: https://paintoperations.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.0.270
+ * Version: 1.0.275
  * Author: PaintOps
  * Author URI: https://paintoperations.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.0.270' );
+    define( 'PAINTOPS_VERSION', '1.0.275' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -341,6 +341,10 @@ if ( function_exists( 'paintops_fs' ) ) {
      * router's design-system require sites.
      */
     function paintops_enqueue_app_style() : void {
+        // The app is per-user dynamic; page caches must never serve it stale.
+        if ( is_user_logged_in() && !defined( 'DONOTCACHEPAGE' ) ) {
+            define( 'DONOTCACHEPAGE', true );
+        }
         $handle = 'paintops-app';
         if ( !wp_style_is( $handle, 'registered' ) ) {
             wp_register_style(
@@ -1930,6 +1934,19 @@ if ( function_exists( 'paintops_fs' ) ) {
             if ( $note === '' ) {
                 continue;
             }
+            // Both starter categories shipped the same note so migrating each one made two identical clauses that then printed the same paragraph twice on every quote.
+            $note_already_exists = false;
+            foreach ( $clauses as $existing_clause ) {
+                if ( trim( (string) ($existing_clause['disclaimer'] ?? '') ) === $note ) {
+                    $note_already_exists = true;
+                    break;
+                }
+            }
+            if ( $note_already_exists ) {
+                $categories[$cat_id]['quote_note'] = '';
+                $migrated_any = true;
+                continue;
+            }
             $clauses[$next_id] = [
                 'label'      => ($cat['name'] ?? 'Category') . ' Note',
                 'disclaimer' => $note,
@@ -1944,6 +1961,81 @@ if ( function_exists( 'paintops_fs' ) ) {
             update_option( 'paintops_job_categories', $categories );
         }
         update_option( 'paintops_quote_notes_migrated', 1 );
+    }
+
+    // One-time cleanup for sites that already ran the migration above before it skipped duplicate texts and so carry two identical clauses that print the same paragraph twice on every new quote.
+    function paintops_dedupe_situational_clauses() : void {
+        if ( get_option( 'paintops_situational_deduped', false ) ) {
+            return;
+        }
+        $saved = get_option( 'paintops_scope_situational', null );
+        if ( is_array( $saved ) && !empty( $saved ) ) {
+            $seen_texts = [];
+            $removed_any = false;
+            foreach ( $saved as $clause_key => $clause ) {
+                $clause_text = trim( (string) ($clause['disclaimer'] ?? '') );
+                if ( $clause_text !== '' && isset( $seen_texts[$clause_text] ) ) {
+                    unset($saved[$clause_key]);
+                    $removed_any = true;
+                    continue;
+                }
+                $seen_texts[$clause_text] = true;
+            }
+            if ( $removed_any ) {
+                update_option( 'paintops_scope_situational', $saved );
+            }
+        }
+        paintops_scrub_repeated_scope_paragraphs();
+        update_option( 'paintops_situational_deduped', 1 );
+    }
+
+    // Collapses back-to-back identical paragraphs in saved scope notes since records created while the duplicate clause existed have the doubled text baked into the row itself.
+    function paintops_collapse_repeated_paragraphs(  string $text  ) : string {
+        $normalized = str_replace( ["\r\n", "\r"], "\n", $text );
+        $paragraphs = preg_split( '/\\n{2,}/', $normalized );
+        $kept = [];
+        foreach ( $paragraphs as $paragraph ) {
+            $trimmed = trim( $paragraph );
+            if ( $trimmed !== '' && !empty( $kept ) && trim( end( $kept ) ) === $trimmed ) {
+                continue;
+            }
+            $kept[] = $paragraph;
+        }
+        return implode( "\n\n", $kept );
+    }
+
+    // One-time row scrub run with the clause dedupe above and covered by the same option guard.
+    function paintops_scrub_repeated_scope_paragraphs() : void {
+        global $wpdb;
+        $scrub_targets = [[
+            'table' => paintops_table( 'jobs' ),
+            'pk'    => 'id',
+        ], [
+            'table' => paintops_table( 'estimates' ),
+            'pk'    => 'estID',
+        ]];
+        foreach ( $scrub_targets as $target ) {
+            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT %i AS pk, scope_notes FROM %i WHERE scope_notes IS NOT NULL AND scope_notes != ''", $target['pk'], $target['table'] ) );
+            if ( !$rows ) {
+                continue;
+            }
+            foreach ( $rows as $row ) {
+                $cleaned = paintops_collapse_repeated_paragraphs( (string) $row->scope_notes );
+                if ( $cleaned !== (string) $row->scope_notes ) {
+                    $wpdb->update(
+                        $target['table'],
+                        [
+                            'scope_notes' => $cleaned,
+                        ],
+                        [
+                            $target['pk'] => $row->pk,
+                        ],
+                        ['%s'],
+                        ['%d']
+                    );
+                }
+            }
+        }
     }
 
     /**
@@ -3647,6 +3739,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         paintops_migrate_missing_columns();
         paintops_migrate_resource_post_type();
         paintops_migrate_category_quote_notes_to_situational();
+        paintops_dedupe_situational_clauses();
         paintops_migrate_default_category_scope_components();
         paintops_migrate_job_photos_nullable_attachment();
         paintops_seed_default_options();
@@ -4157,6 +4250,11 @@ if ( function_exists( 'paintops_fs' ) ) {
             return admin_url( 'admin.php?' . http_build_query( array_merge( $base_args, $args ) ) );
         }
         return paintops_app_url( $args );
+    }
+
+    // Escaped app URL for hrefs so in-app links keep the app page on plain permalinks.
+    function paintops_href(  array $args  ) : string {
+        return esc_url( paintops_admin_url( $args ) );
     }
 
     /**
@@ -7048,6 +7146,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/crew-profit.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/trade-calculators.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-pipeline.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/job-rows.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/todays-crew-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';

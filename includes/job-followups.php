@@ -113,7 +113,7 @@ function paintops_render_followups_section($row, bool $is_staff): string {
                 ? paintops_job_record_label((int) $parent_row->jobType, 0, 'quote')
                 : (((int) $parent_row->jobType === 2) ? 'Job' : 'Request');
             $parent_cat = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $parent_row->jobCat, 0) : '';
-            echo wp_kses('<p style="margin-top:14px;"><strong>Follow-up for:</strong> <a href="?viewEid=' . (int) $parent_job_id . '">'
+            echo wp_kses('<p style="margin-top:14px;"><strong>Follow-up for:</strong> <a href="' . paintops_href(['viewEid' => (int) $parent_job_id]) . '">'
                 . esc_html($parent_type) . ' #' . (int) $parent_job_id . ' ' . esc_html(trim($parent_cat . ' ' . $parent_row->jobTitle))
                 . '</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols());
         }
@@ -127,7 +127,7 @@ function paintops_render_followups_section($row, bool $is_staff): string {
             $status = ((int) $f->completed === 1) ? ' - <span style="color:green;">Done</span>' : '';
             $billable = ((int) $f->is_billable === 1) ? 'billable' : 'free/warranty';
             $snippet = wp_trim_words(stripslashes((string) $f->jobDesc), 12);
-            echo wp_kses('<li style="margin-bottom:8px;"><a href="?viewEid=' . (int) $f->id . '">' . esc_html($f_date) . '</a> '
+            echo wp_kses('<li style="margin-bottom:8px;"><a href="' . paintops_href(['viewEid' => (int) $f->id]) . '">' . esc_html($f_date) . '</a> '
                 . $badge . ' - ' . esc_html($billable) . $status
                 . '<br><span style="color:#777;">' . esc_html($snippet) . '</span></li>', paintops_kses_allowed_html(), paintops_kses_protocols());
         }
@@ -281,14 +281,14 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
         && (!function_exists('paintops_once_check') || paintops_once_check())) {
         $result = paintops_save_followup_from_post($parent_job_id, $parent);
         if ($result['success']) {
-            echo '<a href="?viewEid=' . (int) $parent_job_id . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($parent_type) . ' #' . (int) $parent_job_id . '</a>';
-            echo '<div style="color:green;margin-bottom:14px;">Follow-up scheduled. <a href="?viewEid=' . (int) $result['new_id'] . '">View it here</a>.</div>';
+            echo '<a href="' . paintops_href(['viewEid' => (int) $parent_job_id]) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($parent_type) . ' #' . (int) $parent_job_id . '</a>';
+            echo '<div style="color:green;margin-bottom:14px;">Follow-up scheduled. <a href="' . paintops_href(['viewEid' => (int) $result['new_id']]) . '">View it here</a>.</div>';
             return; // Don't re-render the entry form after a successful save.
         }
         echo '<div style="color:red;margin-bottom:14px;">' . esc_html($result['message']) . '</div>';
     }
     ?>
-    <a href="?viewEid=<?php echo (int) $parent_job_id; ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($parent_type); ?> #<?php echo (int) $parent_job_id; ?></a>
+    <a href="<?php echo paintops_href(['viewEid' => (int) $parent_job_id]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($parent_type); ?> #<?php echo (int) $parent_job_id; ?></a>
     <h2>Schedule a Callback / Punch List Visit</h2>
     <?php
     // $include_scheduled=false: $parent's startYear/startTime is the

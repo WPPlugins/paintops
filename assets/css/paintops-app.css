@@ -24,6 +24,37 @@
   box-sizing: border-box;
 }
 
+/* App-wide type (2026-08-31 visual refresh). One stack through --po-font
+ * so a theme (or a future bundled webfont in assets/vendor/fonts) can
+ * swap the face in one place. The default is the modern system stack:
+ * zero payload, no remote font host (the wp.org review already made us
+ * remove every remote call once, not walking that back), crisp on every
+ * device. Same scoping trick as the border-box reset above, the app's
+ * own class prefixes, so the host theme's pages are untouched; form
+ * controls need the explicit inherit, they never inherit font by default. */
+.job-form, .paintops-appbar,
+[class^="paintops-"], [class*=" paintops-"],
+[class^="po-"], [class*=" po-"],
+[class^="pab-"], [class*=" pab-"],
+[class^="pbn-"], [class*=" pbn-"],
+[class^="cs-"], [class*=" cs-"],
+[class^="veh-"], [class*=" veh-"],
+[class^="rl-"], [class*=" rl-"],
+.addr-row {
+  font-family: var(--po-font, -apple-system, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif);
+}
+.job-form button, .job-form input, .job-form select, .job-form textarea,
+[class^="paintops-"] button, [class*=" paintops-"] button,
+[class^="paintops-"] input, [class*=" paintops-"] input,
+[class^="paintops-"] select, [class*=" paintops-"] select,
+[class^="paintops-"] textarea, [class*=" paintops-"] textarea,
+[class^="cs-"] button, [class*=" cs-"] button,
+[class^="cs-"] input, [class*=" cs-"] input,
+[class^="cs-"] select, [class*=" cs-"] select,
+[class^="cs-"] textarea, [class*=" cs-"] textarea {
+  font-family: inherit;
+}
+
 /* Form-submission notice banners, a full-width mint-green row on success and
  * a red row on error, shown after a POST reloads the page. Replaces the old
  * plain colored-text notices (was color:green / color:#b00) app-wide, so a
@@ -51,7 +82,8 @@
  * entirely). Deliberately h2 (Mike's call). */
 .po-screen-title {
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--po-heading, #2f5aae);
   margin: 6px 0 16px;
   line-height: 1.25;
@@ -1340,4 +1372,59 @@ header.entry-header h1,
   font-size: 15px !important;
   font-weight: 600;
   cursor: pointer;
+}
+
+
+/* Rows-based Jobs home (2026-08-31 redesign, includes/job-rows.php).
+ * Grouped row lists: uppercase section labels, one card per section,
+ * a fixed grid per row (status / job / crew or meta / date or action /
+ * money) so the page scans identically every day. All colors ride the
+ * --po-* theme variables. */
+.po-jrows-head { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 8px; }
+.po-jrows-head:first-child { margin-top: 6px; }
+.po-jrows-label { font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--po-heading, #2f5aae); }
+.po-jrows-meta { font-size: 13px; font-weight: 600; color: var(--po-text-muted, #667581); }
+.po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 12px); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); overflow: hidden; container-type: inline-size; }
+.po-jrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
+.po-jrow:first-child { border-top: none; }
+.po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
+.po-jrow-status { font-size: 12.5px; font-weight: 700; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.po-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--po-text-soft, #9aa5b1); }
+.po-dot-green { background: var(--po-positive, #1a7f37); }
+.po-dot-blue { background: var(--po-accent, #3D5A80); }
+.po-dot-amber { background: #d97706; }
+.po-dot-gray { background: var(--po-text-soft, #9aa5b1); }
+.po-jrow-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.po-jrow-title { font-weight: 700; font-size: 14.5px; color: var(--po-heading, #2f5aae); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-jrow-title:hover { text-decoration: underline; }
+.po-jrow-sub { font-size: 13px; color: var(--po-text-muted, #667581); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-jrow-cell { font-size: 13.5px; color: var(--po-text, #2b3440); }
+.po-jrow-cell a { font-weight: 700; }
+.po-jrow-money { font-size: 13.5px; font-weight: 700; color: var(--po-heading, #2f5aae); text-align: right; white-space: nowrap; }
+.po-jrow-due { color: var(--po-negative, #c0392b); }
+.po-jrow-dim { color: var(--po-text-soft, #9aa5b1); }
+.po-jrow-crew { display: inline-flex; }
+.po-jrow-avatar { width: 27px; height: 27px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
+.po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
+.po-jrow-avatar-more { background: var(--po-tile-bg, #eef2f6); color: var(--po-text-muted, #667581); }
+.po-jrows-foot { margin: 18px 0 4px; font-size: 13.5px; display: flex; align-items: center; gap: 10px; }
+.po-jrows-foot a { font-weight: 700; }
+.po-jrows-sep { color: var(--po-text-soft, #c3cad3); }
+@media (max-width: 900px) {
+  .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-jrow-status { order: 1; }
+  .po-jrow-money { order: 2; }
+  .po-jrow-main { order: 3; grid-column: 1 / -1; }
+  .po-jrow-cell { order: 4; }
+}
+/* Themes with a normal content column give the card ~640px even on desktop,
+ * which starved the 1fr title cell to nothing. Collapse by the CARD's own
+ * width so the rows read correctly inside any theme (the viewport rule above
+ * stays as the fallback for browsers without container queries). */
+@container (max-width: 760px) {
+  .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-jrow-status { order: 1; }
+  .po-jrow-money { order: 2; }
+  .po-jrow-main { order: 3; grid-column: 1 / -1; }
+  .po-jrow-cell { order: 4; }
 }

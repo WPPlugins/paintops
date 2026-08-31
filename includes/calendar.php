@@ -171,11 +171,16 @@ $nextYear = $currentMonth == 12 ? $currentYear + 1 : $currentYear;
 // the mobile-scroll markup further down) so the two never drift,
 // round circular arrow buttons flanking the month/year, rather than
 // plain "<<"/">>" text sized however the theme's <h1> happens to be.
-$calendarCrewParam = $calendarCrewId > 0 ? '&crew=' . $calendarCrewId : '';
+$calendarPrevArgs = ['calendar' => 1, 'cmonth' => $prevMonth, 'cyear' => $prevYear];
+$calendarNextArgs = ['calendar' => 1, 'cmonth' => $nextMonth, 'cyear' => $nextYear];
+if ($calendarCrewId > 0) {
+    $calendarPrevArgs['crew'] = $calendarCrewId;
+    $calendarNextArgs['crew'] = $calendarCrewId;
+}
 $calendarNavHtml = "<div class='calendar-nav'>"
-    . "<a class='calendar-nav-arrow' href='?calendar=1&cmonth=$prevMonth&cyear=$prevYear$calendarCrewParam' aria-label='Previous month'>&#8592;</a>"
+    . "<a class='calendar-nav-arrow' href='" . paintops_href($calendarPrevArgs) . "' aria-label='Previous month'>&#8592;</a>"
     . "<h1>$monthName $currentYear</h1>"
-    . "<a class='calendar-nav-arrow' href='?calendar=1&cmonth=$nextMonth&cyear=$nextYear$calendarCrewParam' aria-label='Next month'>&#8594;</a>"
+    . "<a class='calendar-nav-arrow' href='" . paintops_href($calendarNextArgs) . "' aria-label='Next month'>&#8594;</a>"
     . "</div>";
 
 // Holiday labels for the month being viewed, keyed by day-of-month.
@@ -195,7 +200,11 @@ $calendarCrewChips = '';
 $calendarCrews = function_exists('paintops_get_crews') ? paintops_get_crews() : [];
 if ($calendarCrews) {
     $chip = function (int $id, string $label, string $color, bool $active) use ($currentMonth, $currentYear): string {
-        $url = '?calendar=1&cmonth=' . $currentMonth . '&cyear=' . $currentYear . ($id > 0 ? '&crew=' . $id : '');
+        $url_args = ['calendar' => 1, 'cmonth' => $currentMonth, 'cyear' => $currentYear];
+        if ($id > 0) {
+            $url_args['crew'] = $id;
+        }
+        $url = paintops_admin_url($url_args);
         $style = $active
             ? 'background:var(--po-accent,#4682B4);color:#fff;border-color:var(--po-accent,#4682B4);'
             : 'background:var(--po-card-bg,#fff);color:var(--po-text,#333);border-color:var(--po-card-border,#ddd);';
@@ -259,7 +268,7 @@ for (; $day <= $days_in_month; $day++) {
             // before being echoed into raw HTML here. The trailing "}"
             // that used to follow $job->id was a leftover half-converted
             // {$job->id} interpolation, not part of a valid URL.
-            $calendar .= "<div class='job' title='" . esc_attr(stripslashes($job->jobDesc)) . "'>$isJobType: <a href='?viewEid=" . (int) $job->id . "'>" . esc_html($categoryName) . " " . esc_html($job->jobTitle) . "</a>";
+            $calendar .= "<div class='job' title='" . esc_attr(stripslashes($job->jobDesc)) . "'>$isJobType: <a href='" . paintops_href(['viewEid' => (int) $job->id]) . "'>" . esc_html($categoryName) . " " . esc_html($job->jobTitle) . "</a>";
 
             if (!empty($job->workerBadges)) {
                 $calendar .= "<br>{$job->workerBadges}";
@@ -319,7 +328,7 @@ for ($i = 1; $i <= $days_in_month; $i++) {
 				else{
 					$isJobType = "Job";
 				}
-            $calendar .= "<div class='calendar-mobile-job' title='" . esc_attr(stripslashes($job->jobDesc)) . "'><b>$isJobType: </b><a href='?viewEid=" . (int) $job->id . "'><strong>" . esc_html($categoryName) . " " . esc_html($job->jobTitle) . "</strong></a><br>{$job->workerBadges}</div>";
+            $calendar .= "<div class='calendar-mobile-job' title='" . esc_attr(stripslashes($job->jobDesc)) . "'><b>$isJobType: </b><a href='" . paintops_href(['viewEid' => (int) $job->id]) . "'><strong>" . esc_html($categoryName) . " " . esc_html($job->jobTitle) . "</strong></a><br>{$job->workerBadges}</div>";
         }
     } else {
         $calendar .= "<div class='calendar-mobile-job calendar-no-job'>No jobs</div>";
