@@ -4,7 +4,7 @@
  * Plugin Name: PaintOps
  * Plugin URI: https://paintoperations.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.0.275
+ * Version: 1.0.294
  * Author: PaintOps
  * Author URI: https://paintoperations.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.0.275' );
+    define( 'PAINTOPS_VERSION', '1.0.294' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -345,6 +345,14 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( is_user_logged_in() && !defined( 'DONOTCACHEPAGE' ) ) {
             define( 'DONOTCACHEPAGE', true );
         }
+        // Dashicons (WordPress core font) is used by icons throughout the app
+        // (toggles, chevrons, action rows). It used to be enqueued only inside
+        // paintops_render_app_nav(), so on the sidebar-shell layout, where the
+        // admin bar is hidden and some sub-pages never render that nav, the font
+        // wasn't loaded and those glyphs came out blank, the app looked
+        // half-styled and the mobile menu button was barely visible (Mike
+        // 2026-09-10). Enqueue it centrally so every app screen has it.
+        wp_enqueue_style( 'dashicons' );
         $handle = 'paintops-app';
         if ( !wp_style_is( $handle, 'registered' ) ) {
             wp_register_style(
@@ -521,6 +529,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'vehicle_log'       => 'cs_vehicle_log',
             'job_invoices'      => 'cs_job_invoices',
             'business_expenses' => 'cs_business_expenses',
+            'business_notes'    => 'cs_business_notes',
             'crews'             => 'cs_crews',
             'comm_log'          => 'cs_comm_log',
         ];
@@ -1138,7 +1147,10 @@ if ( function_exists( 'paintops_fs' ) ) {
         // settings per device class: it only hides where the site header &
         // footer are hidden. The old behavior (hidden for everyone on the
         // app page) surprised Mike on desktop, where chrome shows.
-        if ( !is_admin() && function_exists( 'paintops_is_app_page_request' ) && paintops_is_app_page_request() && paintops_hide_admin_bar_on_app() && function_exists( 'paintops_app_chrome_hidden' ) && paintops_app_chrome_hidden() ) {
+        // The sidebar app-shell is always full-screen (no theme chrome), so the
+        // admin bar hides there too when the "hide admin bar" option is on.
+        $shell_on = function_exists( 'paintops_app_shell_enabled' ) && paintops_app_shell_enabled();
+        if ( !is_admin() && function_exists( 'paintops_is_app_page_request' ) && paintops_is_app_page_request() && paintops_hide_admin_bar_on_app() && ($shell_on || function_exists( 'paintops_app_chrome_hidden' ) && paintops_app_chrome_hidden()) ) {
             add_filter( 'show_admin_bar', '__return_false' );
         }
     }
@@ -3736,6 +3748,10 @@ if ( function_exists( 'paintops_fs' ) ) {
         // used, for the calendar filter and the per-crew profit rollup.
         $crews = paintops_table( 'crews' );
         dbDelta( "CREATE TABLE {$crews} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        name VARCHAR(100) NOT NULL DEFAULT '',\n        color VARCHAR(7) NOT NULL DEFAULT '#4682B4',\n        member_ids TEXT NULL,\n        active TINYINT(1) NOT NULL DEFAULT 1,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY active (active)\n    ) {$charset};" );
+        // Business Notes (2026-09-10, Mike): a simple business notebook,
+        // reminders, vendor account numbers, renewal dates. Free + Pro.
+        $business_notes = paintops_table( 'business_notes' );
+        dbDelta( "CREATE TABLE {$business_notes} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        title VARCHAR(191) NOT NULL DEFAULT '',\n        body TEXT NULL,\n        pinned TINYINT(1) NOT NULL DEFAULT 0,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NULL,\n        PRIMARY KEY (id),\n        KEY pinned (pinned),\n        KEY updated_on (updated_on)\n    ) {$charset};" );
         paintops_migrate_missing_columns();
         paintops_migrate_resource_post_type();
         paintops_migrate_category_quote_notes_to_situational();
@@ -3794,6 +3810,19 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         if ( get_option( 'paintops_app_chrome_desktop', null ) === null ) {
             update_option( 'paintops_app_chrome_desktop', 'show' );
+        }
+        // Sidebar app-shell layout is ON by default (Mike 2026-09-10). New
+        // installs start with it enabled.
+        if ( get_option( 'paintops_app_shell', null ) === null ) {
+            update_option( 'paintops_app_shell', '1' );
+        }
+        // One-time migration (1.0.281): turn the sidebar layout ON for EXISTING
+        // installs too, exactly once. The flag makes sure we only ever flip it a
+        // single time, so a site that later turns it back off stays off through
+        // future updates.
+        if ( get_option( 'paintops_app_shell_defaulted', null ) === null ) {
+            update_option( 'paintops_app_shell', '1' );
+            update_option( 'paintops_app_shell_defaulted', '1' );
         }
         // Ensure a notification trigger token exists.
         paintops_notif_token();
@@ -4386,6 +4415,18 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * App-shell (sidebar) layout (2026-09-10, Mike): an opt-in Property Desk-
+     * style left-sidebar layout that renders the app full-screen without the
+     * theme's header/footer, on every viewport. Off by default so nothing
+     * changes for anyone who doesn't turn it on (PaintOps > Settings >
+     * Appearance). When on, it drives the same canvas path as chrome-hidden
+     * mode and wraps the content in the sidebar shell.
+     */
+    function paintops_app_shell_enabled() : bool {
+        return get_option( 'paintops_app_shell', '1' ) === '1';
+    }
+
+    /**
      * True when the current front-end request is the singular app page (the page
      * holding the [paintops_app] shortcode). Shared by the canvas renderer below.
      */
@@ -4413,7 +4454,8 @@ if ( function_exists( 'paintops_fs' ) ) {
      * loading, so those special routes are untouched.
      */
     function paintops_render_app_canvas_if_hidden() : void {
-        if ( is_admin() || !paintops_is_app_page_request() || !paintops_app_chrome_hidden() ) {
+        $shell = paintops_app_shell_enabled();
+        if ( is_admin() || !paintops_is_app_page_request() || !($shell || paintops_app_chrome_hidden()) ) {
             return;
         }
         nocache_headers();
@@ -4424,6 +4466,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // canvas; without the interceptor those calls would emit the theme footer
         // even in header/footer-off mode (the "footer showed after submit" bug).
         $GLOBALS['paintops_canvas_active'] = true;
+        $GLOBALS['paintops_shell_active'] = $shell;
         ?><!doctype html>
 <html <?php 
         language_attributes();
@@ -4435,14 +4478,35 @@ if ( function_exists( 'paintops_fs' ) ) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php 
         paintops_enqueue_style( 'app-canvas' );
+        if ( $shell ) {
+            paintops_enqueue_style( 'app-shell' );
+            paintops_enqueue_script( 'app-shell' );
+        }
         wp_head();
         ?>
 </head>
 <body <?php 
-        body_class( 'paintops-app-canvas' );
+        body_class( ( $shell ? 'paintops-app-canvas paintops-shell' : 'paintops-app-canvas' ) );
         ?>>
+<?php 
+        if ( $shell ) {
+            ?>
+<div class="po-shell">
+<?php 
+            echo wp_kses( paintops_render_sidebar(), paintops_kses_allowed_html(), paintops_kses_protocols() );
+            ?>
+<div class="po-shell-backdrop" id="poShellBackdrop" hidden></div>
+<div class="po-shell-main">
+<?php 
+            echo wp_kses( paintops_render_shell_topbar(), paintops_kses_allowed_html(), paintops_kses_protocols() );
+            ?>
 <div class="paintops-app-canvas-inner">
 <?php 
+        } else {
+            ?>
+<div class="paintops-app-canvas-inner">
+<?php 
+        }
         while ( have_posts() ) {
             the_post();
             the_content();
@@ -4450,9 +4514,12 @@ if ( function_exists( 'paintops_fs' ) ) {
         // Reached only when the current route RETURNED its content (e.g. the quote
         // form) rather than ending itself with get_footer()+exit. Close the canvas
         // the same way the interceptor does.
-        ?>
-</div>
-<?php 
+        echo "\n</div>\n";
+        // .paintops-app-canvas-inner
+        if ( !empty( $GLOBALS['paintops_shell_active'] ) ) {
+            echo "</div>\n</div>\n";
+            // .po-shell-main, .po-shell
+        }
         wp_footer();
         ?>
 </body>
@@ -4481,6 +4548,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         $done = true;
         echo "\n</div>\n";
+        // .paintops-app-canvas-inner
+        if ( !empty( $GLOBALS['paintops_shell_active'] ) ) {
+            echo "</div>\n</div>\n";
+            // .po-shell-main, .po-shell
+        }
         wp_footer();
         echo "\n</body>\n</html>";
         exit;
@@ -5225,6 +5297,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 // bar).
                 update_option( 'paintops_nav_sticky', ( !empty( $_POST['paintops_nav_sticky'] ) ? '1' : '0' ) );
                 update_option( 'paintops_hide_admin_bar', ( !empty( $_POST['paintops_hide_admin_bar'] ) ? '1' : '0' ) );
+                update_option( 'paintops_app_shell', ( !empty( $_POST['paintops_app_shell'] ) ? '1' : '0' ) );
             }
             if ( isset( $_POST['paintops_app_chrome_mode'] ) ) {
                 // Two values since 2026-07-19 ('all' retired): show on mobile
@@ -5436,6 +5509,11 @@ if ( function_exists( 'paintops_fs' ) ) {
             echo '</td></tr>';
             echo '<tr><th scope="row">WordPress admin bar</th><td>';
             echo '<p><label><input type="checkbox" name="paintops_hide_admin_bar" value="1"' . checked( ( function_exists( 'paintops_hide_admin_bar_on_app' ) ? paintops_hide_admin_bar_on_app() : true ), true, false ) . '> Hide the WordPress admin bar on the app page wherever the site header &amp; footer are hidden (see App Page Display below). The rest of your site and wp-admin keep it.</label></p>';
+            echo '</td></tr>';
+            $app_shell_on = ( function_exists( 'paintops_app_shell_enabled' ) ? paintops_app_shell_enabled() : false );
+            echo '<tr><th scope="row">Layout</th><td>';
+            echo '<p><label><input type="checkbox" name="paintops_app_shell" value="1"' . checked( $app_shell_on, true, false ) . '> <strong>Sidebar layout (full screen).</strong> Show the app with a left sidebar menu and no site header or footer, on every device. This replaces the top menu bar with a sidebar and takes over the App Page Display setting below while it is on.</label></p>';
+            echo '<p class="description" style="margin-top:4px;">A cleaner, app-style layout with more room. Your business logo (Company Profile) appears in the sidebar when set. Leave off to keep the classic top-bar layout.</p>';
             echo '</td></tr>';
             echo '</table>';
         }

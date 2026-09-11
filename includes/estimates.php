@@ -881,15 +881,6 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
 <?php endif; ?>
 
     <label for="estDetails"><?php echo esc_attr(($recordWord === 'Bid') ? 'Inclusions' : 'Description of Work'); ?></label>
-    <?php if (function_exists('paintops_pro_active') && paintops_pro_active()) : ?>
-    <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
-    <?php
-    // Moves the AI Photo Estimate box (authored up in the tool-cards
-    // section) to sit directly under this label; see the asset file for
-    // the full rationale. Runs from the footer, whole DOM present.
-    paintops_enqueue_script('estimates-ai-box-mover');
-    ?>
-    <?php endif; ?>
 	<br><br>
 
 	<?php // fillTextareaFromSelect(), formatText(), and syncEditor() ship
@@ -918,7 +909,27 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
     echo wp_kses_post(stripslashes($jobDesc));
     ?>
   </div>
-<?php if (function_exists('paintops_render_ai_scope_tools')) { paintops_render_ai_scope_tools('quoteEditor', 'contenteditable', (int) $getJobID); } ?>
+<?php // AI Tools (Mike 2026-09-10): the Photo Estimator and the
+// feedback / rewrite / materials buttons used to sit loose above and below
+// the Description of Work; consolidated here into one collapsed "AI Tools"
+// drawer so the editor stays clean. The #aiPhotoEstimate upload panel is
+// moved by estimates-ai-box-mover to sit right after the link below, so it
+// opens inside this drawer. Gates preserved: the Photo Estimator shows on
+// an active Pro license; the scope buttons self-gate on Pro + OpenAI.
+$po_ai_photo_ok = function_exists('paintops_pro_active') && paintops_pro_active();
+$po_ai_scope_ok = function_exists('paintops_render_ai_scope_tools') && function_exists('paintops_is_pro') && paintops_is_pro() && function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
+if ($po_ai_photo_ok || $po_ai_scope_ok) : ?>
+<details class="cs-fin-acc po-ai-tools" style="margin:10px 0 18px;">
+    <summary><span class="cs-fin-acc-title">AI Tools</span></summary>
+    <div class="cs-fin-acc-body">
+        <?php if ($po_ai_photo_ok) : ?>
+        <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
+        <?php paintops_enqueue_script('estimates-ai-box-mover'); ?>
+        <?php endif; ?>
+        <?php if (function_exists('paintops_render_ai_scope_tools')) { paintops_render_ai_scope_tools('quoteEditor', 'contenteditable', (int) $getJobID); } ?>
+    </div>
+</details>
+<?php endif; ?>
     <textarea style="display:none;" id="estDetails" name="estDetails"></textarea>
 	<br><br>
 
@@ -1544,9 +1555,17 @@ if (!empty($d_jobID)){
 		: '';
 
 	// More Actions panel items (the less-frequent actions, one tap behind
-	// the gear, same treatment as the Job View page).
-	$moreItemsHtml = $followupEmailItem . $followupTextItem
-		. '<a href="' . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $d_jobID]) . '"><span class="dashicons dashicons-update" aria-hidden="true"></span>Replace ' . esc_html($d_docWord) . '</a>';
+	// the gear, same treatment as the Job View page). Built as an array so
+	// we can count them: when only one action is left (typically just
+	// Replace Quote, before a quote is a day old and the Follow-Up items
+	// appear), there's nothing to tuck away, so it renders as a plain
+	// quick action instead of a one-item dropdown (Mike 2026-09-10).
+	$replaceItem = '<a href="' . paintops_href(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $d_jobID]) . '"><span class="dashicons dashicons-update" aria-hidden="true"></span>Replace ' . esc_html($d_docWord) . '</a>';
+	$moreItems = [];
+	if ($followupEmailItem !== '') { $moreItems[] = $followupEmailItem; }
+	if ($followupTextItem !== '')  { $moreItems[] = $followupTextItem; }
+	$moreItems[] = $replaceItem;
+	$moreItemsHtml = implode('', $moreItems);
 
 	// "Opened" status + missing-contact nudge, shown as small badges just
 	// above the action row. See paintops_mark_quote_viewed() in
@@ -1647,7 +1666,15 @@ if (!empty($d_jobID)){
 			<?php $d_recordLabel = function_exists('paintops_job_record_label')
 				? paintops_job_record_label((int) ($d_jobType ?? 1), (int) ($d_isBid ?? 0), (string) ($d_quoteLabel ?? 'quote'))
 				: 'Job'; ?>
-			<a href="<?php echo paintops_href(['viewEid' => (int) $d_jobID]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($d_recordLabel); ?></a>
+			<?php // Shared job actions bar (Quote highlighted) instead of a lone
+			// "< View Job" back link, so the quote view carries the same
+			// permission-based section menu as the record's other pages
+			// (Mike 2026-09-10). The overview tile is the way back. ?>
+			<?php if (isset($paintopsQuoteJob) && $paintopsQuoteJob && function_exists('paintops_render_job_actions_bar')) : ?>
+				<?php echo wp_kses(paintops_render_job_actions_bar($paintopsQuoteJob, 'quote'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+			<?php else : ?>
+				<a href="<?php echo paintops_href(['viewEid' => (int) $d_jobID]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($d_recordLabel); ?></a>
+			<?php endif; ?>
 			<div class="paintops-quote-toolbar" style="max-width:700px;margin:24px auto 0;">
 				<?php if ($statusBadgesHtml !== '') : ?>
 					<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;"><?php echo wp_kses($statusBadgesHtml, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
@@ -1684,10 +1711,18 @@ if (!empty($d_jobID)){
 					<?php paintops_add_inline_script((string) ob_get_clean()); ?>
 					<?php endif; ?>
 					<a href="#" onclick="printQuoteWithFilename();return false;"><span class="dashicons dashicons-printer" aria-hidden="true"></span>Print / PDF</a>
-					<?php paintops_enqueue_script('po-toggles'); ?>
-					<a href="#" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="Hide More Actions" data-closed-label="More Actions"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></a>
+					<?php if (count($moreItems) > 1) : ?>
+						<?php paintops_enqueue_script('po-toggles'); ?>
+						<a href="#" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="Hide More Actions" data-closed-label="More Actions"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></a>
+					<?php else : ?>
+						<?php // Only one action left (Replace Quote): no dropdown, show
+						// it right in the quick-actions row (Mike 2026-09-10). ?>
+						<?php echo wp_kses($moreItems[0], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+					<?php endif; ?>
 				</div>
+				<?php if (count($moreItems) > 1) : ?>
 				<div id="<?php echo esc_attr($quoteMoreId); ?>" class="hidden-box pv-more-actions"><?php echo wp_kses($moreItemsHtml, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
+				<?php endif; ?>
 			</div>
 			<?php endif; ?>
 

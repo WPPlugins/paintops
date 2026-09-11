@@ -425,6 +425,82 @@ function paintops_screen_title(string $title): string {
     return '<h2 class="po-screen-title">' . esc_html($title) . '</h2>';
 }
 
+/**
+ * Per-user "show excluded jobs in the dashboards" preference (Mike
+ * 2026-09-10). Jobs flagged "exclude from reports" (Edit Job) are normally
+ * kept out of the Profits and Business DASHBOARD stats; a viewer can flip
+ * this on, saved per user, to fold them back into what they see. It NEVER
+ * affects the accountant sheet / Business Financial Report, that always
+ * excludes flagged jobs (Mike's explicit rule).
+ */
+function paintops_show_excluded_jobs(): bool {
+    if (!function_exists('get_current_user_id')) {
+        return false;
+    }
+    $uid = get_current_user_id();
+    if ($uid <= 0) {
+        return false;
+    }
+    return get_user_meta($uid, 'paintops_show_excluded_jobs', true) === '1';
+}
+
+/**
+ * SQL fragment that keeps flagged jobs OUT of a dashboard query, honoring the
+ * per-user toggle above: returns '' when the user has chosen to show them.
+ * $col is the exclude_from_reports column reference (add the table alias when
+ * the query joins, e.g. 'j.exclude_from_reports'). The fragment is a fixed
+ * literal (never request input), safe to concatenate into a query string.
+ */
+function paintops_exclude_jobs_clause(string $col = 'exclude_from_reports', string $bool = 'AND'): string {
+    if (paintops_show_excluded_jobs()) {
+        return '';
+    }
+    return ' ' . $bool . ' (' . $col . ' IS NULL OR ' . $col . ' != 1)';
+}
+
+/**
+ * Save the show-excluded toggle when its little form is submitted. Called at
+ * the top of the Profits and Business renderers, before any stat is read.
+ */
+function paintops_handle_show_excluded_toggle(): void {
+    if (!isset($_POST['paintops_show_excluded_submit'])) {
+        return;
+    }
+    if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+        return;
+    }
+    if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_show_excluded_nonce'] ?? '')), 'paintops_show_excluded')) {
+        return;
+    }
+    $val = !empty($_POST['paintops_show_excluded_jobs']) ? '1' : '0';
+    update_user_meta(get_current_user_id(), 'paintops_show_excluded_jobs', $val);
+}
+
+/**
+ * The show-excluded toggle control for the Profits / Business pages: a
+ * per-user checkbox that auto-submits. Reassures that the accountant sheet is
+ * never affected.
+ */
+function paintops_render_show_excluded_toggle(): string {
+    if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+        return '';
+    }
+    $on = paintops_show_excluded_jobs();
+    ob_start();
+    ?>
+    <form method="post" class="po-excl-toggle">
+        <?php wp_nonce_field('paintops_show_excluded', 'paintops_show_excluded_nonce'); ?>
+        <input type="hidden" name="paintops_show_excluded_submit" value="1">
+        <label class="po-excl-label">
+            <input type="checkbox" name="paintops_show_excluded_jobs" value="1" onchange="this.form.submit()"<?php checked($on); ?>>
+            <span>Include jobs marked &ldquo;exclude from reports&rdquo; in these stats</span>
+        </label>
+        <span class="po-excl-note">Only changes what you see here. Your accountant sheet never includes these jobs.</span>
+    </form>
+    <?php
+    return (string) ob_get_clean();
+}
+
 function paintops_render_app_nav(string $active = ''): string {
 	// Financials (Profits, worker profit-per-hour rankings, a job's own
 	// expenses) are Administrator-only, see paintops_user_can_view_financials().
@@ -470,6 +546,8 @@ function paintops_render_app_nav(string $active = ''): string {
 	$is_resources = $active === 'resources' ? ' is-active' : '';
 	$is_vehicle = $active === 'vehicle' ? ' is-active' : '';
 	$is_business = $active === 'business' ? ' is-active' : '';
+	$is_expenses = $active === 'expenses' ? ' is-active' : '';
+	$is_notes = $active === 'notes' ? ' is-active' : '';
 	$is_checkup = $active === 'checkup' ? ' is-active' : '';
 
 	// Vehicle/Resources/Business are used less often than Jobs/Calendar/
@@ -480,7 +558,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	// accent when you're on one of its pages, but the panel always
 	// starts collapsed, staying open after navigating there just adds
 	// clutter once you've already arrived.
-	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '';
+	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '' || $is_expenses !== '' || $is_notes !== '';
 	$is_more = $desktop_more_active ? ' is-active' : '';
 
 	// Dashicons ships with WordPress core (wp-includes/css/dashicons.min.css)
@@ -535,7 +613,20 @@ function paintops_render_app_nav(string $active = ''): string {
 		<a class="pab-item<?php echo esc_attr($is_dashboard); ?>" href="<?php echo esc_url(paintops_admin_url()); ?>">
 			<span class="dashicons dashicons-admin-home" aria-hidden="true"></span><span class="pab-label"><?php echo esc_attr($is_staff_nav ? 'Jobs' : 'My Jobs'); ?></span>
 		</a>
-		<?php if ($can_new_nav) : ?>
+		<?php if ($is_staff_nav) : ?>
+		<?php // + New is a small chooser for staff (Mike 2026-09-10): a New
+		      // Request or File a Receipt, since receipts are filed far more
+		      // often than the old single-purpose button allowed. Reuses the
+		      // same <details> dropdown as the More menu. Workers who can
+		      // create jobs keep the direct New Request link below. ?>
+		<details class="pab-more pab-new-menu">
+			<summary class="pab-item pab-new<?php echo esc_attr($is_new); ?>"><span class="pab-plus"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span></span><span class="pab-label">New</span></summary>
+			<div class="pab-panel">
+				<a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span>New Request</a>
+				<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>File a Receipt</a>
+			</div>
+		</details>
+		<?php elseif ($can_new_nav) : ?>
 		<a class="pab-item pab-new<?php echo esc_attr($is_new); ?>" href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>" aria-label="New Request">
 			<span class="pab-plus"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span></span><span class="pab-label">New</span>
 		</a>
@@ -572,8 +663,12 @@ function paintops_render_app_nav(string $active = ''): string {
 				<div class="pab-group">Office</div>
 				<a class="<?php echo esc_attr(trim('' . $is_checkup)); ?>" href="<?php echo esc_url(paintops_admin_url(['checkup' => 1])); ?>"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>Checkup</a>
 				<?php if ($pro_present) : ?>
+				<a class="<?php echo esc_attr(trim('' . $is_expenses)); ?>" href="<?php echo esc_url(paintops_admin_url(['expenses' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>Expenses<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 				<a class="<?php echo esc_attr(trim('' . $is_business)); ?>" href="<?php echo esc_url(paintops_admin_url(['business' => 1])); ?>"><span class="dashicons dashicons-building" aria-hidden="true"></span>Business<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 				<?php endif; ?>
+				<?php endif; ?>
+				<?php if ($is_staff_nav) : ?>
+				<a class="<?php echo esc_attr(trim('' . $is_notes)); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 				<?php endif; ?>
 				<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
 				<?php if ($is_staff_nav && $upgrade_url !== '') : ?>
@@ -622,6 +717,7 @@ function paintops_render_app_nav(string $active = ''): string {
 
 			<div class="pbn-sheet-group">On the job</div>
 			<?php if ($is_staff_nav) : ?>
+			<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>File a Receipt</a>
 			<a class="<?php echo esc_attr($active === 'calendar' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['calendar' => 1])); ?>"><span class="dashicons dashicons-calendar-alt" aria-hidden="true"></span>Calendar</a>
 			<?php endif; ?>
 			<?php if (!$is_staff_nav && $can_new_nav) : ?>
@@ -638,11 +734,15 @@ function paintops_render_app_nav(string $active = ''): string {
 			<?php if ($can_view_financials && $pro_present) : ?>
 			<div class="pbn-sheet-group">Office</div>
 			<a class="<?php echo esc_attr($active === 'profits' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['profits' => 1])); ?>"><span class="dashicons dashicons-chart-bar" aria-hidden="true"></span>Profits<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
+			<a class="<?php echo esc_attr($active === 'expenses' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['expenses' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>Expenses<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 			<a class="<?php echo esc_attr($active === 'business' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['business' => 1])); ?>"><span class="dashicons dashicons-building" aria-hidden="true"></span>Business<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 			<?php elseif ($is_staff_nav && $upgrade_url !== '') : ?>
 			<div class="pbn-sheet-group">Office</div>
 			<?php endif; ?>
 
+			<?php if ($is_staff_nav) : ?>
+			<a class="<?php echo esc_attr($active === 'notes' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
+			<?php endif; ?>
 			<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
 			<?php if ($is_staff_nav && $upgrade_url !== '') : ?>
 			<a class="paintops-nav-upgrade" href="<?php echo esc_url($upgrade_url); ?>" target="_blank" rel="noopener noreferrer"><span class="dashicons dashicons-star-filled" aria-hidden="true"></span>Upgrade to Pro</a>
@@ -651,6 +751,166 @@ function paintops_render_app_nav(string $active = ''): string {
 
 		<?php
 
+	return ob_get_clean();
+}
+
+/**
+ * Sidebar app-shell (2026-09-10, Mike): an opt-in Property Desk-style
+ * left-sidebar layout. Rendered by the canvas path in paintops.php only when
+ * paintops_app_shell_enabled() is on, so the classic top-bar layout is
+ * untouched for everyone who doesn't turn it on. The sidebar and top bar are
+ * emitted OUTSIDE the app content; the in-content top appbar / bottom nav are
+ * hidden by app-shell.css in shell mode.
+ */
+function paintops_shell_route_key(): string {
+	// Receipt-filing screens light up Expenses in the sidebar (Mike
+	// 2026-09-10): the File a Receipt landing and a job's Add Expense page
+	// are both "filing a receipt," so they read as Expenses, not Jobs.
+	if (isset($_GET['newReceipt']) || isset($_GET['jobAddReceipt']) || isset($_GET['expenses'])) {
+		return 'expenses';
+	}
+	foreach (['calendar', 'customers', 'profits', 'business', 'vehicle', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
+		if (isset($_GET[$k])) { return $k; }
+	}
+	return 'dashboard';
+}
+
+/**
+ * Crisp inline line-icons for the sidebar (same family as the approved
+ * mockup). currentColor so they inherit the link color, sharp at any zoom.
+ */
+function paintops_shell_icon(string $name): string {
+	$p = [
+		'dashboard' => '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+		'calendar'  => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',
+		'customers' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+		'profits'   => '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+		'expenses'  => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+		'business'  => '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-5h6v5"/><path d="M8 7h.01M12 7h.01M16 7h.01M8 11h.01M12 11h.01M16 11h.01"/>',
+		'vehicle'   => '<path d="M3 17V6a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v11"/><path d="M15 8h3.4a2 2 0 0 1 1.7.9l1.6 2.5a2 2 0 0 1 .3 1.1V17"/><path d="M2 17h1M22 17h-1M6.5 17h9"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+		'notes'     => '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+		'resources' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+		'checkup'   => '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
+		'help'      => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+		'myHours'   => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+		'receipt'   => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+		'newjob'    => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M12 12v6M9 15h6"/>',
+		// Chrome icons drawn as SVG so they never depend on the dashicons
+		// font loading (Mike 2026-09-10: the mobile menu button was barely
+		// visible when that font wasn't present).
+		'menu'      => '<path d="M3 12h18M3 6h18M3 18h18"/>',
+		'plus'      => '<path d="M12 5v14M5 12h14"/>',
+	];
+	$inner = $p[$name] ?? '';
+	return '<svg class="po-side-ic" viewBox="0 0 24 24" aria-hidden="true">' . $inner . '</svg>';
+}
+
+function paintops_render_sidebar(): string {
+	$active = paintops_shell_route_key();
+	$is_staff = function_exists('paintops_user_can_manage') && paintops_user_can_manage();
+	$can_view_financials = function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
+	$pro_present = function_exists('paintops_pro_code_present');
+	$pro_unlicensed = $pro_present && function_exists('paintops_pro_active') && !paintops_pro_active();
+	$pro_badge = $pro_unlicensed ? ' <span class="po-side-pro">Pro</span>' : '';
+	$can_vehicle = ($is_staff || (function_exists('paintops_user_can_use_vehicle_log') && paintops_user_can_use_vehicle_log())) && $pro_present;
+	$can_new = $is_staff || (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job());
+
+	$profile = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
+	$logo = isset($profile['logo']) ? trim((string) $profile['logo']) : '';
+	$bizname = (isset($profile['name']) && $profile['name'] !== '') ? (string) $profile['name'] : get_bloginfo('name');
+	$u = wp_get_current_user();
+	$uname = ($u && $u->exists()) ? ($u->display_name !== '' ? $u->display_name : $u->user_login) : '';
+	$version = defined('PAINTOPS_VERSION') ? PAINTOPS_VERSION : '';
+
+	$link = function (string $key, string $label, array $args, bool $pro = false) use ($active) {
+		$cls = ($active === $key) ? ' class="is-active"' : '';
+		$badge = $pro ? ' <span class="po-side-pro">Pro</span>' : '';
+		return '<a' . $cls . ' href="' . esc_url(paintops_admin_url($args)) . '">' . paintops_shell_icon($key) . '<span class="po-side-label">' . esc_html($label) . '</span>' . $badge . '</a>';
+	};
+
+	ob_start();
+	?>
+	<aside class="po-side" id="poSide" aria-label="Primary">
+		<div class="po-side-brand">
+			<?php if ($logo !== '') : ?>
+				<img class="po-side-logo" src="<?php echo esc_url($logo); ?>" alt="<?php echo esc_attr($bizname); ?>">
+			<?php elseif (defined('PAINTOPS_PLUGIN_FILE')) : ?>
+				<img class="po-side-logo" src="<?php echo esc_url(plugins_url('assets/img/paintops-logo.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="PaintOps">
+			<?php else : ?>
+				<span class="po-side-word">PaintOps</span>
+			<?php endif; ?>
+			<?php if ($bizname !== '') : ?><div class="po-side-biz"><?php echo esc_html($bizname); ?></div><?php endif; ?>
+		</div>
+		<nav class="po-side-nav">
+			<a<?php echo $active === 'dashboard' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url()); ?>"><?php echo paintops_shell_icon('dashboard'); ?><span class="po-side-label"><?php echo esc_html($is_staff ? 'Jobs' : 'My Jobs'); ?></span></a>
+			<?php if ($is_staff) : ?>
+				<?php echo $link('calendar', 'Calendar', ['calendar' => 1]); ?>
+				<?php echo $link('customers', 'Customers', ['customers' => 1]); ?>
+			<?php else : ?>
+				<a<?php echo $active === 'myHours' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['myHours' => 1])); ?>"><?php echo paintops_shell_icon('myHours'); ?><span class="po-side-label">My Hours</span></a>
+			<?php endif; ?>
+
+			<?php if (($can_view_financials && $pro_present) || $can_vehicle) : ?>
+				<div class="po-side-grp">Money</div>
+				<?php if ($can_view_financials && $pro_present) : ?>
+					<?php echo $link('profits', 'Profits', ['profits' => 1], $pro_unlicensed); ?>
+					<?php echo $link('expenses', 'Expenses', ['expenses' => 1], $pro_unlicensed); ?>
+					<?php echo $link('business', 'Business', ['business' => 1], $pro_unlicensed); ?>
+				<?php endif; ?>
+				<?php if ($can_vehicle) : ?>
+					<?php echo $link('vehicle', 'Vehicle', ['vehicle' => 1], $pro_unlicensed); ?>
+				<?php endif; ?>
+			<?php endif; ?>
+
+			<div class="po-side-grp">Tools</div>
+			<?php if ($is_staff) : ?>
+				<?php echo $link('notes', 'Notes', ['notes' => 1]); ?>
+				<?php echo $link('resources', 'Resources', ['resources' => 1]); ?>
+			<?php endif; ?>
+			<?php if ($can_view_financials) : ?>
+				<?php echo $link('checkup', 'Checkup', ['checkup' => 1]); ?>
+			<?php endif; ?>
+			<?php echo $link('help', 'Help', ['help' => 1]); ?>
+		</nav>
+		<div class="po-side-foot">
+			<?php if ($version !== '') : ?><span>PaintOps <?php echo esc_html($version); ?></span><?php endif; ?>
+			<?php if ($uname !== '') : ?><span><?php echo esc_html($uname); ?></span><?php endif; ?>
+		</div>
+	</aside>
+	<?php
+	return ob_get_clean();
+}
+
+function paintops_render_shell_topbar(): string {
+	$is_staff = function_exists('paintops_user_can_manage') && paintops_user_can_manage();
+	$can_new = $is_staff || (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job());
+	$u = wp_get_current_user();
+	$uname = ($u && $u->exists()) ? ($u->display_name !== '' ? $u->display_name : $u->user_login) : '';
+	ob_start();
+	?>
+	<header class="po-topbar">
+		<button type="button" class="po-side-toggle" id="poSideToggle" aria-label="Menu"><?php echo paintops_shell_icon('menu'); ?></button>
+		<span class="po-topbar-spacer"></span>
+		<?php // App-wide job search, next to + New (Mike 2026-09-10): the live
+		// search box now rides in the top bar on every screen, not just the
+		// Jobs page. Staff-only, matching the Search Jobs page. ?>
+		<?php if ($is_staff && function_exists('paintops_render_jobs_search_box')) : ?>
+		<?php echo wp_kses(paintops_render_jobs_search_box(), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+		<?php endif; ?>
+		<?php if ($uname !== '') : ?><span class="po-topbar-who">Logged in as <strong><?php echo esc_html($uname); ?></strong></span><?php endif; ?>
+		<?php if ($is_staff) : ?>
+		<details class="po-new">
+			<summary class="po-new-btn"><?php echo paintops_shell_icon('plus'); ?> New</summary>
+			<div class="po-new-menu">
+				<a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>"><?php echo paintops_shell_icon('newjob'); ?><span>New Request / Job</span></a>
+				<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><?php echo paintops_shell_icon('receipt'); ?><span>File a Receipt</span></a>
+			</div>
+		</details>
+		<?php elseif ($can_new) : ?>
+		<a class="po-new-btn" href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>"><?php echo paintops_shell_icon('plus'); ?> New</a>
+		<?php endif; ?>
+	</header>
+	<?php
 	return ob_get_clean();
 }
 
@@ -852,12 +1112,16 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['notes']) || isset($_GET['newReceipt'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
 	if (isset($_GET['calendar'])) {
 		$active_nav = 'calendar';
+	} elseif (isset($_GET['expenses'])) {
+		$active_nav = 'expenses';
+	} elseif (isset($_GET['notes'])) {
+		$active_nav = 'notes';
 	} elseif (isset($_GET['resources'])) {
 		$active_nav = 'resources';
 	} elseif (isset($_GET['profits'])) {
@@ -915,6 +1179,27 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	if (isset($_GET['business'])){
 		echo wp_kses(paintops_screen_title('Business'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		require __DIR__ . '/business.php';
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['expenses'])){
+		echo wp_kses(paintops_screen_title('Expenses'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		require __DIR__ . '/expenses.php';
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['notes'])){
+		echo wp_kses(paintops_screen_title('Business Notes'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		require __DIR__ . '/business-notes.php';
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['newReceipt'])){
+		echo wp_kses(paintops_screen_title('File a Receipt'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		require __DIR__ . '/file-receipt.php';
 		if (!is_admin()) { get_footer(); exit; }
 		return ob_get_clean();
 	}
@@ -1073,7 +1358,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 			} else {
 				$financialsIsJobType = paintops_job_record_label((int) $financialsJobRow->jobType, (int) $financialsJobRow->isBid, (string) $financialsJobRow->quote_label);
 				$financialsCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $financialsJobRow->jobCat, 0) : '';
-				echo '<a href="' . esc_url(paintops_admin_url(['viewEid' => $financialsJobId])) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($financialsIsJobType) . '</a>';
+				echo wp_kses(paintops_render_job_actions_bar($financialsJobRow, 'financials'), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(paintops_screen_title('Financials for ' . $financialsIsJobType . ' #' . (string) $financialsJobId . ' ' . trim($financialsCategory . ' ' . $financialsJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($financialsJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				// Requests have no financials (Mike 2026-07-23): whether
@@ -1121,7 +1406,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 			} else {
 				$photosIsJobType = paintops_job_record_label((int) $photosJobRow->jobType, (int) $photosJobRow->isBid, (string) $photosJobRow->quote_label);
 				$photosCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $photosJobRow->jobCat, 0) : '';
-				echo '<a href="' . esc_url(paintops_admin_url(['viewEid' => $photosJobId])) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($photosIsJobType) . '</a>';
+				echo wp_kses(paintops_render_job_actions_bar($photosJobRow, 'photos'), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(paintops_screen_title('Notes for ' . $photosIsJobType . ' #' . (string) $photosJobId . ' ' . trim($photosCategory . ' ' . $photosJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($photosJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				if (function_exists('paintops_render_job_notes_box')) {
@@ -1166,7 +1451,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 			} else {
 				$addReceiptIsJobType = paintops_job_record_label((int) $addReceiptJobRow->jobType, (int) $addReceiptJobRow->isBid, (string) $addReceiptJobRow->quote_label);
 				$addReceiptCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $addReceiptJobRow->jobCat, 0) : '';
-				echo '<a href="' . esc_url(paintops_admin_url(['viewEid' => $addReceiptJobId])) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($addReceiptIsJobType) . '</a>';
+				echo wp_kses(paintops_render_job_actions_bar($addReceiptJobRow, 'expense'), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(paintops_screen_title('Add Expense for ' . $addReceiptIsJobType . ' #' . (string) $addReceiptJobId . ' ' . trim($addReceiptCategory . ' ' . $addReceiptJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($addReceiptJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				paintops_render_worker_add_receipt_box($addReceiptJobId);
@@ -1788,6 +2073,10 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 					${$field} = $value; // creates $custFirst, $custLast, etc.
 				}
 			}
+			// Keep the full row object for the shared job actions bar rendered
+			// at the top of the edit form (Mike 2026-09-10), the loop above
+			// only spreads it into scalars.
+			$paintops_edit_job_row = $results[0];
 			$formAction = "
 			<input type=\"hidden\" name=\"editjobId\" value=\"$getEditId\">
 			<input type=\"hidden\" name=\"addedBy\" value=\"$addedBy\">
@@ -1852,6 +2141,12 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	if (isset($_GET['editEid'])){
 		$isJobType = paintops_job_record_label((int) ($jobType ?? 1), (int) ($isBid ?? 0), (string) ($quote_label ?? 'quote'));
 
+	  // Shared job actions bar (Edit highlighted) instead of a lone back link,
+	  // so the record's sections all carry the same permission-based menu
+	  // (Mike 2026-09-10). Only when we actually loaded the row to edit.
+	  if (isset($paintops_edit_job_row) && $paintops_edit_job_row && function_exists('paintops_render_job_actions_bar')) {
+		  echo wp_kses(paintops_render_job_actions_bar($paintops_edit_job_row, 'edit'), paintops_kses_allowed_html(), paintops_kses_protocols());
+	  }
 	  echo wp_kses(paintops_screen_title("Edit $isJobType #$getEditId") . "
 	  <div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 	}
@@ -2655,6 +2950,9 @@ foreach (($past_jobs ?: []) as $pj) {
     // ===================================================
 	elseif ($actionSelected!=1){
 		echo wp_kses(paintops_render_app_nav('dashboard'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		// The job search now lives app-wide in the top bar (Mike 2026-09-10:
+		// "remove the search bar from the jobs page since that is now on the
+		// app-wide header"), so the Jobs page just shows its title.
 		echo wp_kses(paintops_screen_title('Jobs'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		// The standalone "+ New Request" button that used to sit here was
 		// removed 2026-07-19 (Mike's call): the unified app bar now puts a
@@ -2679,13 +2977,125 @@ foreach (($past_jobs ?: []) as $pj) {
 			echo wp_kses(paintops_render_job_rows(), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-			echo wp_kses('<div style="margin:10px 0 0;font-size:13.5px;">' . (function_exists('paintops_render_jobs_view_toggle') ? paintops_render_jobs_view_toggle() : '') . '</div>', paintops_kses_allowed_html(), paintops_kses_protocols());
+			// Same footer the rows view uses (Mike 2026-09-10): the board view
+			// was missing the "Completed & all jobs" link, and its toggle sat
+			// outside .po-jrows-foot so it lost the accent styling and went
+			// illegible on Seaside. One shared footer fixes both.
+			echo wp_kses((function_exists('paintops_render_jobs_footer') ? paintops_render_jobs_footer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		}
 		echo wp_kses((function_exists('paintops_render_quote_stats_widget') ? paintops_render_quote_stats_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 	}
 
 	return ob_get_clean();
 }
+
+/**
+ * The live AJAX search box shown top-right of the Jobs page (Mike
+ * 2026-09-10). Typing 3+ characters queries paintops_ajax_job_search_suggest
+ * and shows a dropdown of matching jobs; picking one opens that job
+ * (?viewEid=), and pressing Enter jumps to the full Search Jobs results
+ * page with searchIn=all. Markup only; the behavior lives in
+ * assets/js/job-search-suggest.js, enqueued here with its config.
+ */
+function paintops_render_jobs_search_box(): string {
+	// The Enter-key destination: the full results page, all fields, all
+	// jobs, newest first. The term is appended by the JS (&searchFor=...).
+	$search_base = paintops_admin_url([
+		'jobSearch'     => 1,
+		'orderby'       => 'dStrt',
+		'showCompleted' => 'showAllJobs',
+		'searchIn'      => 'all',
+	]);
+
+	paintops_enqueue_script('job-search-suggest', 'var paintopsJobSearchCfg = ' . wp_json_encode([
+		'ajaxUrl'    => admin_url('admin-ajax.php'),
+		'nonce'      => wp_create_nonce('paintops_job_search_suggest'),
+		'action'     => 'paintops_job_search_suggest',
+		'searchBase' => $search_base,
+		'minChars'   => 3,
+	]) . ';');
+
+	ob_start();
+	?>
+	<div class="po-jobs-search" id="poJobSearch">
+		<svg class="po-jobs-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+		<input type="search" id="poJobSearchInput" class="po-jobs-search-input" placeholder="Search jobs&hellip;" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="poJobSearchMenu">
+		<div class="po-jobs-search-menu" id="poJobSearchMenu" role="listbox" hidden></div>
+	</div>
+	<?php
+	return (string) ob_get_clean();
+}
+
+/**
+ * AJAX: live job-search suggestions for the Jobs-page search box. Returns
+ * up to 10 jobs matching the term across name, address, phone, email, job
+ * title, and (numeric term) job #, newest first. Staff-only.
+ */
+function paintops_ajax_job_search_suggest(): void {
+	if (!check_ajax_referer('paintops_job_search_suggest', 'nonce', false)) {
+		wp_send_json_error(['message' => 'Bad nonce.'], 403);
+	}
+	if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
+		wp_send_json_error(['message' => 'Not allowed.'], 403);
+	}
+
+	$term = isset($_GET['q']) ? sanitize_text_field(wp_unslash($_GET['q'])) : '';
+	if (function_exists('mb_strlen') ? mb_strlen($term) < 3 : strlen($term) < 3) {
+		wp_send_json_success(['results' => []]);
+	}
+
+	global $wpdb;
+	$like = '%' . $wpdb->esc_like($term) . '%';
+	$columns = ['custFirst', 'custLast', 'custEmail', 'custServiceAddress', 'custPhone', 'jobTitle'];
+	$where = [];
+	$values = [];
+	foreach ($columns as $c) {
+		$where[] = "{$c} LIKE %s";
+		$values[] = $like;
+	}
+	if (ctype_digit($term)) {
+		$where[] = "id = %d";
+		$values[] = (int) $term;
+	}
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where holds only literal "col LIKE %s" fragments built in lockstep with $values; %i is the table name
+	$sql = "SELECT id, jobType, isBid, quote_label, jobTitle, jobCat, custFirst, custLast, custServiceAddress, custServiceCity, custServiceState, completed, not_won FROM %i WHERE (" . implode(' OR ', $where) . ") ORDER BY startYear DESC, startMonth DESC, startDay DESC, id DESC LIMIT 10";
+	$args = array_merge([paintops_table('jobs')], $values);
+	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders ($sql) and $args are assembled in lockstep above
+	$rows = $wpdb->get_results($wpdb->prepare($sql, $args));
+	if ($wpdb->last_error) {
+		wp_send_json_error(['message' => 'Query failed.'], 500);
+	}
+
+	$results = [];
+	foreach ((array) $rows as $r) {
+		$type = function_exists('paintops_job_record_label')
+			? paintops_job_record_label((int) $r->jobType, (int) ($r->isBid ?? 0), (string) ($r->quote_label ?? 'quote'))
+			: 'Job';
+		$category = function_exists('paintops_get_category_details') ? (string) paintops_get_category_details((int) $r->jobCat, 1) : '';
+		$name = trim((string) $r->custFirst . ' ' . (string) $r->custLast);
+		$title = trim($category . ' ' . (string) $r->jobTitle);
+		$label = '#' . (int) $r->id . ' ' . $title . ($name !== '' ? ' (' . $name . ')' : '');
+		$addr = trim(trim((string) $r->custServiceAddress) . ', ' . trim((string) ($r->custServiceCity ?? '') . ' ' . (string) ($r->custServiceState ?? '')), ' ,');
+		$status = (int) ($r->not_won ?? 0) === 1 ? 'Not Won' : ((int) $r->jobType !== 2 ? $type : ((int) $r->completed === 1 ? 'Complete' : 'Active'));
+		// Literal middot (not the HTML entity) so esc_html keeps it as one
+		// character instead of double-escaping it in the JSON the JS inserts.
+		$sub = trim($status . ($addr !== '' ? ' ' . "\xC2\xB7" . ' ' . $addr : ''));
+		$results[] = [
+			// Escaped here because the JS inserts these via innerHTML.
+			'label' => esc_html($label),
+			'sub'   => esc_html($sub),
+			// paintops_app_url() (not paintops_admin_url()): this runs in the
+			// admin-ajax context, where paintops_admin_url() would hand back a
+			// /wp-admin/ link; the search box lives on the front-end app, so
+			// results must open the front-end job view.
+			'url'   => esc_url_raw(paintops_app_url(['viewEid' => (int) $r->id])),
+		];
+	}
+
+	wp_send_json_success(['results' => $results]);
+}
+add_action('wp_ajax_paintops_job_search_suggest', 'paintops_ajax_job_search_suggest');
 
 /**
  * Dedicated job-search page (?jobSearch=1). This used to be the
@@ -2711,7 +3121,7 @@ function paintops_render_job_search_page(): string {
 	$selDs = " selected";
 	$sqlExtra = '';
 		$ob = "startYear ASC, startMonth ASC, startDay ASC, startTime ASC"; // Default if not selected
-		$searchFor = $selJAll = $selJActive = $selInFirst = $selInLast = $selInEmail = $selInAddress = $selInPhone = $selInJobNum = $selJCompleted = $empty ?? '';
+		$searchFor = $selJAll = $selJActive = $selInAll = $selInFirst = $selInLast = $selInEmail = $selInAddress = $selInPhone = $selInJobNum = $selJCompleted = $empty ?? '';
 		
 		if (isset($_GET['orderby'])){
 			if ($_GET['orderby']=='jobNum'){
@@ -2729,35 +3139,58 @@ function paintops_render_job_search_page(): string {
 			$searchFor = sanitize_text_field(wp_unslash($_GET['searchFor'])); // term
 			$searchField = sanitize_text_field(wp_unslash($_GET['searchIn'])); // custFirst
 
-			if ($searchField=='jobNum'){
-				$searchField = 'id';
-				$selInJobNum = " selected";
+			if ($searchField === 'all') {
+				// All Fields (Mike 2026-09-10): one term OR'd across every
+				// searchable column at once, the same breadth the Jobs-page
+				// live search box uses, and the Search Jobs page's own default
+				// now. A purely numeric term also matches the job #.
+				$selInAll = " selected";
+				$allLike = '%' . $wpdb->esc_like($searchFor) . '%';
+				$allColumns = ['custFirst', 'custLast', 'custEmail', 'custServiceAddress', 'custPhone', 'jobTitle'];
+				$allWhere = [];
+				$allValues = [];
+				foreach ($allColumns as $allColumn) {
+					$allWhere[] = "{$allColumn} LIKE %s";
+					$allValues[] = $allLike;
+				}
+				if (ctype_digit($searchFor)) {
+					$allWhere[] = "id = %d";
+					$allValues[] = (int) $searchFor;
+				}
+				// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.NotPrepared -- allWhere holds only literal "col LIKE %s" fragments built in lockstep with allValues
+				$sqlExtra = $wpdb->prepare(" WHERE (" . implode(' OR ', $allWhere) . ")", $allValues);
 			}
+			else {
+				if ($searchField=='jobNum'){
+					$searchField = 'id';
+					$selInJobNum = " selected";
+				}
 
-			// Whitelist the column name before it ever touches SQL. Column
-			// names can't be parameterized with $wpdb->prepare(), so this
-			// explicit allow-list is what prevents SQL injection here.
-			$searchable_columns = ['id', 'custFirst', 'custLast', 'custEmail', 'custServiceAddress', 'custPhone'];
-			if (!in_array($searchField, $searchable_columns, true)) {
-				$searchField = 'custFirst';
-			}
+				// Whitelist the column name before it ever touches SQL. Column
+				// names can't be parameterized with $wpdb->prepare(), so this
+				// explicit allow-list is what prevents SQL injection here.
+				$searchable_columns = ['id', 'custFirst', 'custLast', 'custEmail', 'custServiceAddress', 'custPhone'];
+				if (!in_array($searchField, $searchable_columns, true)) {
+					$searchField = 'custFirst';
+				}
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $searchField passed the explicit column allow-list check above
-			$sqlExtra = $wpdb->prepare(" WHERE {$searchField} LIKE %s", '%' . $wpdb->esc_like($searchFor) . '%');
-			if ($searchField=='custFirst'){
-				$selInFirst = " selected";
-			}
-			elseif ($searchField=='custLast'){
-				$selInLast = " selected";
-			}
-			elseif ($searchField=='custEmail'){
-				$selInEmail = " selected";
-			}
-			elseif ($searchField=='custServiceAddress'){
-				$selInAddress = " selected";
-			}
-			else{
-				$selInPhone = " selected";
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $searchField passed the explicit column allow-list check above
+				$sqlExtra = $wpdb->prepare(" WHERE {$searchField} LIKE %s", '%' . $wpdb->esc_like($searchFor) . '%');
+				if ($searchField=='custFirst'){
+					$selInFirst = " selected";
+				}
+				elseif ($searchField=='custLast'){
+					$selInLast = " selected";
+				}
+				elseif ($searchField=='custEmail'){
+					$selInEmail = " selected";
+				}
+				elseif ($searchField=='custServiceAddress'){
+					$selInAddress = " selected";
+				}
+				else{
+					$selInPhone = " selected";
+				}
 			}
 		}
 
@@ -2865,6 +3298,7 @@ function paintops_render_job_search_page(): string {
     <div>
       <label for=\"searchIn\">Search In</label><br>
       <select style=\"height:40px;border:1px solid var(--po-input-border,#ccc);border-radius:4px;padding:0 8px;\" id=\"searchIn\" name=\"searchIn\">
+        <option$selInAll value=\"all\">All Fields</option>
         <option$selInFirst value=\"custFirst\">First Name</option>
         <option$selInLast value=\"custLast\">Last Name</option>
         <option$selInEmail value=\"custEmail\">Email</option>

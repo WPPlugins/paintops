@@ -600,7 +600,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     <div class="cs-financial-box">
         <h3>Add Expense</h3>
         <p style="color:#777;font-size:13px;margin-top:0;">Log what you bought for this job and attach the receipt: snap a photo with your phone, choose an existing one, or upload a PDF.<?php 
-    echo esc_attr( ( $ai_available ? ' Note: AI can\'t currently read PDFs, so fill in the details yourself for PDF receipts.' : '' ) );
+    echo esc_attr( ( $ai_available ? ' AI can read photos and PDFs, tap Scan to fill in the details automatically.' : '' ) );
     ?></p>
         <?php 
     echo wp_kses( $fu_suggest_html, paintops_kses_allowed_html(), paintops_kses_protocols() );

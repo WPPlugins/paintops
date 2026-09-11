@@ -1097,11 +1097,14 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         $formats[] = '%s';
     }
 
-    if ($exif['taken_at'] !== null) {
+    // Null-coalesced: a PDF receipt sets $exif = [] (no EXIF on a PDF), so
+    // these keys are absent and a bare read emitted "Undefined array key"
+    // notices on every PDF receipt upload (Mike 2026-09-06).
+    if (($exif['taken_at'] ?? null) !== null) {
         $data['taken_at'] = $exif['taken_at'];
         $formats[] = '%s';
     }
-    if ($exif['gps_lat'] !== null && $exif['gps_lng'] !== null) {
+    if (($exif['gps_lat'] ?? null) !== null && ($exif['gps_lng'] ?? null) !== null) {
         $data['gps_lat'] = $exif['gps_lat'];
         $data['gps_lng'] = $exif['gps_lng'];
         $formats[] = '%f';
@@ -1969,6 +1972,46 @@ function paintops_process_job_receipts_post(int $job_id): string {
         return '<div class="paintops-notice is-success">Expense removed, along with its receipt image.</div>';
     }
 
+    // Edit an existing expense's core fields (Mike 2026-09-06): date,
+    // vendor, category, amount. Same staff-only gate as delete; the
+    // receipt image is managed separately (upload/delete above).
+    if (isset($_POST['paintops_update_job_expense'])) {
+        $nonce_ok = isset($_POST['paintops_job_receipts_nonce'])
+            && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_receipts_nonce'])), 'paintops_job_receipts_' . $job_id);
+        if (!$nonce_ok) {
+            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+        }
+        if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
+            return '<div class="paintops-notice is-error">Only staff can edit an expense record, ask the office if this one needs a change.</div>';
+        }
+        global $wpdb;
+        $expense_id = (int) $_POST['paintops_update_job_expense'];
+        $owned = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM %i WHERE id = %d AND job_id = %d", paintops_table('job_expenses'), $expense_id, $job_id));
+        if ($expense_id <= 0 || !$owned) {
+            return '<div class="paintops-notice is-error">That expense could not be found on this job.</div>';
+        }
+        $e_date = sanitize_text_field(wp_unslash($_POST['je_date'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $e_date) || !strtotime($e_date)) { $e_date = current_time('Y-m-d'); }
+        $e_vendor = sanitize_text_field(wp_unslash($_POST['je_vendor'] ?? ''));
+        $e_cat    = sanitize_text_field(wp_unslash($_POST['je_category'] ?? 'Other'));
+        $e_valid  = ['Materials/Supplies', 'Subcontractor', 'Equipment/Rental', 'Other'];
+        if (!in_array($e_cat, $e_valid, true)) { $e_cat = 'Other'; }
+        $e_amount = function_exists('paintops_money_to_float')
+            ? paintops_money_to_float(sanitize_text_field(wp_unslash((string) ($_POST['je_amount'] ?? '0'))))
+            : (float) preg_replace('/[^0-9.\-]/', '', (string) ($_POST['je_amount'] ?? '0'));
+        if ($e_amount <= 0) {
+            return '<div class="paintops-notice is-error">Enter an amount greater than 0.</div>';
+        }
+        $wpdb->update(paintops_table('job_expenses'), [
+            'expense_date' => $e_date,
+            'vendor'       => $e_vendor,
+            'category'     => $e_cat,
+            'amount'       => $e_amount,
+        ], ['id' => $expense_id, 'job_id' => $job_id], ['%s', '%s', '%s', '%f'], ['%d', '%d']);
+        return '<div class="paintops-notice is-success">Expense updated.</div>';
+    }
+
     return '';
 }
 
@@ -1999,6 +2042,13 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
     foreach ($expenses as $expense) {
         $total += (float) ($expense['amount'] ?? 0);
     }
+
+    // Inline edit support (Mike 2026-09-06): staff can correct an
+    // expense's date/vendor/category/amount in place, mirroring the
+    // business Financials list. Only offered when costs are visible.
+    $je_can_edit  = $show_costs && function_exists('paintops_user_can_manage') && paintops_user_can_manage();
+    $je_edit_id   = (int) ($_GET['editJobExp'] ?? 0);
+    $je_edit_cats = ['Materials/Supplies', 'Subcontractor', 'Equipment/Rental', 'Other'];
     ?>
     <div class="cs-financial-box" style="margin-top:16px;">
         <?php if ($show_header): ?><div class="job-form-section">Expenses</div><?php endif; ?>
@@ -2059,6 +2109,11 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                                 <?php else: ?>
                                     <span style="color:#aaa;">None</span>
                                 <?php endif; ?>
+                                <?php if ($je_can_edit): ?>
+                                    <div style="margin:6px 0 0;">
+                                        <a href="<?php echo esc_url(add_query_arg('editJobExp', $expense_id)); ?>" class="button button-small">Edit</a>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()): ?>
                                     <?php // Removes the RECORD, not just the image (Mike
                                           // 2026-07-23: duplicates were stuck). ?>
@@ -2069,6 +2124,46 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                                 <?php endif; ?>
                             </td>
                         </tr>
+                        <?php if ($je_can_edit && $je_edit_id === $expense_id): ?>
+                        <?php // Inline edit row (Mike 2026-09-06): correct a
+                              // mis-scanned date/vendor/category/amount without
+                              // deleting and re-adding. Posts to this same page
+                              // with editJobExp stripped so a save returns to
+                              // the list. ?>
+                        <tr>
+                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="background:#fbfbf7;">
+                                <form method="post" action="<?php echo esc_url(remove_query_arg('editJobExp')); ?>" style="margin:0;">
+                                    <?php wp_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
+                                    <div class="po-expense-grid">
+                                        <p style="margin:0;">
+                                            <label><strong>Date</strong></label><br>
+                                            <input type="date" name="je_date" value="<?php echo esc_attr(!empty($expense['expense_date']) ? date('Y-m-d', strtotime((string) $expense['expense_date'])) : current_time('Y-m-d')); ?>">
+                                        </p>
+                                        <p style="margin:0;">
+                                            <label><strong>Vendor</strong></label><br>
+                                            <input type="text" name="je_vendor" value="<?php echo esc_attr((string) ($expense['vendor'] ?? '')); ?>">
+                                        </p>
+                                        <p style="margin:0;">
+                                            <label><strong>Category</strong></label><br>
+                                            <select name="je_category">
+                                                <?php foreach ($je_edit_cats as $jc): ?>
+                                                    <option value="<?php echo esc_attr($jc); ?>"<?php selected((string) ($expense['category'] ?? ''), $jc); ?>><?php echo esc_html($jc); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </p>
+                                        <p style="margin:0;">
+                                            <label><strong>Amount</strong></label><br>
+                                            <input type="text" name="je_amount" inputmode="decimal" value="<?php echo esc_attr(number_format((float) ($expense['amount'] ?? 0), 2, '.', '')); ?>">
+                                        </p>
+                                    </div>
+                                    <p style="margin:10px 0 0;">
+                                        <button type="submit" name="paintops_update_job_expense" value="<?php echo esc_attr((string) $expense_id); ?>" class="paintops-btn paintops-btn-primary">Save changes</button>
+                                        <a href="<?php echo esc_url(remove_query_arg('editJobExp')); ?>" class="paintops-btn paintops-btn-secondary" style="margin-left:8px;">Cancel</a>
+                                    </p>
+                                </form>
+                            </td>
+                        </tr>
+                        <?php endif; ?>
                     <?php endforeach; ?>
                 </tbody>
                 <?php if ($show_costs): ?>

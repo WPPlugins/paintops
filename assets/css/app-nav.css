@@ -78,6 +78,11 @@
 			min-width: 220px;
 			z-index: 60;
 		}
+		/* The "+ New" chooser reuses .pab-more but sits on the LEFT next to
+		 * Jobs, so cancel the margin-left:auto that pushes the far-right More
+		 * menu over, and open its panel left-aligned instead of right. */
+		.paintops-appbar .pab-more.pab-new-menu { margin: 0 !important; }
+		.paintops-appbar .pab-new-menu .pab-panel { left: 0; right: auto; }
 		.pab-group { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #9aa4af; font-weight: 700; margin: 8px 6px 2px; }
 		.pab-panel a {
 			display: flex; align-items: center; gap: 10px;

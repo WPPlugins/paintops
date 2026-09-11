@@ -124,6 +124,32 @@ function paintops_ajax_set_directions_provider(): void {
 add_action('wp_ajax_paintops_set_directions_provider', 'paintops_ajax_set_directions_provider');
 
 /**
+ * Crisp inline line-icons for the job action tiles / menus, drawn from the
+ * same Lucide-style family as the sidebar (paintops_shell_icon), so the
+ * Directions / Add Expense / Notes & Photos / More Actions row matches the
+ * main menu instead of the heavier dashicons glyphs (Mike 2026-09-10). Uses
+ * currentColor so it inherits the link color and stays sharp at any zoom.
+ * Keyed by the action-item 'key' (plus 'overview' and 'more').
+ */
+function paintops_action_icon(string $key): string {
+    $p = [
+        'overview'   => '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6M9 16h6"/>',
+        'directions' => '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+        'expense'    => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+        'photos'     => '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+        'financials' => '<line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+        'quote'      => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M8 13h8M8 17h8"/>',
+        'edit'       => '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+        'callback'   => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M12 14v4M10 16h4"/>',
+        'call'       => '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z"/>',
+        'text'       => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+        'more'       => '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
+    ];
+    $inner = $p[$key] ?? '';
+    return '<svg class="po-act-ic" viewBox="0 0 24 24" aria-hidden="true">' . $inner . '</svg>';
+}
+
+/**
  * The "Directions" quick action rendered as a split control: the main button
  * opens the user's preferred maps app, and a small gear beside it opens a
  * menu to pick Google / Apple / Waze. Picking one opens that app now and
@@ -140,7 +166,7 @@ function paintops_render_directions_widget(array $item): string {
     ob_start();
     ?>
     <span class="pv-dir-wrap">
-        <a class="pv-dir-main" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener noreferrer"><span class="dashicons dashicons-location-alt" aria-hidden="true"></span>Directions</a><a href="#" class="pv-dir-gear" title="Choose maps app" aria-label="Choose maps app" onclick="paintopsDirToggle('<?php echo esc_js($dom); ?>');return false;"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></a>
+        <a class="pv-dir-main" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_kses(paintops_action_icon('directions'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Directions</a><a href="#" class="pv-dir-gear" title="Choose maps app" aria-label="Choose maps app" onclick="paintopsDirToggle('<?php echo esc_js($dom); ?>');return false;"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></a>
         <span id="<?php echo esc_attr($dom); ?>" class="pv-dir-menu">
             <?php foreach ($menu as $m):
                 $is_cur = ((string) $m['provider'] === $current); ?>
@@ -324,7 +350,7 @@ function paintops_filter_job_action_items(object $row, array $only_keys): array 
  * Directions/Add Expense/Add Photos row never needed a click-to-reveal
  * step, and Manage Financials joining them doesn't change that).
  */
-function paintops_render_job_actions_inline(object $row, array $only_keys): string {
+function paintops_render_job_actions_inline(object $row, array $only_keys, string $active_key = ''): string {
     $items = paintops_filter_job_action_items($row, $only_keys);
     if (empty($items)) {
         return '';
@@ -338,8 +364,9 @@ function paintops_render_job_actions_inline(object $row, array $only_keys): stri
             echo wp_kses(paintops_render_directions_widget($item), paintops_kses_allowed_html(), paintops_kses_protocols());
             continue;
         }
+        $is_active = ($active_key !== '' && $item['key'] === $active_key);
         ?>
-        <a href="<?php echo esc_attr($item['url']); ?>"<?php echo wp_kses(!empty($item['target_blank']) ? ' target="_blank" rel="noopener noreferrer"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses(!empty($item['comm']) ? ' data-po-comm="' . esc_attr($item['comm']) . '" data-po-job="' . (int) $row->id . '" data-po-recipient="' . esc_attr((string) ($item['comm_recipient'] ?? '')) . '" data-po-src="job actions"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>><span class="dashicons <?php echo esc_attr($item['icon']); ?>" aria-hidden="true"></span><?php echo esc_html($item['label']); ?><?php echo wp_kses(!empty($item['pro_sup']) ? '<sup class="pro-badge">Pro</sup>' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
+        <a class="po-act-link<?php echo $is_active ? ' po-act-active' : ''; ?>"<?php echo $is_active ? ' aria-current="page"' : ''; ?> href="<?php echo esc_attr($item['url']); ?>"<?php echo wp_kses(!empty($item['target_blank']) ? ' target="_blank" rel="noopener noreferrer"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses(!empty($item['comm']) ? ' data-po-comm="' . esc_attr($item['comm']) . '" data-po-job="' . (int) $row->id . '" data-po-recipient="' . esc_attr((string) ($item['comm_recipient'] ?? '')) . '" data-po-src="job actions"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>><?php echo wp_kses(paintops_action_icon($item['key']), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo esc_html($item['label']); ?><?php echo wp_kses(!empty($item['pro_sup']) ? '<sup class="pro-badge">Pro</sup>' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
         <?php
     }
     return ob_get_clean();
@@ -358,17 +385,30 @@ function paintops_render_job_actions_inline(object $row, array $only_keys): stri
  * paintops_render_job_actions_inline()) and place the panel as a
  * sibling after it.
  */
-function paintops_build_job_actions_group(object $row, array $only_keys, string $dom_id, string $menu_label): array {
+function paintops_build_job_actions_group(object $row, array $only_keys, string $dom_id, string $menu_label, string $active_key = ''): array {
     $items = paintops_filter_job_action_items($row, $only_keys);
 
     if (empty($items)) {
         return ['toggle' => '', 'panel' => ''];
     }
 
+    // When the page you're on is one of the actions tucked inside this menu
+    // (e.g. Edit, or Job Financials, reached from a sub-section page), flag
+    // the toggle so it reads as the current section, but leave the panel
+    // COLLAPSED by default (Mike 2026-09-10: an auto-expanded sub-menu was
+    // too much on screen). A tap opens it and the active item is highlighted.
+    $active_inside = ($active_key !== '');
+    if ($active_inside) {
+        $active_inside = false;
+        foreach ($items as $item) {
+            if ($item['key'] === $active_key) { $active_inside = true; break; }
+        }
+    }
+
     ob_start();
     ?>
     <?php paintops_enqueue_script('po-toggles'); ?>
-    <a href="#" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr('Hide ' . $menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></a>
+    <a href="#" class="pv-more-toggle<?php echo $active_inside ? ' po-act-active' : ''; ?>" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr('Hide ' . $menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>"><?php echo wp_kses(paintops_action_icon('more'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></a>
     <?php
     $toggle = ob_get_clean();
 
@@ -382,13 +422,64 @@ function paintops_build_job_actions_group(object $row, array $only_keys, string 
             // built by this function itself (never raw user input), so
             // esc_attr()'s plain HTML-entity escaping is all that's
             // actually needed. ?>
-            <a href="<?php echo esc_attr($item['url']); ?>"<?php echo wp_kses(!empty($item['target_blank']) ? ' target="_blank" rel="noopener noreferrer"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses(!empty($item['comm']) ? ' data-po-comm="' . esc_attr($item['comm']) . '" data-po-job="' . (int) $row->id . '" data-po-recipient="' . esc_attr((string) ($item['comm_recipient'] ?? '')) . '" data-po-src="job actions menu"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>><span class="dashicons <?php echo esc_attr($item['icon']); ?>" aria-hidden="true"></span><?php echo esc_html($item['label']); ?><?php echo wp_kses(!empty($item['pro_sup']) ? '<sup class="pro-badge">Pro</sup>' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
+            <?php $is_active = ($active_key !== '' && $item['key'] === $active_key); ?>
+            <a class="po-act-link<?php echo $is_active ? ' po-act-active' : ''; ?>"<?php echo $is_active ? ' aria-current="page"' : ''; ?> href="<?php echo esc_attr($item['url']); ?>"<?php echo wp_kses(!empty($item['target_blank']) ? ' target="_blank" rel="noopener noreferrer"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses(!empty($item['comm']) ? ' data-po-comm="' . esc_attr($item['comm']) . '" data-po-job="' . (int) $row->id . '" data-po-recipient="' . esc_attr((string) ($item['comm_recipient'] ?? '')) . '" data-po-src="job actions menu"' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>><?php echo wp_kses(paintops_action_icon($item['key']), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo esc_html($item['label']); ?><?php echo wp_kses(!empty($item['pro_sup']) ? '<sup class="pro-badge">Pro</sup>' : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
         <?php endforeach; ?>
     </div>
     <?php
     $panel = ob_get_clean();
 
     return ['toggle' => $toggle, 'panel' => $panel];
+}
+
+/**
+ * The shared job actions bar for every job SUB-SECTION page (Add Expense,
+ * Notes & Photos, Financials, Edit, the quote view). Renders a leading
+ * "overview" tile that goes back to the record's main page, then the exact
+ * same Quick Actions tiles + More Actions menu the Job View page shows,
+ * with the current section highlighted ($active_key). This replaces the
+ * lone "< View Job" back link those pages used to carry, so navigating
+ * between a job's sections is one consistent, permission-gated menu instead
+ * of bouncing back to the overview each time (Mike 2026-09-10). Every item
+ * still self-gates in paintops_job_action_items(), so a worker only ever
+ * sees the subset they're allowed to use.
+ *
+ * $active_key is one of the action keys ('expense', 'photos', 'financials',
+ * 'edit', 'quote', ...) or 'overview' for the record's own page.
+ */
+function paintops_render_job_actions_bar(object $row, string $active_key = ''): string {
+    $job_id = (int) $row->id;
+    $record_label = function_exists('paintops_job_record_label')
+        ? paintops_job_record_label((int) $row->jobType, (int) ($row->isBid ?? 0), (string) ($row->quote_label ?? 'quote'))
+        : 'Job';
+
+    $overview_active = ($active_key === 'overview');
+    $overview = '<a class="po-act-link po-act-overview' . ($overview_active ? ' po-act-active' : '') . '"'
+        . ($overview_active ? ' aria-current="page"' : '')
+        . ' href="' . esc_url(paintops_admin_url(['viewEid' => $job_id])) . '">'
+        . paintops_action_icon('overview')
+        . esc_html('View ' . $record_label)
+        . '</a>';
+
+    $quick = paintops_render_job_actions_inline($row, ['directions', 'expense', 'photos'], $active_key);
+    $group = paintops_build_job_actions_group(
+        $row,
+        ['quote', 'edit', 'callback', 'financials', 'call', 'text'],
+        'pv-actions-more-' . $job_id,
+        'More Actions',
+        $active_key
+    );
+
+    ob_start();
+    ?>
+    <div class="pv-quick-actions pv-quick-actions-tiles po-job-actions-bar">
+        <?php echo wp_kses($overview, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+        <?php echo wp_kses($quick, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+        <?php echo wp_kses($group['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+    </div>
+    <?php echo wp_kses($group['panel'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+    <?php
+    return (string) ob_get_clean();
 }
 
 /**
@@ -820,23 +911,12 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     // Manage Financials moved here to de-clutter the quick row. Each item
     // still re-checks its own permission inside paintops_job_action_items(),
     // so an assigned worker only ever sees the subset they're allowed to use.
-    $pv_quick_links = paintops_render_job_actions_inline(
-        $row,
-        ['directions', 'expense', 'photos']
-    );
-    $pv_more_group = paintops_build_job_actions_group(
-        $row,
-        ['quote', 'edit', 'callback', 'financials', 'call', 'text'],
-        'pv-actions-more-' . (int) $row->id,
-        'More Actions'
-    );
+    // Same shared bar every job sub-section uses, with the "View Job" tile
+    // marked active here since this IS the record's overview (Mike 2026-09-10:
+    // the overview tile should appear on the Job View page too, not just the
+    // sub-pages, so the menu is identical everywhere).
     ?>
-
-    <div class="pv-quick-actions pv-quick-actions-tiles">
-        <?php echo wp_kses($pv_quick_links, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-        <?php echo wp_kses($pv_more_group['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-    </div>
-    <?php echo wp_kses($pv_more_group['panel'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+    <?php echo wp_kses(paintops_render_job_actions_bar($row, 'overview'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
 
     <?php
     // Time Clock (check in / check out, see includes/job-checkin.php),

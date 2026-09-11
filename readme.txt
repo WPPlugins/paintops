@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.275
+Stable tag: 1.0.294
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,85 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.294 =
+* New: a per-user option on the Profits and Business pages to include jobs marked "exclude from reports" in the on-screen stats. It is saved per user and remembered.
+* Note: your Business Financial Report / accountant sheet never includes these excluded jobs, regardless of this setting; it only changes what you see on the dashboards.
+
+= 1.0.293 =
+* New: the Row view now has a per-row Actions menu (Mark Completed, Back to Request, and the usual job actions), matching what the Board offers, styled to fit the row rather than as buttons.
+* Improved: link colors are now consistent across the app; job titles in the Row view use the same accent color as everywhere else.
+* Changed: removed the search box from the Jobs page, since the search now lives in the app-wide top bar.
+
+= 1.0.292 =
+* New: the job search box now lives in the top bar next to + New, so you can search from anywhere in the app, not just the Jobs page.
+* Improved: the Schedule a Callback / Punch List Visit page now carries the same job section menu as the rest of a job's pages, instead of a lone back link.
+* Improved: on the quote builder, the AI Photo Estimator and the AI feedback / rewrite / materials buttons are tucked into a single "AI Tools" drawer, keeping the Description of Work area clean.
+
+= 1.0.291 =
+* New: the Jobs page search box is now a live search. Type three or more characters to see matching jobs as you type, and pick one to jump straight to it.
+* New: an "All Fields" search option that matches your term across customer name, email, address, phone, job title, and job number at once. Pressing Enter in the live search runs a full All-Fields search.
+
+= 1.0.290 =
+* Fixed: on mobile, the menu (hamburger) button is now a crisp, high-contrast icon that no longer depends on a web font loading, so it's always clearly visible.
+* Fixed: app icons could render blank on some screens (and inside the installed app), which made the app look half-styled; the icon font is now loaded on every app screen.
+
+= 1.0.289 =
+* Added: a Search button at the top-right of the Jobs page that opens the full Completed & all-jobs search.
+* Fixed: on the Board view, the "Completed & all jobs" link is back, and the Board/Row toggle now matches the same clear accent-link style as the rest of the footer.
+* Fixed: on the Seaside theme, the Board/Row switch link was hard to read and vanished on hover; it now stays a legible accent color, hover included.
+
+= 1.0.288 =
+* Improved: the job actions menu now appears on the Job View page too (with "View Job" marked as the current page), so it's identical across every job section.
+* Changed: renamed the menu's "Job" tile to "View Job".
+* Fixed: on a job's sub-pages, the More Actions menu now stays collapsed by default (its tile is highlighted when the current section lives inside it) instead of opening automatically.
+* Added: the Job Profit Report Summary now shows an "Admin only" note above the figures, making clear your painters can't see profit numbers.
+
+= 1.0.287 =
+* Improved: on the Profits page, This Year and Last Year now line their columns up exactly, so the two years are easy to scan and compare side by side.
+* Improved: the Job View action icons (Directions, Add Expense, Notes & Photos, More Actions) now match the crisp line-icons in the main menu.
+* Improved: every job section (Add Expense, Notes & Photos, Financials, Edit, and the quote view) now carries the same job actions menu with the current section highlighted, instead of a lone back link, so moving between a job's pages is one consistent, permission-based menu.
+* Improved: when a quote's More Actions has only one option (Replace Quote), it now shows as a plain action instead of a single-item dropdown.
+
+= 1.0.286 =
+* Improved: the Profits page is redesigned to read at a glance. Each year now leads with a single Profit figure and lists the rest as light supporting stats instead of a row of boxed tiles, This Year and Last Year share the same layout for easy comparison, and the Profit-per-hour ranking cards use a compact stat line.
+* Improved: unified the link styling in the Jobs list footer so the "Completed & all jobs" link and the Board/Row view toggle match.
+
+= 1.0.285 =
+* Improved: section headers (like the dashboard's "Today" bar) are now a clean bold heading instead of a boxed, accented bar, so they guide the eye without over-drawing attention.
+
+= 1.0.284 =
+* Improved: the sidebar layout now keeps content in a comfortable, compact column instead of stretching edge to edge, so pages read cleaner on wide screens. Wide tables still scroll on their own when needed.
+
+= 1.0.283 =
+* Fixed: the dashboard "Unpaid Invoices" receivable now reflects payments you've recorded anywhere, not just the invoice's own "Mark as Paid". Recording a payment in a job's Payments log now reduces (or clears) what that invoice shows as outstanding, so a partly paid invoice shows the real balance and a fully paid one drops off. When a payment covers the job in full, its invoice is also marked paid automatically.
+* Improved: the Jobs list rows now show small Crew, Date, and Value labels above those columns, so the numbers on the right aren't ambiguous.
+
+= 1.0.282 =
+* Improved: filing a receipt now highlights Expenses in the sidebar (both the File a Receipt page and a job's Add Expense screen), so it's clear where you are.
+* Changed: Outstanding Balances moved from the Profits page to the Business page, where the rest of your money and tax sections live.
+
+= 1.0.281 =
+* Changed: the Sidebar layout is now on by default, so the app opens in the cleaner full-screen sidebar view with no site header. You can switch back to the classic top-bar layout any time at Settings > Appearance > Navigation > Layout.
+
+= 1.0.280 =
+* New: a Business Notes page (Free and Pro) for reminders, vendor account numbers, insurance renewal dates, anything worth keeping. New note, edit, and delete, found under More (or the sidebar's Tools group).
+* New: the "+ New" button is now a chooser, New Request or File a Receipt, so filing a receipt is no longer buried. File a Receipt opens one page where you pick "Not Tied to a Job" (business overhead, the default) or attach it to a job from a searchable list.
+* Improved: business and overhead receipts moved to their own Expenses page, so the Business page stays focused on tax buckets, reports, team, and backup. The Expenses page keeps the Scan-with-AI / Manually-Enter chooser and in-place editing.
+* New: an optional Sidebar layout (Settings > Appearance). Shows the app with a left sidebar menu and no site header or footer, with your business logo in the sidebar. Off by default; the classic top-bar layout is unchanged unless you turn it on.
+
+= 1.0.279 =
+* Improved: the Business page Add Expense form now matches the clean job Add Expense screen. You choose "Scan Receipt with AI" or "Manually Enter" first, instead of every field showing at once.
+* Added: you can now edit a logged expense (date, vendor, category, amount, and notes) in place, both on a job's expense list and on the Business page, so a mis-scanned category or a wrong amount is a quick fix instead of deleting and re-adding.
+* Fixed: the job Add Expense screen no longer says AI can't read PDF receipts. It has read PDFs since 1.0.276.
+* Fixed: uploading a PDF receipt no longer triggers PHP notices while saving the file (the upload always worked; the notices were just noise).
+* Improved: scanning a receipt on the Business page now also fills the Notes field with a short summary of the items purchased (e.g. "2 gal SW Emerald, 3 rollers"), leaving anything you already typed untouched.
+* Improved: the Business page is reorganized. One tax-year switch at the top now drives the whole page (the year is no longer buried inside a section), and a summary row shows Income, Job Materials, Vehicle, and Total Deductions at a glance. Jobs set to exclude from financial reports are left out of the page's totals, receipt search, and duplicate finder.
+* Fixed: scanning a receipt on the Business page now fills in the category from your own business categories, and recognizes an existing vendor even when the receipt shows a store number (for example "Sherwin-Williams #402") instead of pushing you to create a duplicate.
+* Improved: the Business page Find Duplicates tool now checks job receipts and business/overhead expenses together, matched on the same date and amount, so a receipt entered on a job and again as overhead is flagged as appearing in both places.
+
+= 1.0.276 =
+* Improved: AI receipt scanning (Pro) now reads PDF receipts as well as photos. Emailed receipts saved as PDFs can be scanned directly on job expenses, business expenses, and the vehicle log, with a page-length guardrail so only receipt-sized PDFs are sent for reading.
 
 = 1.0.275 =
 * Fixed: many in-app links (Create Quote in More Actions, calendar month arrows, back links, save banners, and others) could land on the site's blog page on sites using plain permalinks. Every link now carries the app page with it.

@@ -25,6 +25,13 @@ if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_c
     echo '<div class="cs-financial-box"><p>You do not have permission to view the Business page.</p></div>';
     return;
 }
+// Save the per-user "show excluded jobs" toggle (Mike 2026-09-10). On this
+// page it only drives the view-only "Excluded jobs" section below; the tax
+// tiles, coversheets, and the Business Financial Report ALWAYS exclude
+// flagged jobs (Mike's rule) and are never touched by it.
+if ( function_exists( 'paintops_handle_show_excluded_toggle' ) ) {
+    paintops_handle_show_excluded_toggle();
+}
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
     // The page body exists only in the premium build; the free build's
     // nav never links here, so this shows only on a direct URL.

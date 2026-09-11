@@ -55,6 +55,17 @@
   font-family: inherit;
 }
 
+/* System-wide link color (Mike 2026-09-10): plain in-content links were
+ * rendering in the theme's default (often black), so links looked
+ * inconsistent across the app. This makes every UNCLASSED link inside the
+ * app content use the accent color, one consistent look everywhere. It
+ * deliberately targets a:not([class]) only, so classed links, buttons
+ * (.paintops-btn), nav items, row titles, toggles, etc., keep their own
+ * styling, and inline-styled links (a red delete, a green confirmation)
+ * still win via their inline color. */
+.paintops-app-canvas-inner a:not([class]) { color: var(--po-accent, #4682B4); }
+.paintops-app-canvas-inner a:not([class]):hover { color: var(--po-accent, #4682B4); text-decoration: underline; }
+
 /* Form-submission notice banners, a full-width mint-green row on success and
  * a red row on error, shown after a POST reloads the page. Replaces the old
  * plain colored-text notices (was color:green / color:#b00) app-wide, so a
@@ -129,15 +140,16 @@
  * Scheduling, etc.) into visibly distinct sections instead of one long
  * scroll of labels/inputs that all look the same.
  */
+/* Section headers (Mike 2026-09-10): dropped the boxed treatment (soft
+ * background + 4px left accent bar + radius) that pulled too much attention,
+ * now just a clean bold uppercase heading. Used across the app's forms and
+ * dashboard section titles, so this restyles all of them at once. */
 .job-form-section {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 36px 0 18px;
-  padding: 10px 14px;
-  background: var(--po-accent-soft, rgba(70,130,180,0.08));
-  border-left: 4px solid var(--po-accent, #4682B4);
-  border-radius: var(--po-radius-xs, 4px);
+  margin: 30px 0 14px;
+  padding: 0;
   color: var(--po-heading, #2f5aae);
   font-size: 105%;
   font-weight: 700;
@@ -227,6 +239,36 @@
 
 .cs-fin-stat.cs-fin-positive strong { color: var(--po-positive, #1e7e34); }
 .cs-fin-stat.cs-fin-negative strong { color: var(--po-negative, #c0392b); }
+
+/* Profits page year summary (Mike 2026-09-10): replaces the row of 7 equal
+ * bordered pills with one card that leads with the Profit hero and lists the
+ * rest as light stats. This Year and Last Year share it for easy comparison.
+ * Scoped to .po-profit-* so nothing else changes. */
+.po-profit-year { display: flex; flex-wrap: wrap; align-items: center; gap: 22px 26px; background: var(--po-card-bg, #fff); border: 1px solid var(--po-line, #e3e6ea); border-radius: 14px; padding: 18px 22px; margin: 0 0 16px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.09); }
+.po-profit-hero { flex: 0 0 200px; min-width: 200px; }
+.po-profit-k { display: block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-muted, #6b7480); }
+.po-profit-v { display: block; font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin-top: 2px; color: var(--po-heading, #2f5aae); white-space: nowrap; }
+.po-profit-v.cs-fin-positive { color: var(--po-positive, #1e7e34); }
+.po-profit-v.cs-fin-negative { color: var(--po-negative, #c0392b); }
+.po-profit-sub { display: block; font-size: 13px; color: var(--po-text-muted, #6b7480); margin-top: 4px; }
+.po-profit-sub strong { color: var(--po-text, #2b3440); }
+.po-profit-vline { width: 1px; align-self: stretch; background: var(--po-line, #e3e6ea); }
+.po-profit-substats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 24px; flex: 1; align-content: center; }
+@media (max-width: 760px){ .po-profit-substats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 460px){ .po-profit-substats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.po-profit-stat span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
+.po-profit-stat strong { display: block; font-size: 18px; font-weight: 700; margin-top: 1px; }
+.po-profit-stat strong.cs-fin-positive { color: var(--po-positive, #1e7e34); }
+.po-profit-stat strong.cs-fin-negative { color: var(--po-negative, #c0392b); }
+@media (max-width: 640px){ .po-profit-vline { display: none; } .po-profit-v { font-size: 30px; } }
+
+/* Ranking cards: inline stat strip instead of 5 boxed tiles (Mike 2026-09-10),
+ * led by Profit/hr. */
+.po-rank-strip { display: flex; flex-wrap: wrap; gap: 14px 20px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--po-line, #e3e6ea); }
+.po-rank-stat span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
+.po-rank-stat strong { display: block; font-size: 15px; font-weight: 700; margin-top: 1px; }
+.po-rank-stat strong.cs-fin-positive { color: var(--po-positive, #1e7e34); }
+.po-rank-stat strong.cs-fin-negative { color: var(--po-negative, #c0392b); }
 
 .cs-fin-table {
   width: 100%;
@@ -645,6 +687,35 @@ details.cs-fin-acc .cs-financial-box {
   margin: 0 !important;
   padding: 0;
 }
+
+/* Business page restructure (2026-09-06): global year switch, summary
+ * tiles, and flat always-visible sections (the accordion CSS above still
+ * serves the Job Financials page). These classes are unused in the free
+ * build (the Business page is premium-only). */
+.po-biz-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 6px 0 4px; }
+.po-biz-yearswitch { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.po-biz-yearswitch-label { font-size: 13.5px; font-weight: 600; color: var(--po-text-muted, #6b7684); }
+.po-biz-yeartabs { display: flex; background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.po-biz-yeartab { padding: 7px 15px; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--po-text-muted, #6b7684); text-decoration: none; }
+.po-biz-yeartab:hover { color: var(--po-heading, #2f5aae); }
+.po-biz-yeartab.is-active { background: var(--po-accent, #3D5A80); color: #fff; font-weight: 800; }
+.po-biz-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 24px; }
+.po-biz-tile { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: var(--po-radius, 12px); padding: 16px 18px; }
+.po-biz-tile-label { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-muted, #6b7684); }
+.po-biz-tile-value { font-size: 23px; font-weight: 800; color: var(--po-heading, #293241); margin-top: 6px; }
+.po-biz-tile-sub { font-size: 12.5px; color: var(--po-text-muted, #6b7684); margin-top: 2px; }
+.po-biz-tile.is-total { background: var(--po-heading, #293241); border-color: var(--po-heading, #293241); }
+.po-biz-tile.is-total .po-biz-tile-label,
+.po-biz-tile.is-total .po-biz-tile-sub { color: rgba(255,255,255,0.72); }
+.po-biz-tile.is-total .po-biz-tile-value { color: #fff; }
+.cs-fin-section { border: 1px solid var(--po-card-border, #e3e8ee); border-radius: var(--po-radius, 12px); background: var(--po-card-bg, #fff); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); margin: 16px 0; padding: 20px 22px; }
+.cs-fin-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+.cs-fin-section-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--po-heading, #293241); }
+.cs-fin-section-meta { font-size: 13px; font-weight: 500; color: var(--po-text-muted, #6b7684); }
+.cs-fin-section-meta.ml { margin-left: auto; text-align: right; }
+@media (max-width: 820px) { .po-biz-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .po-biz-tiles { grid-template-columns: 1fr; } }
+
 
 .job-form label {
   display: block;
@@ -1158,6 +1229,78 @@ input[type="checkbox"] {
   font-size: 10px;
 }
 
+/* Crisp SVG line-icons for the job action tiles / menus (Mike 2026-09-10),
+ * same family as the sidebar so the Job View row and the main menu match.
+ * currentColor inherits the link color; sizes mirror the dashicons they
+ * replace in each context. */
+.po-act-ic {
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pv-quick-actions .po-act-ic,
+.pv-more-actions .po-act-ic { width: 18px; height: 18px; }
+.pv-more-actions .po-act-ic { color: var(--po-accent, #4682B4); }
+.pv-quick-actions-tiles .po-act-ic { width: 24px; height: 24px; }
+
+/* Active section highlight: the tile / menu item for the page you're on
+ * (used by the shared job actions bar on sub-section pages). In the tile
+ * grid it inverts to a filled accent chip; in the More Actions panel it
+ * gets a soft accent wash + bold label. */
+.pv-quick-actions-tiles > a.po-act-active,
+.pv-quick-actions-tiles > .pv-more-toggle.po-act-active {
+  background: var(--po-accent, #4682B4);
+  border-color: var(--po-accent, #4682B4);
+  color: #fff !important;
+}
+.pv-quick-actions-tiles > a.po-act-active:hover,
+.pv-quick-actions-tiles > .pv-more-toggle.po-act-active:hover {
+  background: var(--po-accent, #4682B4);
+  filter: brightness(0.96);
+}
+.pv-more-actions a.po-act-active {
+  background: var(--po-accent-soft, rgba(70,130,180,0.10));
+  font-weight: 700;
+  color: var(--po-accent, #4682B4);
+  box-shadow: inset 3px 0 0 var(--po-accent, #4682B4);
+}
+.pv-more-actions a.po-act-active .po-act-ic { color: var(--po-accent, #4682B4); }
+
+/* The shared bar sits at the very top of a sub-section page, give it a
+ * touch more breathing room below than the in-page Quick Actions row. */
+.po-job-actions-bar { margin-top: 4px; }
+
+/* "Admin only" reassurance note above the Job Profit Report Summary cards
+ * (Mike 2026-09-10), so an owner knows the crew can't see profit figures. */
+.po-admin-only-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--po-accent-soft, rgba(70,130,180,0.10));
+  box-shadow: inset 3px 0 0 var(--po-accent, #4682B4);
+  color: var(--po-text, #2b3440);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.po-admin-only-note strong { color: var(--po-heading, #20374f); }
+.po-admin-only-ic {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  stroke: var(--po-accent, #4682B4);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Job Card Components */
 .job-card {
   border: 1px solid var(--po-card-border, #ddd);
@@ -1385,7 +1528,7 @@ header.entry-header h1,
 .po-jrows-label { font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--po-heading, #2f5aae); }
 .po-jrows-meta { font-size: 13px; font-weight: 600; color: var(--po-text-muted, #667581); }
 .po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 12px); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); overflow: hidden; container-type: inline-size; }
-.po-jrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
+.po-jrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
 .po-jrow:first-child { border-top: none; }
 .po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
 .po-jrow-status { font-size: 12.5px; font-weight: 700; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -1395,7 +1538,10 @@ header.entry-header h1,
 .po-dot-amber { background: #d97706; }
 .po-dot-gray { background: var(--po-text-soft, #9aa5b1); }
 .po-jrow-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.po-jrow-title { font-weight: 700; font-size: 14.5px; color: var(--po-heading, #2f5aae); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Accent (Mike 2026-09-10): row titles were --po-heading (dark navy) while
+ * the Board's card titles are --po-accent, so the two views disagreed and the
+ * row titles read as black. Match the Board so every job link is one color. */
+.po-jrow-title { font-weight: 700; font-size: 14.5px; color: var(--po-accent, #4682B4); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-jrow-title:hover { text-decoration: underline; }
 .po-jrow-sub { font-size: 13px; color: var(--po-text-muted, #667581); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-jrow-cell { font-size: 13.5px; color: var(--po-text, #2b3440); }
@@ -1403,12 +1549,95 @@ header.entry-header h1,
 .po-jrow-money { font-size: 13.5px; font-weight: 700; color: var(--po-heading, #2f5aae); text-align: right; white-space: nowrap; }
 .po-jrow-due { color: var(--po-negative, #c0392b); }
 .po-jrow-dim { color: var(--po-text-soft, #9aa5b1); }
+/* Tiny column labels on the right-side cells (Mike 2026-09-10): the crew,
+ * date, and value columns had no headers, so the data read ambiguously.
+ * A ~9px muted label above each value clarifies it, on desktop and when the
+ * row reflows on small screens. */
+.po-jrow-labeled { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.po-jrow-money.po-jrow-labeled { align-items: flex-end; }
+.po-jrow-clabel { font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
 .po-jrow-crew { display: inline-flex; }
 .po-jrow-avatar { width: 27px; height: 27px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
 .po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
 .po-jrow-avatar-more { background: var(--po-tile-bg, #eef2f6); color: var(--po-text-muted, #667581); }
+
+/* Per-row Actions menu (Mike 2026-09-10): a compact "Actions" toggle in the
+ * row's trailing cell, and a full-width panel that expands under the row with
+ * the stage moves (Mark Completed, Back to Request, ...) and the standard job
+ * actions. Text-link toggle, not a pill, to match the row look. */
+.po-jrow-actions { justify-self: end; }
+.po-jrow-actions-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--po-accent, #4682B4) !important; white-space: nowrap; text-decoration: none; }
+.po-jrow-actions-toggle:hover { text-decoration: underline; }
+.po-jrow-actions-toggle .pv-more-chevron { font-size: 10px; }
+/* Collapsed by default via display:none (not just max-height) so the spanning
+ * grid item creates no phantom row / gap when closed. */
+.po-jrow-actions-panel { display: none; }
+.po-jrow-actions-panel.show { display: block; grid-column: 1 / -1; margin: 4px 0 2px; border: 1px solid var(--po-line, #eee); border-radius: 8px; background: var(--po-tile-bg, #f9fafb); overflow: hidden; }
+.po-jrow-move-form { margin: 0; display: block; }
+.po-jrow-move-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; background: none; border: none; border-bottom: 1px solid var(--po-line, #eee); color: var(--po-accent, #4682B4); font-weight: 700; font-size: 14px; cursor: pointer; }
+.po-jrow-move-item:hover { background: var(--po-hover, #f0f0f0); }
+/* Per-user "show excluded jobs" toggle on Profits / Business (Mike
+ * 2026-09-10). A quiet inline control, with a reassurance that the
+ * accountant sheet is untouched. */
+.po-excl-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--po-line, #e3e6ea); border-radius: 10px; background: var(--po-tile-bg, #f7f9fc); font-size: 13.5px; }
+.po-excl-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--po-text, #2b3440); cursor: pointer; }
+.po-excl-label input { margin: 0; }
+.po-excl-note { color: var(--po-text-muted, #6b7480); font-size: 12.5px; }
+.po-excl-badge { display: inline-block; margin-left: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--po-text-muted, #6b7480); border: 1px solid var(--po-line, #e3e6ea); border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.po-excl-table { width: 100%; border-collapse: collapse; margin: 10px 0 0; font-size: 14px; }
+.po-excl-table th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); padding: 4px 8px; border-bottom: 1px solid var(--po-line, #e3e6ea); }
+.po-excl-table td { padding: 8px; border-bottom: 1px solid var(--po-line, #f1f4f7); }
+.po-excl-table tr:last-child td { border-bottom: none; }
+
+/* Jobs page header: title left, live search box pinned top-right of the
+ * content (Mike 2026-09-10). Wraps to its own line on narrow screens. */
+.po-jobs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.po-jobs-head .po-screen-title { margin: 0; }
+
+/* Live AJAX job search box + suggestions dropdown. */
+.po-jobs-search { position: relative; flex: 0 1 340px; min-width: 200px; }
+.po-jobs-search-ic {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  width: 16px; height: 16px; pointer-events: none;
+  stroke: var(--po-text-muted, #6b7480); fill: none; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.po-jobs-search-input {
+  width: 100%; box-sizing: border-box; height: 40px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--po-input-border, #ccc); border-radius: 8px;
+  font-size: 14px; background: var(--po-card-bg, #fff); color: var(--po-text, #333);
+}
+.po-jobs-search-input:focus {
+  outline: none; border-color: var(--po-accent, #4682B4);
+  box-shadow: 0 0 0 3px var(--po-accent-soft, rgba(70,130,180,0.15));
+}
+.po-jobs-search-menu {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 60;
+  background: var(--po-menu-bg, #fff);
+  border: 1px solid var(--po-menu-border, #ddd); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(16,24,40,.16);
+  max-height: 60vh; overflow-y: auto;
+}
+.po-js-item {
+  display: block; padding: 9px 12px; text-decoration: none; cursor: pointer;
+  color: var(--po-menu-text, #2b3440); border-bottom: 1px solid var(--po-line, #eee);
+}
+.po-js-item:last-child { border-bottom: none; }
+.po-js-item:hover, .po-js-item.is-active { background: var(--po-menu-hover, #eef7fb); }
+.po-js-t { display: block; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.po-js-s { display: block; font-size: 12.5px; color: var(--po-text-muted, #6b7480); margin-top: 1px; }
+.po-js-empty { padding: 12px; color: var(--po-text-muted, #6b7480); font-size: 13px; }
+
 .po-jrows-foot { margin: 18px 0 4px; font-size: 13.5px; display: flex; align-items: center; gap: 10px; }
-.po-jrows-foot a { font-weight: 700; }
+/* One consistent link style for this footer (Mike 2026-09-10): the "Completed
+ * & all jobs" link and the Board/Row toggle button used to look different
+ * (bold accent vs underlined gray). Both now read as the same accent link. */
+.po-jrows-foot a, .po-jrows-foot button { font-weight: 700; color: var(--po-accent, #4682B4); text-decoration: none; }
+/* Pin the accent color on hover too (Mike 2026-09-10): a theme's generic
+ * button:hover was turning the toggle white on hover, making it vanish. The
+ * :hover specificity here beats a bare button:hover so the color holds. */
+.po-jrows-foot a:hover, .po-jrows-foot button:hover { color: var(--po-accent, #4682B4); text-decoration: underline; }
 .po-jrows-sep { color: var(--po-text-soft, #c3cad3); }
 @media (max-width: 900px) {
   .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
@@ -1416,6 +1645,8 @@ header.entry-header h1,
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
   .po-jrow-cell { order: 4; }
+  .po-jrow-actions { order: 5; justify-self: start; }
+  .po-jrow-actions-panel.show { order: 6; }
 }
 /* Themes with a normal content column give the card ~640px even on desktop,
  * which starved the 1fr title cell to nothing. Collapse by the CARD's own
@@ -1427,4 +1658,6 @@ header.entry-header h1,
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
   .po-jrow-cell { order: 4; }
+  .po-jrow-actions { order: 5; justify-self: start; }
+  .po-jrow-actions-panel.show { order: 6; }
 }

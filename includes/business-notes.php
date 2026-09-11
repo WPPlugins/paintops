@@ -1,0 +1,158 @@
+<?php
+/**
+ * Business Notes (2026-09-10, Mike): a simple business notebook for
+ * reminders, vendor account numbers, insurance renewal dates, anything
+ * worth keeping. New note, edit in place, delete. Ships on Free and Pro.
+ *
+ * Routed at ?notes=1 (see paintops_fetch_csjobs() dispatch in
+ * manage-jobs.php). Staff/owner only (paintops_user_can_manage()); it is
+ * not a worker-facing screen.
+ *
+ * @package PaintOps
+ */
+
+if (!defined('ABSPATH')) { exit; }
+
+global $wpdb;
+
+$po_notes_can = function_exists('paintops_user_can_manage') && paintops_user_can_manage();
+if (!$po_notes_can) {
+    echo '<div class="cs-financial-box"><p>You do not have permission to view business notes.</p></div>';
+    return;
+}
+
+$po_notes_table = paintops_table('business_notes');
+$po_notes_notice = '';
+
+// ---- Handle: add a note ----------------------------------------------------
+if (isset($_POST['paintops_add_note'])
+    && wp_verify_nonce($_POST['paintops_note_nonce'] ?? '', 'paintops_note_add')
+    && (!function_exists('paintops_once_check') || paintops_once_check())) {
+    $n_title = sanitize_text_field(wp_unslash($_POST['note_title'] ?? ''));
+    $n_body  = sanitize_textarea_field(wp_unslash($_POST['note_body'] ?? ''));
+    if ($n_title === '' && $n_body === '') {
+        $po_notes_notice = '<div class="paintops-notice is-error">Add a title or some text before saving.</div>';
+    } else {
+        $wpdb->insert($po_notes_table, [
+            'title'      => $n_title !== '' ? $n_title : 'Untitled note',
+            'body'       => $n_body,
+            'created_by' => get_current_user_id(),
+            'created_on' => current_time('mysql'),
+            'updated_on' => current_time('mysql'),
+        ], ['%s', '%s', '%d', '%s', '%s']);
+        $po_notes_notice = '<div class="paintops-notice is-success">Note saved.</div>';
+    }
+}
+
+// ---- Handle: update (edit) a note ------------------------------------------
+if (isset($_POST['paintops_update_note'])) {
+    $n_id = (int) $_POST['paintops_update_note'];
+    if ($n_id > 0 && wp_verify_nonce($_POST['paintops_note_edit_nonce'] ?? '', 'paintops_note_edit_' . $n_id)) {
+        $n_title = sanitize_text_field(wp_unslash($_POST['note_title'] ?? ''));
+        $n_body  = sanitize_textarea_field(wp_unslash($_POST['note_body'] ?? ''));
+        if ($n_title === '' && $n_body === '') {
+            $po_notes_notice = '<div class="paintops-notice is-error">Add a title or some text before saving.</div>';
+        } else {
+            $wpdb->update($po_notes_table, [
+                'title'      => $n_title !== '' ? $n_title : 'Untitled note',
+                'body'       => $n_body,
+                'updated_on' => current_time('mysql'),
+            ], ['id' => $n_id], ['%s', '%s', '%s'], ['%d']);
+            $po_notes_notice = '<div class="paintops-notice is-success">Note updated.</div>';
+        }
+    }
+}
+
+// ---- Handle: delete a note -------------------------------------------------
+if (!empty($_GET['delNote'])) {
+    $n_del = (int) $_GET['delNote'];
+    if ($n_del > 0 && wp_verify_nonce($_GET['_wpnonce'] ?? '', 'paintops_note_del_' . $n_del)) {
+        $wpdb->delete($po_notes_table, ['id' => $n_del], ['%d']);
+        $po_notes_notice = '<div class="paintops-notice is-success">Note deleted.</div>';
+    }
+}
+
+// ---- Data ------------------------------------------------------------------
+$po_notes_rows = $wpdb->get_results("SELECT id, title, body, updated_on, created_on FROM {$po_notes_table} ORDER BY pinned DESC, COALESCE(updated_on, created_on) DESC, id DESC");
+$po_notes_rows = is_array($po_notes_rows) ? $po_notes_rows : [];
+$po_note_edit_id = (int) ($_GET['editNote'] ?? 0);
+$po_notes_add_open = isset($_POST['paintops_add_note']) && strpos($po_notes_notice, 'is-error') !== false;
+
+$po_note_date = function ($row) {
+    $ts = !empty($row->updated_on) ? $row->updated_on : ($row->created_on ?? '');
+    return $ts ? date('M j, Y', strtotime((string) $ts)) : '';
+};
+?>
+<div class="cs-financial-box">
+    <?php echo wp_kses($po_notes_notice, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+
+    <p class="description" style="margin-top:0;">A simple place for business notes: reminders, vendor account numbers, insurance renewal dates, anything you want to keep. Available on Free and Pro.</p>
+
+    <details class="cs-fin-acc" style="margin:0 0 18px;"<?php echo $po_notes_add_open ? ' open' : ''; ?>>
+        <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">&#43; New Note</span></summary>
+        <div class="cs-fin-acc-body">
+            <form method="post" style="margin:0;">
+                <?php wp_nonce_field('paintops_note_add', 'paintops_note_nonce'); ?>
+                <?php echo wp_kses(function_exists('paintops_once_field') ? paintops_once_field() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+                <p style="margin:0 0 10px;">
+                    <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
+                    <input type="text" name="note_title" placeholder="Short title" style="width:100%;max-width:520px;box-sizing:border-box;">
+                </p>
+                <p style="margin:0 0 12px;">
+                    <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
+                    <textarea name="note_body" rows="4" placeholder="Write your note here" style="width:100%;max-width:640px;box-sizing:border-box;"></textarea>
+                </p>
+                <p style="margin:0;"><button type="submit" name="paintops_add_note" value="1" class="paintops-btn paintops-btn-primary">Save Note</button></p>
+            </form>
+        </div>
+    </details>
+
+    <?php if (empty($po_notes_rows)) : ?>
+        <p style="color:var(--po-text-muted,#777);">No notes yet. Use <strong>New Note</strong> above to add your first one.</p>
+    <?php else : ?>
+        <div class="paintops-notes-list" style="display:flex;flex-direction:column;gap:12px;">
+            <?php foreach ($po_notes_rows as $r) :
+                $r_id = (int) $r->id;
+                $is_editing = ($po_note_edit_id === $r_id);
+                $edit_url = paintops_href(['notes' => 1, 'editNote' => $r_id]);
+                $del_url  = wp_nonce_url(add_query_arg(['notes' => 1, 'delNote' => $r_id]), 'paintops_note_del_' . $r_id);
+                $cancel_url = paintops_href(['notes' => 1]);
+            ?>
+                <div class="cs-fin-section" style="padding:14px 16px;">
+                    <?php if ($is_editing) : ?>
+                        <form method="post" action="<?php echo esc_url(remove_query_arg('editNote')); ?>" style="margin:0;">
+                            <?php wp_nonce_field('paintops_note_edit_' . $r_id, 'paintops_note_edit_nonce'); ?>
+                            <p style="margin:0 0 10px;">
+                                <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
+                                <input type="text" name="note_title" value="<?php echo esc_attr((string) $r->title); ?>" style="width:100%;max-width:520px;box-sizing:border-box;">
+                            </p>
+                            <p style="margin:0 0 12px;">
+                                <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
+                                <textarea name="note_body" rows="5" style="width:100%;max-width:640px;box-sizing:border-box;"><?php echo esc_textarea((string) $r->body); ?></textarea>
+                            </p>
+                            <p style="margin:0;">
+                                <button type="submit" name="paintops_update_note" value="<?php echo esc_attr((string) $r_id); ?>" class="paintops-btn paintops-btn-primary">Save changes</button>
+                                <a href="<?php echo esc_url($cancel_url); ?>" class="paintops-btn paintops-btn-secondary" style="margin-left:8px;">Cancel</a>
+                            </p>
+                        </form>
+                    <?php else : ?>
+                        <div style="display:flex;gap:12px;align-items:flex-start;">
+                            <div style="flex:1;min-width:0;">
+                                <div style="font-weight:700;font-size:15px;"><?php echo esc_html((string) $r->title); ?></div>
+                                <?php if (trim((string) $r->body) !== '') : ?>
+                                    <div style="margin:5px 0 6px;color:#48505b;font-size:13.5px;white-space:pre-wrap;"><?php echo esc_html((string) $r->body); ?></div>
+                                <?php endif; ?>
+                                <div style="color:var(--po-text-muted,#8a929c);font-size:11.5px;">Updated <?php echo esc_html($po_note_date($r)); ?></div>
+                            </div>
+                            <div style="white-space:nowrap;flex:none;">
+                                <a href="<?php echo esc_url($edit_url); ?>" style="color:var(--po-accent,#4682B4);font-weight:600;">Edit</a>
+                                <span style="color:#ccc;">&middot;</span>
+                                <a href="<?php echo esc_url($del_url); ?>" onclick="return confirm('Delete this note?');" style="color:#b32d2e;">Delete</a>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>

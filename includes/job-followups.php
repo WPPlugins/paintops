@@ -281,14 +281,25 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
         && (!function_exists('paintops_once_check') || paintops_once_check())) {
         $result = paintops_save_followup_from_post($parent_job_id, $parent);
         if ($result['success']) {
-            echo '<a href="' . paintops_href(['viewEid' => (int) $parent_job_id]) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($parent_type) . ' #' . (int) $parent_job_id . '</a>';
+            if (function_exists('paintops_render_job_actions_bar')) {
+                echo wp_kses(paintops_render_job_actions_bar($parent, 'callback'), paintops_kses_allowed_html(), paintops_kses_protocols());
+            } else {
+                echo '<a href="' . paintops_href(['viewEid' => (int) $parent_job_id]) . '" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View ' . esc_html($parent_type) . ' #' . (int) $parent_job_id . '</a>';
+            }
             echo '<div style="color:green;margin-bottom:14px;">Follow-up scheduled. <a href="' . paintops_href(['viewEid' => (int) $result['new_id']]) . '">View it here</a>.</div>';
             return; // Don't re-render the entry form after a successful save.
         }
         echo '<div style="color:red;margin-bottom:14px;">' . esc_html($result['message']) . '</div>';
     }
     ?>
-    <a href="<?php echo paintops_href(['viewEid' => (int) $parent_job_id]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($parent_type); ?> #<?php echo (int) $parent_job_id; ?></a>
+    <?php // Shared job actions bar (Callback highlighted) instead of a lone
+    // back link, so this page carries the same permission-based section menu
+    // as the record's other pages (Mike 2026-09-10). ?>
+    <?php if (function_exists('paintops_render_job_actions_bar')) : ?>
+        <?php echo wp_kses(paintops_render_job_actions_bar($parent, 'callback'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+    <?php else : ?>
+        <a href="<?php echo paintops_href(['viewEid' => (int) $parent_job_id]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($parent_type); ?> #<?php echo (int) $parent_job_id; ?></a>
+    <?php endif; ?>
     <h2>Schedule a Callback / Punch List Visit</h2>
     <?php
     // $include_scheduled=false: $parent's startYear/startTime is the

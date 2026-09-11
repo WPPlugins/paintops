@@ -115,7 +115,7 @@ function paintops_get_jobs_missing_expenses(): array {
  */
 function paintops_get_unpaid_invoices(): array {
     global $wpdb;
-    return $wpdb->get_results( $wpdb->prepare(
+    $rows = $wpdb->get_results( $wpdb->prepare(
         "SELECT i.id, i.invoice_number, i.amount_cents, i.job_id,
                 COALESCE(i.sent_at, i.created_on) AS owed_since,
                 j.custFirst, j.custLast
@@ -124,6 +124,40 @@ function paintops_get_unpaid_invoices(): array {
          WHERE i.status = 'sent'
          ORDER BY owed_since ASC
          LIMIT 15", paintops_table('job_invoices'), paintops_table('jobs')) ) ?: [];
+    if (empty($rows)) {
+        return [];
+    }
+
+    // Reconcile against real payments (Mike 2026-09-10): an invoice's status
+    // only flips to 'paid' when it's cleared from the invoice screen, but
+    // payments logged in the job's Payments log (or a deposit, Stripe, etc.)
+    // reduce what's actually owed. So each sent invoice is netted against its
+    // job's remaining balance (the same canonical figure the invoice page and
+    // Profits use, which already counts every payment), allocated oldest
+    // invoice first. A fully covered invoice drops off; a partly paid one
+    // shows the reduced amount in $ui->outstanding_cents. Without this, the
+    // dashboard kept showing the full invoice total after payments were
+    // recorded anywhere but the invoice's own "Mark as Paid".
+    $job_remaining = [];
+    $out = [];
+    foreach ($rows as $r) {
+        $jid = (int) $r->job_id;
+        if (!array_key_exists($jid, $job_remaining)) {
+            $fin = function_exists('paintops_job_financial_summary') ? paintops_job_financial_summary($jid) : null;
+            $job_remaining[$jid] = is_array($fin)
+                ? max(0.0, round((float) ($fin['remaining_balance'] ?? 0), 2))
+                : (((int) $r->amount_cents) / 100);
+        }
+        $face  = ((int) $r->amount_cents) / 100;
+        $alloc = min($face, $job_remaining[$jid]);
+        if ($alloc <= 0.005) {
+            continue; // covered by recorded payments, not a live receivable
+        }
+        $job_remaining[$jid] = round($job_remaining[$jid] - $alloc, 2);
+        $r->outstanding_cents = (int) round($alloc * 100);
+        $out[] = $r;
+    }
+    return $out;
 }
 
 /**
@@ -201,6 +235,9 @@ function paintops_render_dashboard_alerts(): string {
                     'method' => 'Marked as paid',
                     'created_by' => get_current_user_id(),
                 ], ['%d', '%s', '%f', '%s', '%d']);
+                if (function_exists('paintops_reconcile_paid_invoices_for_job')) {
+                    paintops_reconcile_paid_invoices_for_job($mp_id);
+                }
                 $mp_cur = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
                 $paid_notice = 'Marked as paid: ' . $mp_cur . number_format($mp_remaining, 2) . ' logged as received today.';
             }
@@ -288,7 +325,7 @@ function paintops_render_dashboard_alerts(): string {
         <?php if (!empty($unpaid_invoices)) :
             $currency = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
             $owed_total = 0;
-            foreach ($unpaid_invoices as $ui) { $owed_total += (int) $ui->amount_cents; }
+            foreach ($unpaid_invoices as $ui) { $owed_total += (int) ($ui->outstanding_cents ?? $ui->amount_cents); }
         ?>
             <div class="paintops-alerts-section">
                 <h4>Unpaid Invoices - <?php echo esc_html($currency . number_format($owed_total / 100, 2)); ?> outstanding</h4>
@@ -299,7 +336,7 @@ function paintops_render_dashboard_alerts(): string {
                     <div class="paintops-alert-row">
                         <a href="<?php echo esc_url(paintops_admin_url(['jobInvoice' => (int) $ui->id])); ?>"><?php echo esc_html($ui->invoice_number); ?></a>
                         &middot; <?php echo esc_html($who !== '' ? $who : 'Customer'); ?>
-                        &middot; <strong><?php echo esc_html($currency . number_format((int) $ui->amount_cents / 100, 2)); ?></strong>
+                        &middot; <strong><?php echo esc_html($currency . number_format((int) ($ui->outstanding_cents ?? $ui->amount_cents) / 100, 2)); ?></strong>
                         <span class="<?php echo esc_attr($days >= 14 ? 'paintops-alert-flag' : ''); ?>">&middot; sent <?php echo (int) $days; ?> day<?php echo esc_attr($days === 1 ? '' : 's'); ?> ago</span>
                         &middot; <a href="<?php echo esc_url(paintops_admin_url(['jobFinancials' => (int) $ui->job_id]) . '#paintops-payments'); ?>">Record Payment</a>
                     </div>

@@ -389,6 +389,48 @@ function paintops_invoice_public_url(  object $invoice  ) : string {
 }
 
 /**
+ * Reconcile a job's sent invoices against real payments (Mike 2026-09-10).
+ * Payments logged in the job's Payments log (or a deposit, etc.) reduce what
+ * the job actually owes but don't touch invoice status on their own, so a
+ * fully-paid job could still show its invoice as "sent". When the job is paid
+ * in full (a real contract with nothing left owing), flip its remaining
+ * 'sent' invoices to 'paid' so the invoice itself agrees with the dashboard
+ * receivable and the job balance. Conservative on purpose: only fires when
+ * the whole job balance is cleared, never on a partial payment, and never
+ * when there's no contract amount (gross 0) to avoid marking a stray invoice
+ * paid. Does NOT log a duplicate payment (the payment that triggered this is
+ * already in the log); it only updates status + paid_at. Idempotent.
+ */
+function paintops_reconcile_paid_invoices_for_job(  int $job_id  ) : void {
+    if ( $job_id <= 0 || !function_exists( 'paintops_job_financial_summary' ) ) {
+        return;
+    }
+    global $wpdb;
+    $fin = paintops_job_financial_summary( $job_id );
+    $gross = (float) ($fin['gross'] ?? 0);
+    $remaining = round( (float) ($fin['remaining_balance'] ?? 0), 2 );
+    if ( $gross <= 0 || $remaining > 0.005 ) {
+        return;
+        // no contract, or still money owed: leave invoices as they are
+    }
+    $ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE job_id = %d AND status = 'sent'", paintops_table( 'job_invoices' ), $job_id ) );
+    foreach ( (array) $ids as $iid ) {
+        $wpdb->update(
+            paintops_table( 'job_invoices' ),
+            [
+                'status'  => 'paid',
+                'paid_at' => current_time( 'mysql' ),
+            ],
+            [
+                'id' => (int) $iid,
+            ],
+            ['%s', '%s'],
+            ['%d']
+        );
+    }
+}
+
+/**
  * Mark an invoice paid and log the payment into the job's Payments log so
  * Total Paid / Remaining Balance reflect it. Idempotent (Stripe retries the
  * webhook), guarded both by the status check and the session-id dedupe.

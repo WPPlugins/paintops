@@ -33,9 +33,29 @@ function paintops_render_jobs_view_toggle(): string {
     $out  = '<form method="post" style="display:inline;margin:0;">';
     $out .= wp_nonce_field('paintops_jobs_view_action', 'paintops_jobs_view_nonce', true, false);
     $out .= '<input type="hidden" name="paintops_jobs_view_to" value="' . esc_attr($to) . '">';
-    $out .= '<button type="submit" name="paintops_jobs_view_toggle" value="1" style="background:none;border:none;padding:0;margin:0;font:inherit;cursor:pointer;text-decoration:underline;color:var(--po-text-muted,#667581);">' . esc_html($label) . '</button>';
+    $out .= '<button type="submit" name="paintops_jobs_view_toggle" value="1" style="background:none;border:none;padding:0;margin:0;font-family:inherit;font-size:inherit;cursor:pointer;">' . esc_html($label) . '</button>';
     $out .= '</form>';
     return $out;
+}
+
+/**
+ * The shared jobs-list footer: the "Completed & all jobs" search link plus
+ * the Board/Rows toggle, in one .po-jrows-foot row so BOTH views render it
+ * identically (Mike 2026-09-10: the board view was missing the "Completed &
+ * all jobs" link, and its toggle, sitting outside .po-jrows-foot, lost the
+ * accent styling and went illegible on the Seaside theme). One source, one
+ * look, both views.
+ */
+function paintops_render_jobs_footer(): string {
+    $html  = '<div class="po-jrows-foot">';
+    $html .= '<a href="' . esc_url(paintops_admin_url(['jobSearch' => 1])) . '">Completed &amp; all jobs &rarr;</a>';
+    $toggle = paintops_render_jobs_view_toggle();
+    if ($toggle !== '') {
+        $html .= '<span class="po-jrows-sep">|</span>';
+        $html .= $toggle;
+    }
+    $html .= '</div>';
+    return $html;
 }
 
 /** Processes the view-toggle POST; call once before rendering either view. */
@@ -100,6 +120,78 @@ function paintops_jobs_rows_heading(string $label, string $meta): string {
 }
 
 /**
+ * One row's Actions menu (Mike 2026-09-10): the row view was missing the
+ * stage moves the board has (Mark Completed, Back to Request, etc.). This is
+ * a compact "Actions" dropdown, not a pill, matching the row look: the
+ * stage-move actions for $stage first, then the standard job actions
+ * (View / Financials / Add Expense / Notes & Photos / Quote / Edit /
+ * Callback / Call / Text). Returns ['toggle' => .., 'panel' => ..] so the
+ * caller can place the toggle in the row's actions cell and the panel as a
+ * full-width sibling that expands under the row.
+ *
+ * $stage is the board stage: 'active', 'quote', or 'completed'.
+ */
+function paintops_render_jobs_row_actions($row, string $stage): array {
+    global $wpdb;
+    $job_id = (int) ($row->id ?? ($row->job_id ?? 0));
+    if ($job_id <= 0) {
+        return ['toggle' => '', 'panel' => ''];
+    }
+
+    // The Wrapping-Up rows come from the dashboard-alert scans, which return
+    // only a few columns; the standard action items need the full job row, so
+    // fetch it when fields are missing (Active/Quotes already SELECT j.*).
+    if (!isset($row->jobType) || !isset($row->custServiceAddress)) {
+        $full = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $job_id));
+        if ($full) {
+            $row = $full;
+        }
+    }
+    if (!isset($row->jobType)) {
+        return ['toggle' => '', 'panel' => ''];
+    }
+
+    $dom = 'po-jrow-act-' . $job_id;
+    $moves = function_exists('paintops_pipeline_move_targets') ? paintops_pipeline_move_targets($stage) : [];
+    $items = function_exists('paintops_filter_job_action_items')
+        ? paintops_filter_job_action_items($row, ['directions', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'])
+        : [];
+
+    if (empty($moves) && empty($items)) {
+        return ['toggle' => '', 'panel' => ''];
+    }
+
+    if (function_exists('paintops_enqueue_script')) {
+        paintops_enqueue_script('po-toggles');
+    }
+
+    $toggle = '<a href="#" class="pv-more-toggle po-jrow-actions-toggle" data-po-toggle="' . esc_attr($dom) . '" data-open-label="Close" data-closed-label="Actions"><span class="po-toggle-label">Actions</span> <span class="pv-more-chevron">&#9662;</span></a>';
+
+    $panel = '<div id="' . esc_attr($dom) . '" class="hidden-box pv-more-actions po-jrow-actions-panel">';
+    // Stage moves first (state-change POSTs), styled as bold menu rows.
+    foreach ($moves as $target => $label) {
+        $panel .= '<form method="post" class="po-jrow-move-form">'
+            . wp_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce', true, false)
+            . '<input type="hidden" name="job_id" value="' . (int) $job_id . '">'
+            . '<input type="hidden" name="target_stage" value="' . esc_attr($target) . '">'
+            . '<button type="submit" name="paintops_pipeline_move" value="1" class="po-jrow-move-item">' . esc_html($label) . '</button>'
+            . '</form>';
+    }
+    // Then the standard job actions, same set/order as the board's gear menu.
+    foreach ($items as $item) {
+        $icon = function_exists('paintops_action_icon') ? paintops_action_icon($item['key']) : '';
+        $blank = !empty($item['target_blank']) ? ' target="_blank" rel="noopener noreferrer"' : '';
+        $comm = !empty($item['comm'])
+            ? ' data-po-comm="' . esc_attr($item['comm']) . '" data-po-job="' . (int) $job_id . '" data-po-recipient="' . esc_attr((string) ($item['comm_recipient'] ?? '')) . '" data-po-src="job rows"'
+            : '';
+        $panel .= '<a href="' . esc_attr($item['url']) . '"' . $blank . $comm . '>' . $icon . esc_html($item['label']) . '</a>';
+    }
+    $panel .= '</div>';
+
+    return ['toggle' => $toggle, 'panel' => $panel];
+}
+
+/**
  * The rows view itself. Sections:
  *   ACTIVE JOBS  jobType 2, not completed: started first, then by date.
  *   QUOTES OUT   jobType 1, open (not completed, not Not Won).
@@ -112,6 +204,14 @@ function paintops_render_job_rows(): string {
     global $wpdb;
     if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
         return '';
+    }
+
+    // Process a stage move POSTed from a row's Actions menu (Mark Completed,
+    // Back to Request, etc.). The board runs this inside its own renderer;
+    // in rows view the board isn't drawn, so run it here before we query the
+    // lists, so a just-moved job lands in its new section on this same load.
+    if (function_exists('paintops_handle_pipeline_action')) {
+        paintops_handle_pipeline_action();
     }
 
     $jobs_t = paintops_table('jobs');
@@ -196,9 +296,12 @@ function paintops_render_job_rows(): string {
         $html .= $row_open;
         $html .= '<div class="po-jrow-status"><span class="po-dot ' . esc_attr($dot) . '"></span>' . esc_html($status) . '</div>';
         $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $j->id])) . '">#' . (int) $j->id . ' · ' . esc_html(trim((string) $j->jobTitle) !== '' ? (string) $j->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
-        $html .= '<div class="po-jrow-cell">' . paintops_jobs_row_crew_html($j->reqWorkers ?? '') . '</div>';
-        $html .= '<div class="po-jrow-cell">' . wp_kses_post($when) . '</div>';
-        $html .= '<div class="po-jrow-money">' . esc_html($money($j->rowTotal)) . '</div>';
+        $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Crew</span>' . paintops_jobs_row_crew_html($j->reqWorkers ?? '') . '</div>';
+        $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Date</span><span>' . wp_kses_post($when) . '</span></div>';
+        $html .= '<div class="po-jrow-money po-jrow-labeled"><span class="po-jrow-clabel">Value</span><span>' . esc_html($money($j->rowTotal)) . '</span></div>';
+        $j_acts = paintops_render_jobs_row_actions($j, 'active');
+        $html .= '<div class="po-jrow-actions">' . $j_acts['toggle'] . '</div>';
+        $html .= $j_acts['panel'];
         $html .= '</div>';
     }
     $html .= '</div>';
@@ -259,6 +362,9 @@ function paintops_render_job_rows(): string {
         $html .= '<div class="po-jrow-cell">' . esc_html($mid) . '</div>';
         $html .= '<div class="po-jrow-cell">' . wp_kses_post($action) . '</div>';
         $html .= '<div class="po-jrow-money">' . esc_html($money($q->rowTotal)) . '</div>';
+        $q_acts = paintops_render_jobs_row_actions($q, 'quote');
+        $html .= '<div class="po-jrow-actions">' . $q_acts['toggle'] . '</div>';
+        $html .= $q_acts['panel'];
         $html .= '</div>';
     }
     $html .= '</div>';
@@ -287,6 +393,9 @@ function paintops_render_job_rows(): string {
                 : paintops_admin_url(['viewEid' => $w_id]);
             $html .= '<div class="po-jrow-cell"><a href="' . esc_url($w_collect_url) . '">Collect</a></div>';
             $html .= '<div class="po-jrow-money po-jrow-due">' . esc_html($w_due > 0 ? $money($w_due) . ' due' : '') . '</div>';
+            $w_acts = paintops_render_jobs_row_actions($w, 'completed');
+            $html .= '<div class="po-jrow-actions">' . $w_acts['toggle'] . '</div>';
+            $html .= $w_acts['panel'];
             $html .= '</div>';
         }
         foreach ($noexp as $w) {
@@ -298,17 +407,16 @@ function paintops_render_job_rows(): string {
             $html .= '<div class="po-jrow-cell"></div>';
             $html .= '<div class="po-jrow-cell"><a href="' . esc_url(paintops_admin_url(['jobAddReceipt' => $w_id])) . '">Add receipts</a></div>';
             $html .= '<div class="po-jrow-money"></div>';
+            $w_acts = paintops_render_jobs_row_actions($w, 'completed');
+            $html .= '<div class="po-jrow-actions">' . $w_acts['toggle'] . '</div>';
+            $html .= $w_acts['panel'];
             $html .= '</div>';
         }
         $html .= '</div>';
     }
 
     // ---- Footer ------------------------------------------------------
-    $html .= '<div class="po-jrows-foot">';
-    $html .= '<a href="' . esc_url(paintops_admin_url(['jobSearch' => 1])) . '">Completed &amp; all jobs &rarr;</a>';
-    $html .= '<span class="po-jrows-sep">|</span>';
-    $html .= paintops_render_jobs_view_toggle();
-    $html .= '</div>';
+    $html .= paintops_render_jobs_footer();
 
     return $html;
 }

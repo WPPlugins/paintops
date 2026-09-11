@@ -83,30 +83,21 @@
             if (addForm) addForm.style.display = '';
         }
 
-        // The Analyze row stays HIDDEN until a receipt image is actually
-        // captured or selected (Mike 2026-07-22), and a PDF keeps it hidden,
-        // the scan reads photos only. The click handler's PDF guard stays as
-        // the backstop.
+        // The Analyze row stays HIDDEN until a receipt is actually
+        // captured or selected (Mike 2026-07-22). PDFs scan too now
+        // (Mike 2026-09-05): the analyzer sends them to OpenAI as native
+        // file input, so no more photos-only guard here.
         var aiFileInput = document.getElementById('workerReceiptFile');
         if (aiFileInput && aiControls) {
             aiFileInput.addEventListener('change', function() {
                 showAddForm();
                 var f = aiFileInput.files && aiFileInput.files[0];
-                var isPdf = !!(f && f.type === 'application/pdf');
-                var showAi = !!(f && !isPdf);
+                var showAi = !!f;
                 aiControls.style.display = showAi ? '' : 'none';
                 if (!showAi && aiStatus) { aiStatus.textContent = ''; }
                 if (pendingScan) {
                     pendingScan = false;
-                    if (isPdf) {
-                        // Chose "Scan Receipt with AI" but picked a PDF, the
-                        // scan reads photos only; say so instead of silently
-                        // doing nothing.
-                        if (aiStatus) {
-                            aiStatus.style.color = '#8a5a00';
-                            aiStatus.textContent = 'AI scan works on photos; this PDF will attach without scanning, just fill the fields in.';
-                        }
-                    } else if (f) {
+                    if (f) {
                         scanReceipt();
                     }
                 }
@@ -147,14 +138,6 @@
                 aiStatus.textContent = 'Choose or take a receipt photo first.';
                 return;
             }
-            // PDF receipts attach fine but the AI scan reads photos
-            // (2026-07-22); say so instead of a server error.
-            if (fileInput.files[0].type === 'application/pdf') {
-                aiStatus.style.color = '#8a5a00';
-                aiStatus.textContent = 'AI scan works on photos; PDF receipts attach without scanning, just fill the fields in.';
-                return;
-            }
-
             var formData = new FormData();
             formData.append('action', 'paintops_ai_scan_receipt');
             formData.append('nonce', aiNonce);

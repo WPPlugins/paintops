@@ -1,0 +1,132 @@
+/**
+ * PaintOps sidebar app-shell (2026-09-10, Mike). Opt-in full-screen layout
+ * with a left sidebar, rendered by the canvas path in paintops.php only when
+ * the "Sidebar layout" setting is on (body.paintops-shell). Everything here
+ * is scoped under .paintops-shell so it can never affect the classic layout
+ * or the rest of the site.
+ */
+
+/* In shell mode the in-content top app bar and bottom nav are replaced by the
+ * sidebar + top bar, so hide them. */
+.paintops-shell .paintops-appbar,
+.paintops-shell .paintops-bottomnav,
+.paintops-shell .pbn-sheet,
+.paintops-shell .pbn-sheet-backdrop { display: none !important; }
+
+.paintops-shell { --po-shell-w: 240px; background: #f4f5f7; }
+.paintops-shell .po-shell {
+	display: grid;
+	grid-template-columns: var(--po-shell-w) 1fr;
+	min-height: 100vh;
+	min-height: 100dvh;
+}
+
+/* Sidebar ------------------------------------------------------------------ */
+.paintops-shell .po-side {
+	background: #fff;
+	border-right: 1px solid #e3e6ea;
+	display: flex;
+	flex-direction: column;
+	position: sticky;
+	top: 0;
+	height: 100vh;
+	height: 100dvh;
+	z-index: 40;
+}
+.paintops-shell .po-side-brand { padding: 15px 16px 8px; }
+.paintops-shell .po-side-logo { max-width: 190px; max-height: 60px; height: auto; width: auto; display: block; }
+.paintops-shell .po-side-word { font-size: 20px; font-weight: 800; letter-spacing: -.01em; color: var(--po-accent, #20374f); }
+.paintops-shell .po-side-biz { color: #6b7480; font-size: 11.5px; font-weight: 600; margin-top: 4px; padding-bottom: 10px; border-bottom: 1px solid #e3e6ea; }
+.paintops-shell .po-side-nav { padding: 6px 10px; overflow-y: auto; flex: 1 1 auto; }
+.paintops-shell .po-side-grp { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: #9aa2ad; text-transform: uppercase; padding: 14px 8px 5px; }
+.paintops-shell .po-side-nav a {
+	display: flex; align-items: center; gap: 10px;
+	padding: 9px 10px; margin: 1px 0;
+	border-radius: 8px;
+	color: #3a424e !important;
+	font-weight: 500; font-size: 14px; text-decoration: none;
+	line-height: 1.2;
+}
+.paintops-shell .po-side-nav a:hover { background: #f3f5f8; }
+.paintops-shell .po-side-nav a.is-active { background: #eaf1f8; color: var(--po-accent, #20374f) !important; font-weight: 700; }
+.paintops-shell .po-side-ic { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.paintops-shell .po-side-nav a.is-active .po-side-ic { opacity: 1; }
+.paintops-shell .po-side-label { flex: 1 1 auto; min-width: 0; }
+.paintops-shell .po-side-pro { margin-left: auto; font-size: 9.5px; font-weight: 700; color: var(--po-accent, #4682B4); border: 1px solid #cdddf0; border-radius: 999px; padding: 0 6px; }
+.paintops-shell .po-side-foot { border-top: 1px solid #e3e6ea; padding: 10px 16px; color: #8a929c; font-size: 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* Main column -------------------------------------------------------------- */
+.paintops-shell .po-shell-main { display: flex; flex-direction: column; min-width: 0; }
+.paintops-shell .po-topbar {
+	background: #fff;
+	border-bottom: 1px solid #e3e6ea;
+	display: flex; align-items: center; gap: 12px;
+	padding: 9px 20px;
+	position: sticky; top: 0; z-index: 30;
+}
+.paintops-shell .po-topbar-spacer { flex: 1 1 auto; }
+.paintops-shell .po-topbar-who { color: #6b7480; font-size: 12.5px; }
+.paintops-shell .po-topbar-who strong { color: #1f2733; }
+
+/* App-wide job search box living in the top bar next to + New (Mike
+ * 2026-09-10). Sits right-aligned before the user + New button; its
+ * suggestions dropdown overhangs below the sticky header. */
+.paintops-shell .po-topbar .po-jobs-search { flex: 0 1 300px; min-width: 150px; }
+.paintops-shell .po-topbar .po-jobs-search-input { height: 36px; }
+@media (max-width: 620px) {
+	.paintops-shell .po-topbar-who { display: none; }
+	.paintops-shell .po-topbar .po-jobs-search { flex: 1 1 auto; min-width: 0; }
+}
+.paintops-shell .po-side-toggle { display: none; border: 1px solid #e3e6ea; background: #fff; border-radius: 8px; padding: 5px 8px; cursor: pointer; line-height: 1; color: #1f2733; }
+/* SVG hamburger (font-independent, always high-contrast) */
+.paintops-shell .po-side-toggle .po-side-ic { width: 22px; height: 22px; opacity: 1; }
+
+/* + New button + menu (top bar) */
+.paintops-shell .po-new { position: relative; }
+.paintops-shell .po-new-btn {
+	display: inline-flex; align-items: center; gap: 6px;
+	background: var(--po-accent, #20374f); color: #fff !important;
+	border: 1px solid var(--po-accent, #20374f);
+	border-radius: 8px; padding: 7px 12px; font-weight: 600; font-size: 13px;
+	cursor: pointer; text-decoration: none; list-style: none;
+}
+.paintops-shell .po-new-btn::-webkit-details-marker { display: none; }
+.paintops-shell .po-new-btn .po-side-ic { width: 18px; height: 18px; opacity: 1; }
+.paintops-shell .po-new-btn:hover { filter: brightness(1.08); }
+.paintops-shell .po-new-menu {
+	position: absolute; right: 0; top: calc(100% + 6px);
+	background: #fff; border: 1px solid #e3e6ea; border-radius: 12px;
+	box-shadow: 0 10px 30px rgba(16,24,40,.14);
+	min-width: 240px; padding: 6px; z-index: 50;
+}
+.paintops-shell .po-new-menu a {
+	display: flex; align-items: center; gap: 10px;
+	padding: 10px; border-radius: 9px; color: #1f2733 !important;
+	text-decoration: none; font-weight: 600; font-size: 13.5px;
+}
+.paintops-shell .po-new-menu a:hover { background: #f3f5f8; }
+.paintops-shell .po-new-menu .po-side-ic { width: 18px; height: 18px; color: var(--po-accent, #20374f); }
+
+/* Content area: a comfortable capped column (Mike 2026-09-10), left-aligned
+ * next to the sidebar, rather than stretching full-width edge-to-edge, which
+ * read busier than the approved mockup. Wide content (big tables) still
+ * scrolls inside its own overflow container, so the cap never clips it. */
+.paintops-shell .paintops-app-canvas-inner { max-width: 1080px !important; margin: 0 !important; padding: 22px 24px 44px !important; }
+
+.paintops-shell .po-shell-backdrop { display: none; }
+
+/* Responsive: off-canvas sidebar under 900px --------------------------------*/
+@media screen and (max-width: 900px) {
+	.paintops-shell .po-shell { grid-template-columns: 1fr; }
+	.paintops-shell .po-side {
+		position: fixed; left: 0; top: 0; width: 260px; height: 100vh; height: 100dvh;
+		transform: translateX(-100%); transition: transform .22s ease;
+		box-shadow: 0 0 40px rgba(0,0,0,.18);
+	}
+	.paintops-shell .po-shell.is-open .po-side { transform: none; }
+	.paintops-shell .po-side-toggle { display: inline-flex; align-items: center; }
+	.paintops-shell .po-shell.is-open .po-shell-backdrop {
+		display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 35;
+	}
+	.paintops-shell .paintops-app-canvas-inner { padding: 16px 16px 40px !important; }
+}
