@@ -592,41 +592,58 @@ function paintops_render_job_view_card($row, array $opts = []): string {
 
     $dateString = "{$row->startMonth} {$row->startDay}, {$row->startYear} {$startTime}";
     $target = DateTime::createFromFormat('n j, Y H:i', $dateString, wp_timezone());
-    $dateText = date("M jS, Y", strtotime("{$row->startYear}-{$row->startMonth}-{$row->startDay}"));
+    if (!$target instanceof DateTime) {
+        // A blank or malformed arrival time makes createFromFormat() return
+        // false (it needs H:i), and $now->diff(false) is a fatal TypeError on
+        // PHP 8 that white-screens the whole job view. Fall back to the date
+        // at midnight so a job with a date but no time still renders; a truly
+        // unscheduled job (year 0) stays false and is handled below.
+        $target = DateTime::createFromFormat(
+            'n j, Y H:i',
+            "{$row->startMonth} {$row->startDay}, {$row->startYear} 00:00",
+            wp_timezone()
+        );
+    }
+    $hasSchedule = ($target instanceof DateTime) && (int) $row->startYear > 0;
+    $dateText = $hasSchedule
+        ? date("M jS, Y", strtotime("{$row->startYear}-{$row->startMonth}-{$row->startDay}"))
+        : 'Not scheduled yet';
 
     $now = new DateTime('now', wp_timezone());
-    $diff = $now->diff($target);
 
-    if ($target < $now) {
-        $arrivalTextBefore = "Started ";
-        $arrivalTextAfter = " ago";
+    // "Started X ago" / "Arrive in X" line, only when the job has a real
+    // scheduled date to compare against. Two most significant units (Mike
+    // 2026-07-23: DateInterval->d is only the days component, so months/years
+    // were dropped; "8 months, 18 days" now).
+    if ($hasSchedule) {
+        if ($target < $now) {
+            $arrivalTextBefore = "Started ";
+            $arrivalTextAfter = " ago";
+        } else {
+            $arrivalTextBefore = "Arrive in ";
+            $arrivalTextAfter = "";
+        }
+        $diff = $now->diff($target);
+        $pvUnits = [
+            ['y', 'year'], ['m', 'month'], ['d', 'day'], ['h', 'hour'], ['i', 'minute'],
+        ];
+        $parts = [];
+        foreach ($pvUnits as $pvUnit) {
+            $pvVal = (int) $diff->{$pvUnit[0]};
+            if ($pvVal > 0) {
+                $parts[] = $pvVal . ' ' . $pvUnit[1] . ($pvVal > 1 ? 's' : '');
+            }
+            if (count($parts) === 2) {
+                break;
+            }
+        }
+        if (!$parts) {
+            $parts[] = 'moments';
+        }
+        $arriveBy = "$arrivalTextBefore" . implode(', ', $parts) . "$arrivalTextAfter";
     } else {
-        $arrivalTextBefore = "Arrive in ";
-        $arrivalTextAfter = "";
+        $arriveBy = 'Not scheduled yet';
     }
-
-    // Full interval, two most significant units (Mike 2026-07-23: a job
-    // scheduled 8.5 months ago showed "Started 18 days ago", because
-    // DateInterval->d is only the DAYS COMPONENT (0-30); the ->m months
-    // and ->y years were being silently dropped). "8 months, 18 days"
-    // now, and minutes only matter when the gap is under an hour.
-    $pvUnits = [
-        ['y', 'year'], ['m', 'month'], ['d', 'day'], ['h', 'hour'], ['i', 'minute'],
-    ];
-    $parts = [];
-    foreach ($pvUnits as $pvUnit) {
-        $pvVal = (int) $diff->{$pvUnit[0]};
-        if ($pvVal > 0) {
-            $parts[] = $pvVal . ' ' . $pvUnit[1] . ($pvVal > 1 ? 's' : '');
-        }
-        if (count($parts) === 2) {
-            break;
-        }
-    }
-    if (!$parts) {
-        $parts[] = 'moments';
-    }
-    $arriveBy = "$arrivalTextBefore" . implode(', ', $parts) . "$arrivalTextAfter";
 
     // For staff on an actual Job, the Complete/Not Complete pill is a
     // TOGGLE (Mike 2026-07-23): click flips it, both directions, behind a

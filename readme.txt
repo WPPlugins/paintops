@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.294
+Stable tag: 1.0.295
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -106,6 +106,12 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.295 =
+* Fixed: some in-app cards (including the painter "My Jobs" home screen) could show overlapping text on certain sites, because an inline display style was being stripped by WordPress's HTML sanitizer. The cards now render correctly.
+* Fixed: add-on and follow-up visit jobs now show their dollar value on the Job Board. Previously the Value column was blank when the amount came from the Financials page instead of a quote.
+* Fixed: opening a job that had no scheduled arrival time (or was not scheduled yet) could show a blank page. The job view now renders in every case.
+* Hardening: the Time Off page no longer errors if a stored date is malformed.
 
 = 1.0.294 =
 * New: a per-user option on the Profits and Business pages to include jobs marked "exclude from reports" in the on-screen stats. It is saved per user and remembered.

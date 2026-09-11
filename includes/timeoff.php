@@ -261,8 +261,10 @@ if ($results) {
 		$dateString = "$year-$month-$day"; // Format to ISO (YYYY-MM-DD)
 		$date = DateTime::createFromFormat('Y-m-d', $dateString);
 
-		// Format it however you want
-		$fullDate = $date->format('d M Y'); // "15 Sep 2025"
+		// createFromFormat() returns false on a malformed stored date, and
+		// false->format() is a fatal TypeError on PHP 8; fall back to the raw
+		// string so one bad row can't white-screen the Time Off page.
+		$fullDate = ($date instanceof DateTime) ? $date->format('d M Y') : $dateString;
 		$delete_url = wp_nonce_url(
 			add_query_arg(['timeOff' => 1, 'delTid' => $row->id], ''),
 			'paintops_delete_timeoff_' . $row->id

@@ -240,6 +240,18 @@ function paintops_render_job_rows(): string {
         $n = (float) $n;
         return $n > 0 ? $cur . number_format($n, ($n == floor($n) ? 0 : 2)) : '';
     };
+    // Row value: prefer the latest estimate's total, but add-on/follow-up
+    // visits (and any job priced from the Financials page rather than an
+    // estimate) carry their amount as the job's gross/payout, so estTotal
+    // is empty and the Value column showed blank. Fall back to the same
+    // figure the job page shows via paintops_job_financial_summary().
+    $row_value = function ($row) {
+        $t = (float) ($row->rowTotal ?? 0);
+        if ($t <= 0 && function_exists('paintops_job_financial_summary')) {
+            $t = (float) (paintops_job_financial_summary((int) $row->id)['gross'] ?? 0);
+        }
+        return $t;
+    };
     $row_open = '<div class="po-jrow">';
 
     // ---- Active Jobs -------------------------------------------------
@@ -298,7 +310,7 @@ function paintops_render_job_rows(): string {
         $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $j->id])) . '">#' . (int) $j->id . ' · ' . esc_html(trim((string) $j->jobTitle) !== '' ? (string) $j->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
         $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Crew</span>' . paintops_jobs_row_crew_html($j->reqWorkers ?? '') . '</div>';
         $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Date</span><span>' . wp_kses_post($when) . '</span></div>';
-        $html .= '<div class="po-jrow-money po-jrow-labeled"><span class="po-jrow-clabel">Value</span><span>' . esc_html($money($j->rowTotal)) . '</span></div>';
+        $html .= '<div class="po-jrow-money po-jrow-labeled"><span class="po-jrow-clabel">Value</span><span>' . esc_html($money($row_value($j))) . '</span></div>';
         $j_acts = paintops_render_jobs_row_actions($j, 'active');
         $html .= '<div class="po-jrow-actions">' . $j_acts['toggle'] . '</div>';
         $html .= $j_acts['panel'];

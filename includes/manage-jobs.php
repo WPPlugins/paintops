@@ -393,6 +393,13 @@ function paintops_kses_style_props(array $props): array {
         'appearance', 'line-break', 'text-transform', 'letter-spacing',
         'flex-wrap', 'align-self', 'justify-self', 'place-items',
         'text-overflow', '-webkit-line-clamp', '-webkit-box-orient',
+        // display/grid/list-style are not in WP core's safe_style_css
+        // allow-list, so inline display:block/flex/grid/none (and
+        // display:-webkit-box line-clamping) were silently stripped by
+        // wp_kses, collapsing any kses-filtered markup that relied on them
+        // (e.g. the painter "My Jobs" cards). Allow them here; none is an
+        // XSS vector.
+        'display', 'grid', 'list-style',
     ]);
 }
 
