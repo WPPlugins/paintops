@@ -1,12 +1,12 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 /**
- * PaintOps - Offline support (PWA app shell, tier 1)
+ * PaintClarity - Offline support (PWA app shell, tier 1)
  *
- * Field painters lose cell signal on job sites. This turns the PaintOps
+ * Field painters lose cell signal on job sites. This turns the PaintClarity
  * app into an installable Progressive Web App with a service worker so
  * that:
  *   1. The app "shell" (layout, styles, icons) and any job page a
@@ -97,7 +97,7 @@ function paintops_pwa_icon_url(string $file): string {
 }
 
 /**
- * Is the current front-end request the PaintOps app page? Mirrors the
+ * Is the current front-end request the PaintClarity app page? Mirrors the
  * detection used by paintops_send_nocache_headers_for_app(): the app is
  * whichever singular page embeds the [paintops_app] shortcode.
  */
@@ -170,8 +170,8 @@ add_action('wp_ajax_paintops_precache_list', 'paintops_pwa_precache_list');
 /** Output the web app manifest JSON and exit. */
 function paintops_pwa_output_manifest(): void {
     $manifest = [
-        'name'             => 'PaintOps',
-        'short_name'       => 'PaintOps',
+        'name'             => 'PaintClarity',
+        'short_name'       => 'PaintClarity',
         'description'      => 'Quotes, schedules, and job details for the field.',
         'start_url'        => paintops_app_url(),
         'scope'            => paintops_pwa_app_path(),
@@ -279,7 +279,7 @@ function paintops_pwa_head_tags(): void {
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="PaintOps">
+<meta name="apple-mobile-web-app-title" content="PaintClarity">
 <link rel="apple-touch-icon" href="<?php echo esc_url(paintops_pwa_icon_url('apple-touch-icon.png')); ?>">
 <?php
 }
@@ -331,8 +331,8 @@ function paintops_pwa_footer(): void {
 <div id="paintops-offline-banner" role="status" aria-live="polite" style="display:none">
   You are offline. Showing saved job info; changes cannot be saved until you reconnect.
 </div>
-<button id="paintops-install-chip" type="button" aria-label="Install PaintOps app" style="display:none">
-  <span>Install PaintOps</span><span class="pi-x" data-role="dismiss">&times;</span>
+<button id="paintops-install-chip" type="button" aria-label="Install PaintClarity app" style="display:none">
+  <span>Install PaintClarity</span><span class="pi-x" data-role="dismiss">&times;</span>
 </button>
 <?php
 }

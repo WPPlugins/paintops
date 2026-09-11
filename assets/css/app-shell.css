@@ -1,5 +1,5 @@
 /**
- * PaintOps sidebar app-shell (2026-09-10, Mike). Opt-in full-screen layout
+ * PaintClarity sidebar app-shell (2026-09-10, Mike). Opt-in full-screen layout
  * with a left sidebar, rendered by the canvas path in paintops.php only when
  * the "Sidebar layout" setting is on (body.paintops-shell). Everything here
  * is scoped under .paintops-shell so it can never affect the classic layout
@@ -130,3 +130,6 @@
 	}
 	.paintops-shell .paintops-app-canvas-inner { padding: 16px 16px 40px !important; }
 }
+
+.po-side-foot .po-side-wpadmin{color:var(--po-accent,#4682B4);text-decoration:none;font-weight:600;}
+.po-side-foot .po-side-wpadmin:hover{text-decoration:underline;}

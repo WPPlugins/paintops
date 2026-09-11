@@ -1002,7 +1002,7 @@ input[type="checkbox"] {
 
 /* Assigned team members in the "Workers:" glance row, with opt-in
    Call/Text links (job-view.php). Links only render when a teammate has
-   saved a phone under PaintOps > Painters/Helpers. */
+   saved a phone under PaintClarity > Painters/Helpers. */
 /* Workers glance row: each assigned worker is its OWN bordered capsule
  * (Mike 2026-07-22: plain names ran together and were hard to tell
  * apart), with the name, the YOU tag, and any Call/Text mini-pills
@@ -1422,7 +1422,7 @@ input[type="checkbox"] {
   }
 }
 
-/* PaintOps Buttons
+/* PaintClarity Buttons
  *
  * Every page under the app (Customers, Financials, Paint Colors,
  * Calendar, Resources, etc.) uses the WP-admin-style class names

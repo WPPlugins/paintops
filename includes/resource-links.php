@@ -1,9 +1,9 @@
 <?php
 /*
 Included File: Resource Links
-Description: Allows admins to post external resource links for PaintOps.
+Description: Allows admins to post external resource links for PaintClarity.
 Version: 1.0.2
-Author: PaintOps
+Author: PaintClarity
 */
 
 if (!defined('ABSPATH')) {
@@ -116,9 +116,9 @@ function paintops_seed_default_resources(): void {
         ['title' => '10 Steps Painting A Room FAST and EASY', 'url' => 'https://www.youtube.com/watch?v=Fz1hobau6IM'],
         ['title' => '12 Mistakes That Lose Sales', 'url' => 'https://www.youtube.com/watch?v=89zMhoNU880'],
         ['title' => 'OSHA: Chemicals and Other Hazards in Painting', 'url' => 'https://www.osha.gov/sites/default/files/2019-04/Chemicals_in_Painting_Materials.pdf'],
-        ['title' => 'Getting the Most out of PaintOps', 'url' => 'https://paintoperations.com/getting-the-most-out-of-paintops/'],
-        ['title' => 'PaintOps Recommended Tools & Supplies (may include affiliate links)', 'url' => 'https://paintoperations.com/paint-tools-supplies/'],
-        ['title' => 'PaintOps Software Tutorial', 'url' => 'https://paintoperations.com/paintops-tutorial/'],
+        ['title' => 'Getting the Most out of PaintClarity', 'url' => 'https://paintclarity.com/getting-the-most-out-of-paintops/'],
+        ['title' => 'PaintClarity Recommended Tools & Supplies (may include affiliate links)', 'url' => 'https://paintclarity.com/paint-tools-supplies/'],
+        ['title' => 'PaintClarity Software Tutorial', 'url' => 'https://paintclarity.com/paintops-tutorial/'],
     ];
 
     foreach ($defaults as $item) {

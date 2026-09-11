@@ -1,7 +1,7 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which screen/record to show); every state-changing handler verifies a nonce before writing.
 /**
  * Included File: Job Manager Notifications
@@ -35,7 +35,7 @@ function paintops_ordinal_suffix($number) {
  * fired by anyone who happens to guess the URL.
  *
  * Visiting the URL without a valid token does nothing and reveals
- * nothing about whether PaintOps is even installed.
+ * nothing about whether PaintClarity is even installed.
  */
 function paintops_maybe_run_notifications_from_url() {
     if (!isset($_GET['sendNotif']) || $_GET['sendNotif'] != 1) {
@@ -70,7 +70,7 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
 
     if (function_exists('paintops_notifications_enabled') && !paintops_notifications_enabled()) {
         if ($echo_progress) {
-            echo 'Job notifications are turned off (PaintOps > Settings > Job Notification Trigger).';
+            echo 'Job notifications are turned off (PaintClarity > Settings > Job Notification Trigger).';
         }
         return;
     }
@@ -125,7 +125,7 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
 				// Florida (leftover from before the plugin was made
 				// business-agnostic).
 				$message = "Hi $first_name.\n\nA new job ({$job->jobTitle}) begins tomorrow, the {$dayWithSuffix} at {$job->startTime}.\nCustomer: {$job->custFirst} {$job->custLast}\nAddress: {$job->custServiceAddress} {$job->custServiceCity}\nPhone: {$job->custPhone}\n\nSee all the details at {$job_url}.\n\nIf you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job.";
-                $headers = function_exists('paintops_mail_headers') ? paintops_mail_headers() : ['From: PaintOps <' . get_option('admin_email') . '>'];
+                $headers = function_exists('paintops_mail_headers') ? paintops_mail_headers() : ['From: PaintClarity <' . get_option('admin_email') . '>'];
 
                 $sent = wp_mail($email, $subject, $message, $headers);
                 if ($sent) {

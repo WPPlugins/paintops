@@ -1,7 +1,7 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 if (!defined('ABSPATH')) { exit; } // direct-access guard
 
@@ -184,7 +184,7 @@ $calendarNavHtml = "<div class='calendar-nav'>"
     . "</div>";
 
 // Holiday labels for the month being viewed, keyed by day-of-month.
-// Display-only notes (NOT time-off/scheduling), managed under PaintOps >
+// Display-only notes (NOT time-off/scheduling), managed under PaintClarity >
 // Settings > Calendar Holidays. paintops_calendar_holiday_labels() resolves
 // floating rules (e.g. Thanksgiving = 4th Thursday of Nov) to their real
 // day for $currentYear, so the right date is highlighted every year.
@@ -381,7 +381,7 @@ echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), pa
 <details style="max-width:640px;margin-bottom:20px;">
   <summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--po-accent, #4682B4);display:inline-flex;align-items:center;gap:6px;"><span class="dashicons dashicons-calendar-alt" aria-hidden="true" style="font-size:18px;width:18px;height:18px;"></span>Subscribe to this calendar (Google, Apple, Outlook)</summary>
   <div style="margin-top:10px;padding:14px;background:#f5f5f5;border-radius:6px;">
-    <p style="margin-top:0;">Paste this link into your calendar app's "Subscribe by URL" / "Add calendar from URL" option to see every job and quote on your own phone or computer calendar. It's read-only, and most calendar apps only check for updates every few hours, that's a limit of how subscribed calendars work, not something PaintOps controls.</p>
+    <p style="margin-top:0;">Paste this link into your calendar app's "Subscribe by URL" / "Add calendar from URL" option to see every job and quote on your own phone or computer calendar. It's read-only, and most calendar apps only check for updates every few hours, that's a limit of how subscribed calendars work, not something PaintClarity controls.</p>
     <input type="text" readonly value="<?php echo esc_attr(function_exists('paintops_calendar_feed_url') ? paintops_calendar_feed_url() : ''); ?>" onclick="this.select();" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:10px;">
     <form method="post" onsubmit="return confirm('Regenerating will break this link for anyone already subscribed to it. Continue?');" style="margin:0;">
       <?php echo wp_kses($calendarRegenNonce, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>

@@ -1,4 +1,4 @@
-/* PaintOps Jobs-page live search (Mike 2026-09-10).
+/* PaintClarity Jobs-page live search (Mike 2026-09-10).
  * Type 3+ chars -> debounced AJAX to paintops_job_search_suggest -> a
  * dropdown of matching jobs. Click / Enter-on-a-highlighted-row opens that
  * job; Enter with nothing highlighted goes to the full Search Jobs page

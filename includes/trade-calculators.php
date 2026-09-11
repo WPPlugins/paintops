@@ -5,7 +5,7 @@
 /**
  * Included File: Trade Calculators
  *
- * PaintOps ties one optional "calculator" popup to each job category
+ * PaintClarity ties one optional "calculator" popup to each job category
  * (see the 'calculator' key on entries from paintops_job_categories()).
  * This is the trade-agnostic layer: the estimate screen doesn't know or
  * care what trade a category represents, it just asks "does this
@@ -24,7 +24,7 @@
  *            $calculators['hvac_tonnage'] = 'my_hvac_calculator_function';
  *            return $calculators;
  *        });
- * 3. In PaintOps > Business > Job Categories, set that category's
+ * 3. In PaintClarity > Business > Job Categories, set that category's
  *    "Calculator" field to hvac_tonnage.
  */
 
@@ -467,7 +467,7 @@ function paintops_calc_shared_cleanup_script(array $prefixes): string {
 
 /**
  * Built-in calculator: interior/exterior paint square footage & cost
- * estimator. PaintOps' original built-in calculator, registered under
+ * estimator. PaintClarity' original built-in calculator, registered under
  * the 'paint_sqft' key above (see paintops_calculator_registry() for
  * the rest, added later).
  *
@@ -1239,7 +1239,7 @@ function paintops_render_deck_fence_calculator(array $context = []): string {
  * Price List quick-reference popup, shown as a link on the New/Edit
  * Quote screen. Deliberately just a reference table (not another
  * calculator), see paintops_price_list() in paintops.php, managed
- * under PaintOps > Business, seeded with rough US national-average
+ * under PaintClarity > Business, seeded with rough US national-average
  * painting costs. Still uses the window.open()+document.write() popup
  * pattern paintops_render_paint_sqft_calculator() above was just moved
  * away from, this one's read-only (no results to compute, nothing to

@@ -22,7 +22,7 @@
       navigator.serviceWorker.register(SW_URL, { scope: SCOPE })
         .catch(function (err) {
           if (window.console && console.warn) {
-            console.warn('[PaintOps] service worker registration failed', err);
+            console.warn('[PaintClarity] service worker registration failed', err);
           }
         });
 

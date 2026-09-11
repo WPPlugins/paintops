@@ -1,8 +1,8 @@
 <?php
 /**
- * PaintOps - App Theme Library
+ * PaintClarity - App Theme Library
  *
- * Lets an Administrator pick the app's whole look (PaintOps > Settings >
+ * Lets an Administrator pick the app's whole look (PaintClarity > Settings >
  * Appearance) from a small library of templates instead of everything
  * being hardwired to the original steel-blue-on-white. The mechanics:
  * every color/radius the app's stylesheet (includes/job-style.php) and
@@ -40,7 +40,7 @@ function paintops_app_themes(): array {
 
         'classic' => [
             'label'       => 'Classic',
-            'description' => 'The original PaintOps look, steel blue on white, rounded cards.',
+            'description' => 'The original PaintClarity look, steel blue on white, rounded cards.',
             'vars'        => [
                 // Deliberately defined via --nv-primary-accent so a WP
                 // theme that already customizes the accent keeps working.
@@ -585,7 +585,7 @@ function paintops_app_theme_css(): string {
     $themes = paintops_app_themes();
     $theme = $themes[paintops_app_theme()];
 
-    $out = "\n/* PaintOps theme: " . esc_html(paintops_app_theme()) . " (PaintOps > Settings > Appearance) */\n:root {\n";
+    $out = "\n/* PaintClarity theme: " . esc_html(paintops_app_theme()) . " (PaintClarity > Settings > Appearance) */\n:root {\n";
     foreach ((array) ($theme['vars'] ?? []) as $name => $value) {
         // Var names come from the registry (code or a dev's filter), not
         // user input, but sanitize anyway since this is raw CSS output.

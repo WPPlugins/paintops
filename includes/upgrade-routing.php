@@ -1,6 +1,6 @@
 <?php
 // Rescue for "Sorry, you are not allowed to access this page." on
-// PaintOps admin pages (2026-07-24). The licensing SDK registers its
+// PaintClarity admin pages (2026-07-24). The licensing SDK registers its
 // pricing and account pages only in SOME license states, so an Upgrade
 // link rendered in one state can dead-end on WordPress's permission
 // error in another. The biggest hot spot is re-activation: a Pro build
@@ -10,7 +10,7 @@
 // Instead of routing every button per state (which repeatedly broke the
 // premium build generator when attempted in the main file), this hooks
 // core's admin_page_access_denied action, which fires just before
-// WordPress prints the error, and sends the user to the main PaintOps
+// WordPress prints the error, and sends the user to the main PaintClarity
 // admin page instead. That page always exists, and whenever the SDK
 // wants a license entered it shows its license screen right there, so
 // the unlicensed-Pro user lands exactly where they can fix things.
@@ -34,7 +34,7 @@ function paintops_admin_access_denied_rescue(): void {
     // the Plugins page row (the admin.php?page=paintops route only shows
     // the license screen in some states and otherwise continues to the
     // app, which stranded Mike on 2026-07-24). Licensed or free: the
-    // main PaintOps page is the right landing.
+    // main PaintClarity page is the right landing.
     if (function_exists('paintops_pro_code_present')
         && function_exists('paintops_pro_active') && !paintops_pro_active()) {
         wp_safe_redirect(admin_url('plugins.php'));
@@ -54,7 +54,7 @@ add_action('admin_page_access_denied', 'paintops_admin_access_denied_rescue');
  * this is the Pro build (the free build ships with it stripped), and
  * paintops_is_pro() false proves no active license. In that state a tiny
  * footer script relabels the upgrade buttons and points them at the
- * PaintOps admin page, where the license screen is showing.
+ * PaintClarity admin page, where the license screen is showing.
  */
 function paintops_relabel_upgrade_buttons_for_reactivation(): void {
     if (!function_exists('paintops_pro_code_present')) {

@@ -1,7 +1,7 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which screen/record to show); every state-changing handler verifies a nonce before writing.
 /**
@@ -365,7 +365,7 @@ function paintops_render_customer_form(?object $customer = null): string {
             ['strategy' => 'async', 'in_footer' => true]
         );
     else : ?>
-    <p style="color:#b00;"><em>Address autocomplete is disabled: no Google Maps API key is set. <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">Add one in PaintOps &gt; Settings</a>.</em></p>
+    <p style="color:#b00;"><em>Address autocomplete is disabled: no Google Maps API key is set. <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">Add one in PaintClarity &gt; Settings</a>.</em></p>
     <?php endif; ?>
 
     <div class="job-form">

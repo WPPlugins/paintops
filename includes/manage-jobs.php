@@ -1,7 +1,7 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which screen/record to show); every state-changing handler verifies a nonce before writing.
 /**
@@ -12,7 +12,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-// Admin permission-error rescue for PaintOps pages (see the file for why it lives there).
+// Admin permission-error rescue for PaintClarity pages (see the file for why it lives there).
 require_once __DIR__ . '/upgrade-routing.php';
 
 global $wpdb;
@@ -30,7 +30,7 @@ function paintops_report_db_error(string $context = ''): void {
     }
 
     if (defined('WP_DEBUG') && WP_DEBUG) {
-        error_log('PaintOps DB error' . ($context ? " ({$context})" : '') . ': ' . $wpdb->last_error); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- deliberately WP_DEBUG-gated diagnostics, silent in production.
+        error_log('PaintClarity DB error' . ($context ? " ({$context})" : '') . ': ' . $wpdb->last_error); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- deliberately WP_DEBUG-gated diagnostics, silent in production.
     }
 
     if (current_user_can('manage_options')) {
@@ -215,7 +215,7 @@ function paintops_quote_doc_word(int $isBid, string $quote_label): string {
  * Look up job category display data.
  *
  * Categories used to be a hardcoded if/elseif chain here. They now come
- * from the paintops_job_categories option (editable under PaintOps >
+ * from the paintops_job_categories option (editable under PaintClarity >
  * Business), so any business can rename, add, or remove categories
  * without touching code. Existing jobCat IDs stored in the database keep
  * resolving the same way as long as the category with that ID still
@@ -317,7 +317,7 @@ function paintops_sanitize_upload($file): ?array {
 
 /**
  * Escape-at-echo for app-built HTML: wp_kses with an allow-list covering
- * the form controls and app chrome the PaintOps builders emit. Dynamic
+ * the form controls and app chrome the PaintClarity builders emit. Dynamic
  * values are escaped where they are assembled; this output pass enforces
  * safe structure at the echo site (no stray tags, filtered URLs/CSS).
  */
@@ -842,9 +842,9 @@ function paintops_render_sidebar(): string {
 			<?php if ($logo !== '') : ?>
 				<img class="po-side-logo" src="<?php echo esc_url($logo); ?>" alt="<?php echo esc_attr($bizname); ?>">
 			<?php elseif (defined('PAINTOPS_PLUGIN_FILE')) : ?>
-				<img class="po-side-logo" src="<?php echo esc_url(plugins_url('assets/img/paintops-logo.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="PaintOps">
+				<img class="po-side-logo" src="<?php echo esc_url(plugins_url('assets/img/paintops-logo.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="PaintClarity">
 			<?php else : ?>
-				<span class="po-side-word">PaintOps</span>
+				<span class="po-side-word">PaintClarity</span>
 			<?php endif; ?>
 			<?php if ($bizname !== '') : ?><div class="po-side-biz"><?php echo esc_html($bizname); ?></div><?php endif; ?>
 		</div>
@@ -880,8 +880,9 @@ function paintops_render_sidebar(): string {
 			<?php echo $link('help', 'Help', ['help' => 1]); ?>
 		</nav>
 		<div class="po-side-foot">
-			<?php if ($version !== '') : ?><span>PaintOps <?php echo esc_html($version); ?></span><?php endif; ?>
+			<?php if ($version !== '') : ?><span>PaintClarity <?php echo esc_html($version); ?></span><?php endif; ?>
 			<?php if ($uname !== '') : ?><span><?php echo esc_html($uname); ?></span><?php endif; ?>
+			<?php if (current_user_can('manage_options')) : ?><span><a class="po-side-wpadmin" href="<?php echo esc_url(admin_url()); ?>">WP Admin</a></span><?php endif; ?>
 		</div>
 	</aside>
 	<?php
@@ -932,7 +933,7 @@ function paintops_fetch_csjobs() {
     // emailed to them the day before a job (?viewEid=X), add before/after
     // or damage photos to it (?jobPhotos=X), log an expense + receipt for
     // something they bought on-site (?jobAddReceipt=X), and, if their
-    // individual PaintOps > Painters/Helpers permissions allow it (see
+    // individual PaintClarity > Painters/Helpers permissions allow it (see
     // paintops_worker_has_permission()), create a new job/quote
     // (?newJob=1), create a quote for a job they're on (?estimates=1),
     // or view financials (?jobFinancials=X, ?profits=1, ?jobRanks=1).
@@ -1024,7 +1025,7 @@ function paintops_fetch_csjobs() {
             echo wp_kses(paintops_render_app_nav('dashboard'), paintops_kses_allowed_html(), paintops_kses_protocols());
             echo wp_kses(function_exists('paintops_render_worker_home')
                 ? paintops_render_worker_home(get_current_user_id())
-                : '<div class="job-form"><h2>PaintOps</h2></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
+                : '<div class="job-form"><h2>PaintClarity</h2></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
             if ($can_create_job_general || $can_view_financials_general) {
                 echo '<div class="job-form" style="margin-top:14px;"><ul style="font-size:16px;line-height:2;margin:0;">';
                 if ($can_create_job_general) {
@@ -1113,7 +1114,7 @@ function paintops_fetch_csjobs() {
         // data to anyone not logged in.
         return function_exists('paintops_login_required_box')
             ? paintops_login_required_box()
-            : '<div class="paintops-login-required"><p>Please log in to access PaintOps.</p></div>';
+            : '<div class="paintops-login-required"><p>Please log in to access PaintClarity.</p></div>';
     }
 
     ob_start();
@@ -1233,7 +1234,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		} elseif (function_exists('paintops_render_upgrade_notice')) {
 			paintops_render_upgrade_notice('Profit Per Hour Rankings', 'See which jobs made you the most (and least) money per hour worked.');
 		} else {
-			echo '<p>Profit Per Hour Rankings is a PaintOps Pro feature.</p>';
+			echo '<p>Profit Per Hour Rankings is a PaintClarity Pro feature.</p>';
 		}
 	}
 	}
@@ -1270,7 +1271,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 				if (function_exists('paintops_render_upgrade_notice')) {
 					paintops_render_upgrade_notice('Profits', 'See yearly gross revenue, profit, margin, and profit-per-hour across your whole business.');
 				} else {
-					echo '<p>Profits is a PaintOps Pro feature.</p>';
+					echo '<p>Profits is a PaintClarity Pro feature.</p>';
 				}
 			}
 		}
@@ -2229,7 +2230,7 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	      // async load can never run the callback before it exists (Mike
 	      // 2026-07-24: autocomplete dead until a refresh won the race). ?>
 	<?php else : ?>
-	<p class="description" style="margin:0 0 10px;color:var(--po-text-muted,#777);"><em>Address autocomplete and geocoding are off (no Google Maps API key set). Type the address manually below, or <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">add a key under PaintOps &gt; Settings</a> to turn them on.</em></p>
+	<p class="description" style="margin:0 0 10px;color:var(--po-text-muted,#777);"><em>Address autocomplete and geocoding are off (no Google Maps API key set). Type the address manually below, or <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">add a key under PaintClarity &gt; Settings</a> to turn them on.</em></p>
 	<?php endif; ?>
 
 
@@ -2357,7 +2358,7 @@ paintops_enqueue_script('job-form-customer-picker', 'var paintopsCustomerPickerD
     <input type="text" id="custLast" name="custLast" autocomplete="family-name" autocapitalize="words"  placeholder="i.e. Holmes" value="<?php echo esc_attr($custLast); ?>">
 <?php
 // City/State/Zip placeholder examples pulled from this business's own
-// Company Profile address (PaintOps > Business > Company Profile),
+// Company Profile address (PaintClarity > Business > Company Profile),
 // falls back to a generic example for any part that isn't set/parseable,
 // e.g. on a fresh install with only the sample defaults still in place.
 $paintopsAddrFmt  = function_exists('paintops_address_format') ? paintops_address_format() : ['state_label' => 'State', 'state_maxlength' => 2, 'state_uppercase' => true, 'zip_label' => 'Zip Code', 'example_city' => 'Englewood', 'example_state' => 'FL', 'example_zip' => '34224'];
@@ -2434,7 +2435,7 @@ $stateUppercaseStyle = !empty($paintopsAddrFmt['state_uppercase']) ? ' style="te
         'quote'    => 'A fixed, legally binding price for a specific, well-defined scope of work, given directly to one client, usually valid for a limited time. A pre-job stage.',
         'estimate' => 'An educated guess of what a project might cost, not fixed or binding, just the best read on it so far. A pre-job stage; really just a wording choice, since the customer-facing page will say "Estimate" instead of "Quote."',
         'bid'      => 'A detailed, formal proposal submitted in a competitive selection process (e.g. government or commercial work), where multiple vendors compete for the same contract. A pre-job stage that also flags this as a GC bid, a label that sticks even after it becomes a Job.',
-        'job'      => 'Work that\'s already been agreed to. Use this to add already-accepted work into PaintOps, not to seek new business.',
+        'job'      => 'Work that\'s already been agreed to. Use this to add already-accepted work into PaintClarity, not to seek new business.',
     ];
     ?>
     <div id="recordStatusDescription" class="paintops-status-description"><?php echo esc_html($status_descriptions[$currentStatus] ?? ''); ?></div>
@@ -2466,7 +2467,7 @@ $stateUppercaseStyle = !empty($paintopsAddrFmt['state_uppercase']) ? ' style="te
 })();
 <?php paintops_add_inline_script((string) ob_get_clean()); ?>
 
-    <label for="jobCat">Job Category <span class="paintops-required">*</span> <?php echo wp_kses(paintops_tooltip('Manage categories under PaintOps > Business.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
+    <label for="jobCat">Job Category <span class="paintops-required">*</span> <?php echo wp_kses(paintops_tooltip('Manage categories under PaintClarity > Business.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
     <select id="jobCat" name="jobCat">
       <?php foreach (paintops_job_categories() as $cat_id => $cat) : ?>
       <option value="<?php echo esc_attr((string) $cat_id); ?>" <?php selected($jobCat, (string) $cat_id); ?>><?php echo esc_html($cat['name'] ?? "[$cat_id]"); ?></option>
@@ -2481,7 +2482,7 @@ $stateUppercaseStyle = !empty($paintopsAddrFmt['state_uppercase']) ? ' style="te
     <?php // .paintops-scope-area-checks styling is part of
           // assets/css/job-form.css (enqueued just above). ?>
 
-    <label for="jobClass">Job Classification <?php echo wp_kses(paintops_tooltip('For internal financial report usage. This allows PaintOps to calculate profits per job classification.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
+    <label for="jobClass">Job Classification <?php echo wp_kses(paintops_tooltip('For internal financial report usage. This allows PaintClarity to calculate profits per job classification.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
 	<select id="jobClass" name="jobClass">
 	  <?php foreach (paintops_job_classifications() as $class_id => $class_label) : ?>
 	  <option value="<?php echo esc_attr((string) $class_id); ?>" <?php selected($jobClass, (string) $class_id); ?>><?php echo esc_html($class_label); ?></option>

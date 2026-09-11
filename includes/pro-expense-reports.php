@@ -12,7 +12,7 @@
 // the premium build verbatim and premium-stripped in the free build, so
 // this code is safe here and the main file stays pure PHP.
 // Plugin Check / PHPCS: category-level exclusions with reasons.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: reports run on the site's local calendar day.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which report and year to show); every state-changing handler verifies a nonce before writing.
 if ( !defined( 'ABSPATH' ) ) {

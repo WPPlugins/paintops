@@ -19,7 +19,7 @@
                     noted = document.createElement('p');
                     noted.className = 'paintops-reactivate-note';
                     noted.style.cssText = 'margin:8px 0 0;font-weight:700;';
-                    noted.textContent = 'Reactivate in Plugins, under PaintOps: use the Activate License link.';
+                    noted.textContent = 'Reactivate in Plugins, under PaintClarity: use the Activate License link.';
                     if (els[i].parentNode) { els[i].parentNode.appendChild(noted); }
                 }
             }

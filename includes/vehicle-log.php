@@ -1,7 +1,7 @@
 <?php
 
 /**
- * PaintOps - Vehicle Log (Pro)
+ * PaintClarity - Vehicle Log (Pro)
  *
  * A simple, IRS-friendly log for the business's vehicle tax deduction. The
  * deduction METHOD is chosen once by the admin under Business > Vehicle &

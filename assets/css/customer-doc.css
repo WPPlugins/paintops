@@ -1,4 +1,4 @@
-/* PaintOps customer-facing standalone documents (public quote pages,
+/* PaintClarity customer-facing standalone documents (public quote pages,
    accept/thanks shells, full quote details). Loaded via the enqueue API
    (wp_register_style + wp_print_styles) from customer-payments.php and
    job-invoices.php. */

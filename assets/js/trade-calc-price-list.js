@@ -1,5 +1,5 @@
 function openPaintopsPriceList() {
-  const priceWindow = window.open('', 'PaintOpsPriceList', 'width=650,height=700');
+  const priceWindow = window.open('', 'PaintClarityPriceList', 'width=650,height=700');
   const tableHtml = (window.paintopsPriceListCfg && window.paintopsPriceListCfg.tableHtml) || '';
   const html = '<!DOCTYPE html><html><head><title>Price List (Reference)</title>' +
     '<style>' +
@@ -9,7 +9,7 @@ function openPaintopsPriceList() {
     '</style>' +
     '</head><body>' +
     '<h2>Price List (Reference)</h2>' +
-    '<div class="note-box">Rough US national-average painting costs - a starting point, not a fixed rule. Manage this list under PaintOps &gt; Business.</div>' +
+    '<div class="note-box">Rough US national-average painting costs - a starting point, not a fixed rule. Manage this list under PaintClarity &gt; Business.</div>' +
     tableHtml +
     '</body></html>';
 

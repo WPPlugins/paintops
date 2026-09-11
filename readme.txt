@@ -1,10 +1,10 @@
-=== PaintOps ===
+=== PaintClarity ===
 Contributors: paintops, freemius
 Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.295
+Stable tag: 1.0.297
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ Run your painting business from WordPress: quotes to invoices, crews, scheduling
 
 == Description ==
 
-**PaintOps turns your WordPress site into the back office for your painting business.** Build professional quotes, send them to customers who can view, e-sign, and pay a deposit online, schedule crews on a calendar, track every job from lead to invoice, and, on Pro, see your real profit per job, per crew, and per worker.
+**PaintClarity turns your WordPress site into the back office for your painting business.** *(PaintClarity was formerly known as PaintOps. Same plugin, same team, same data.)* Build professional quotes, send them to customers who can view, e-sign, and pay a deposit online, schedule crews on a calendar, track every job from lead to invoice, and, on Pro, see your real profit per job, per crew, and per worker.
 
 It was built by a painter, for painters. The quote builder understands painting scope: interior/exterior components, standard inclusions and exclusions, and the disclaimer language that keeps you out of disputes. Your data lives in your own WordPress database, not locked inside someone else's SaaS.
 
@@ -48,7 +48,7 @@ Pro is a paid upgrade handled through Freemius. The free plugin is fully functio
 
 This plugin can connect to the following third-party services. Some are optional and only run when you enable and configure the corresponding feature.
 
-**OpenAI (Pro AI features, optional).** When you use an AI feature (Photo Estimate, Receipt Scan, Description-of-Work Feedback or Rewrite), the plugin sends the relevant input, the photo you choose to upload and/or the quote text you are working on, to the OpenAI API using **your own** OpenAI API key, and receives the generated result. No data is sent unless you click one of these buttons. PaintOps does not store the photo. Requests go to https://api.openai.com. See OpenAI's Terms (https://openai.com/policies/terms-of-use) and Privacy Policy (https://openai.com/policies/privacy-policy).
+**OpenAI (Pro AI features, optional).** When you use an AI feature (Photo Estimate, Receipt Scan, Description-of-Work Feedback or Rewrite), the plugin sends the relevant input, the photo you choose to upload and/or the quote text you are working on, to the OpenAI API using **your own** OpenAI API key, and receives the generated result. No data is sent unless you click one of these buttons. PaintClarity does not store the photo. Requests go to https://api.openai.com. See OpenAI's Terms (https://openai.com/policies/terms-of-use) and Privacy Policy (https://openai.com/policies/privacy-policy).
 
 **Stripe (Pro online payments, optional).** If you enable card payments and a customer pays online, the plugin creates a Stripe Checkout session and verifies Stripe's webhook using your own Stripe keys. Order/amount details are exchanged with Stripe to process the payment. Requests go to https://api.stripe.com. See Stripe's Services Agreement (https://stripe.com/legal/ssa) and Privacy Policy (https://stripe.com/privacy).
 
@@ -56,16 +56,16 @@ This plugin can connect to the following third-party services. Some are optional
 
 **YouTube and Vimeo (Resources page video embeds, optional).** The Resources page (staff-facing, inside your admin area) lets you save links to training videos, and seeds a starter list of publicly available painting tutorials on YouTube. When a staff member clicks a saved YouTube or Vimeo link's play button, the video is embedded on the page via the provider's standard embed player (www.youtube.com / player.vimeo.com), which loads content from that provider and is subject to its terms; no data is sent until the play button is clicked, and you can delete any or all saved links. See YouTube's Terms (https://www.youtube.com/t/terms) and Google's Privacy Policy (https://policies.google.com/privacy), and Vimeo's Terms (https://vimeo.com/terms) and Privacy Policy (https://vimeo.com/privacy).
 
-**Freemius (licensing & updates).** PaintOps uses the Freemius SDK to manage Pro licenses, deliver Pro updates, and (optionally) collect anonymous usage diagnostics you can opt out of. Site and license information is exchanged with Freemius. See Freemius's Terms (https://freemius.com/terms/) and Privacy Policy (https://freemius.com/privacy/).
+**Freemius (licensing & updates).** PaintClarity uses the Freemius SDK to manage Pro licenses, deliver Pro updates, and (optionally) collect anonymous usage diagnostics you can opt out of. Site and license information is exchanged with Freemius. See Freemius's Terms (https://freemius.com/terms/) and Privacy Policy (https://freemius.com/privacy/).
 
-You control every one of these by whether you enter the corresponding API key and enable the feature. With no keys entered, PaintOps runs entirely on your own site.
+You control every one of these by whether you enter the corresponding API key and enable the feature. With no keys entered, PaintClarity runs entirely on your own site.
 
 == Installation ==
 
-1. Install PaintOps from the Plugins screen (Plugins → Add New → search "PaintOps"), or upload the plugin ZIP under Plugins → Add New → Upload Plugin. Activate it.
-2. Create a WordPress Page and add the shortcode `[paintops_app]`. This one page is your whole PaintOps app; it routes internally.
-3. Go to **PaintOps → Settings** and set your Company Profile (business name, logo, country, currency), and review the Setup Health panel.
-4. (Optional) Add team members under **PaintOps → Painters/Helpers**, set their permissions, and group them into Crews.
+1. Install PaintClarity from the Plugins screen (Plugins → Add New → search "PaintClarity"), or upload the plugin ZIP under Plugins → Add New → Upload Plugin. Activate it.
+2. Create a WordPress Page and add the shortcode `[paintops_app]`. This one page is your whole PaintClarity app; it routes internally.
+3. Go to **PaintClarity → Settings** and set your Company Profile (business name, logo, country, currency), and review the Setup Health panel.
+4. (Optional) Add team members under **PaintClarity → Painters/Helpers**, set their permissions, and group them into Crews.
 5. (Optional) Add your Quote Terms & Conditions under Business Settings so customers see and sign against them.
 6. (Optional, Pro) Under **Settings → AI Settings** connect OpenAI, under **Stripe Payments** add your Stripe secret key AND webhook signing secret (both are required before online payment buttons appear), and add a Google Maps API key for address autocomplete.
 
@@ -84,7 +84,7 @@ Yes. Those are optional integrations. If you don't enter their keys, the related
 They accept by typing their full name, which is stored with a timestamp and IP address alongside your Terms & Conditions, a solid acceptance record. They can also decline with a reason, and change their minds later.
 
 = Who pays for the AI usage? =
-You do, through your own OpenAI account and key, typically a fraction of a cent to a few cents per action. PaintOps adds per-month usage caps you control so costs stay predictable.
+You do, through your own OpenAI account and key, typically a fraction of a cent to a few cents per action. PaintClarity adds per-month usage caps you control so costs stay predictable.
 
 = Can my painters log in without seeing my numbers? =
 Yes. Painters/Helpers get a dedicated role with opt-in permissions and their own app view: My Jobs, My Hours (their own time and pay only), directions, check-in/out, photos and receipts. Financial figures are owner-level and hidden from workers unless you explicitly grant access.
@@ -93,7 +93,7 @@ Yes. Painters/Helpers get a dedicated role with opt-in permissions and their own
 The app installs to a phone's home screen, and Time Clock check-in/out keeps working offline and syncs when a connection returns.
 
 = Where is my data stored? =
-In your own WordPress database. PaintOps doesn't host your business data on an external server.
+In your own WordPress database. PaintClarity doesn't host your business data on an external server.
 
 == Screenshots ==
 
@@ -106,6 +106,14 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
 
 == Changelog ==
+
+= 1.0.297 =
+* New installs now place the in-app workspace page at the /paintclarity/ address (existing sites keep their current page and address).
+* Added a "WP Admin" link in the app sidebar footer for administrators, handy since the full-screen app hides the WordPress toolbar.
+* The private workspace page and the WordPress login page are now marked no-index and kept out of the XML sitemap, so they no longer get picked up by search engines.
+
+= 1.0.296 =
+* PaintClarity: the plugin is now called PaintClarity (formerly PaintOps). Same plugin, same team, same data. Only the name and branding changed. All your jobs, quotes, customers, crews, and settings stay exactly where they are, and updates continue to arrive automatically as always.
 
 = 1.0.295 =
 * Fixed: some in-app cards (including the painter "My Jobs" home screen) could show overlapping text on certain sites, because an inline display style was being stripped by WordPress's HTML sanitizer. The cards now render correctly.
@@ -195,7 +203,7 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 = 1.0.275 =
 * Fixed: many in-app links (Create Quote in More Actions, calendar month arrows, back links, save banners, and others) could land on the site's blog page on sites using plain permalinks. Every link now carries the app page with it.
 * Fixed: the Jobs page rows squeezed the job title to almost nothing inside themes with a normal content column. Rows now adapt to the width of their own card.
-* Fixed: a false "You are offline" banner and an unstyled Install PaintOps button could appear at the bottom of some screens.
+* Fixed: a false "You are offline" banner and an unstyled Install PaintClarity button could appear at the bottom of some screens.
 * Fixed: new quotes printed the paint color confirmation paragraph twice in the Exclusions. The duplicate starter clause is removed and already-saved notes are cleaned up automatically on update.
 * Improved: if the quote email fails to send (common on hosting without a mail service), the screen now explains why and shows the customer's accept link to copy and send yourself.
 * Improved: after saving a quote you now get Open, Email It to the Customer, and Back to the Job actions instead of a bare one-line notice.
@@ -263,10 +271,10 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 * Final Plugin Check cleanup: the five remaining tool warnings (array-form prepare arguments miscounted, and two documented meta-key lookups) now carry scoped annotations the checker honors. No functional changes.
 
 = 1.0.256 =
-* The Calendar screen now prints its own "Calendar" heading. It was the one screen that relied on the theme's page title, which PaintOps hides on app pages, so on some themes the calendar had no visible title.
+* The Calendar screen now prints its own "Calendar" heading. It was the one screen that relied on the theme's page title, which PaintClarity hides on app pages, so on some themes the calendar had no visible title.
 
 = 1.0.255 =
-* Fix: on themes whose navigation menu or page list includes the PaintOps app page, the menu label wrongly showed the current app screen name (for example "Calendar") instead of the page's own name. The dynamic title now applies only to the page's actual title areas.
+* Fix: on themes whose navigation menu or page list includes the PaintClarity app page, the menu label wrongly showed the current app screen name (for example "Calendar") instead of the page's own name. The dynamic title now applies only to the page's actual title areas.
 
 = 1.0.254 =
 * Plugin Check zero-error pass: the plugin header's "Requires at least" now matches the readme at 6.2 (this also clears every false %i placeholder error), all escaped output calls wp_kses() by its literal name so scanners recognize the escaping, the Business Checkup queries carry their fixed SQL conditions inline, the calendar's crew filter is part of one static prepared query, and the remaining tool false positives carry precisely scoped justifications.
@@ -297,7 +305,7 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 
 = 1.0.245 =
 * WordPress.org plugin review round 1 response. The free plugin is now fully functional with no locked features: the monthly job/quote cap is removed (unlimited jobs and quotes on free), and all Pro-only code (Stripe payments, AI tools, profit reports, vehicle and business tracking) ships only in the Pro build rather than sitting locked in the free one.
-* The "Powered by PaintOps" credit on quotes and invoices is now strictly opt-in for everyone: it stays off unless you turn it on under Business Settings > Quote & Invoice Branding.
+* The "Powered by PaintClarity" credit on quotes and invoices is now strictly opt-in for everyone: it stays off unless you turn it on under Business Settings > Quote & Invoice Branding.
 * All of the app's CSS and JavaScript now loads through the WordPress enqueue system (as static asset files plus small dynamic fragments) instead of inline style/script tags, per WordPress.org guidelines. Customer-facing standalone documents (public quote/invoice pages, printable reports) keep their self-contained styling by design.
 * Documented the Resources page's YouTube/Vimeo video embeds in the readme's External services section.
 * Hardened input sanitization (quote overflow line items, time-off form) and output escaping (time-off notices, upload error details) in several spots.
@@ -310,7 +318,7 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 * Fix: a Callback or Punch List visit with no billable amount of its own, since it exists to finish or warranty its parent job rather than stand as its own job, could still show up as an entry in the "Bottom 3 Jobs" profit ranking (Pro). Non-billable callback and punch list visits no longer count as their own ranked job; a billable callback or punch list still does.
 
 = 1.0.240 =
-* Fix: a Painter/Helper opening the app's plain web address instead of a specific job link saw "Please log in to access PaintOps" even while already signed in, and had no way in except a job's night-before email link. They now land on their "My Jobs" home (today, upcoming, and anything needing attention), a page that already existed for this but could not be reached from the plain address before.
+* Fix: a Painter/Helper opening the app's plain web address instead of a specific job link saw "Please log in to access PaintClarity" even while already signed in, and had no way in except a job's night-before email link. They now land on their "My Jobs" home (today, upcoming, and anything needing attention), a page that already existed for this but could not be reached from the plain address before.
 * A worker's "My Jobs" home now has a Past Jobs list too, every completed job or visit they were on, so there's a way back to an old job for a note, a still-needed receipt, or a callback follow-up.
 * Adding a receipt to a job now offers AI scanning first, same as the Vehicle Log: choose "Scan Receipt with AI" and the photo picker opens right away with the scan running as soon as a photo's picked, or choose "Manually Enter" for an empty form. (Pro with AI configured only; unchanged otherwise.)
 
@@ -327,19 +335,19 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 * Code review annotation added to the new routing rescue file. No functional changes.
 
 = 1.0.235 =
-* All date displays are now immune to other plugins or themes overriding PHP's timezone. Previously, if anything on the site changed PHP's default timezone away from UTC (WordPress pins it to UTC, but some plugins override it), every PaintOps date rendered between midnight and the early morning hours could show the previous day, the Jobs page, calendar, and reports now show the correct site-local date regardless.
+* All date displays are now immune to other plugins or themes overriding PHP's timezone. Previously, if anything on the site changed PHP's default timezone away from UTC (WordPress pins it to UTC, but some plugins override it), every PaintClarity date rendered between midnight and the early morning hours could show the previous day, the Jobs page, calendar, and reports now show the correct site-local date regardless.
 
 = 1.0.234 =
 * The Jobs page now computes "today" exactly once per page load using the WordPress site clock, so the Today widget and the job board can never disagree, previously a page rendered while the site's clock crossed midnight could say "nothing scheduled today" above a card marked "started today".
 
 = 1.0.233 =
-* Reactivate License buttons and rescued permission errors on an unlicensed Pro install now open the Plugins page, where the Activate License link under PaintOps works in every license state, with a bold pointer added under the button.
+* Reactivate License buttons and rescued permission errors on an unlicensed Pro install now open the Plugins page, where the Activate License link under PaintClarity works in every license state, with a bold pointer added under the button.
 
 = 1.0.232 =
 * On a Pro install that is waiting for its license key, the Upgrade to Pro buttons now read Reactivate License and open the license screen directly, matching what the user actually needs to do in that state. The free version's upgrade buttons are unchanged.
 
 = 1.0.231 =
-* The "Sorry, you are not allowed to access this page" dead-end is gone: if an Upgrade link lands on a licensing page that does not exist in the site's current license state (most commonly on a Pro install waiting for its license key after a reinstall), PaintOps now catches the error and opens the main PaintOps admin page, where the license screen appears whenever a key is needed.
+* The "Sorry, you are not allowed to access this page" dead-end is gone: if an Upgrade link lands on a licensing page that does not exist in the site's current license state (most commonly on a Pro install waiting for its license key after a reinstall), PaintClarity now catches the error and opens the main PaintClarity admin page, where the license screen appears whenever a key is needed.
 
 = 1.0.230 =
 * Upgrade buttons now route by license state: on an already-licensed site they open the Account page, and on the Pro build awaiting its license key (for example right after a reinstall) they open the license activation screen. Both cases previously dead-ended on a WordPress permissions message.
@@ -378,7 +386,7 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 * Build fix: the plugin header comment is back at the very top of the main file, ahead of the code review annotations added during the Plugin Check cleanup. The premium build generator requires the header there and was producing an empty main file, which made the premium zip uninstallable ("No valid plugins were found"). No functional changes.
 
 = 1.0.215 =
-* New workers are no longer stranded at the door: the "Please log in to access PaintOps" screen now shows a Log In button that takes them to the login form and returns them to the exact page they were opening, including the specific job from a job notification email. The job notification email also mentions what to do if the login screen appears.
+* New workers are no longer stranded at the door: the "Please log in to access PaintClarity" screen now shows a Log In button that takes them to the login form and returns them to the exact page they were opening, including the specific job from a job notification email. The job notification email also mentions what to do if the login screen appears.
 
 = 1.0.214 =
 * Plugin Check round two: the 204 findings that survived 1.0.213 are closed. The build tool that produces the free version rewrites statements and relocates end-of-line comments, which silently disabled many of the 1.0.213 review annotations; all annotations in rewritten files now sit on their own line above the code they document, where the build preserves them. More real hardening while at it: pricing-rule numbers, company profile dropdowns, proxy-header reads, and the form replay token are now fully sanitized and unslashed at the source; every URL echoed on admin screens goes through esc_url() at output; month options, crew ids and diagnostic messages are cast or escaped at output.
@@ -434,4 +442,4 @@ In your own WordPress database. PaintOps doesn't host your business data on an e
 * Improve: every Job Board card (Requests, Active Jobs, Completed) now leads with one stripe that says it all, like "Upcoming - Starts Tomorrow Jul 24th", "Scheduled 4 Days Ago Jul 19th" (amber once a visit date slips), or "Completed Jul 20th", and the separate date line is gone. The whole upper card is now one big link to the job view, replacing the name link and the View Job footer link.
 * Fix: records marked Not Won no longer appear on the Calendar (they still live in the board's Not Won drawer). Punch-list and callback visits now copy the parent job's State field, and the customer page merges address variants that only differed by a missing state, so no more duplicate "Other addresses on file".
 
-Older entries: the full version history ships with the plugin's development notes and on paintoperations.com.
+Older entries: the full version history ships with the plugin's development notes and on paintclarity.com.

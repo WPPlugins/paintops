@@ -1,6 +1,6 @@
 <?php
 /**
- * PaintOps - Offline Time Clock (offline write support, tier 3, slice 1)
+ * PaintClarity - Offline Time Clock (offline write support, tier 3, slice 1)
  *
  * Tiers 1 and 2 let a painter READ the app and their jobs with no signal.
  * This is the first WRITE: punching the Time Clock (Check In / Check Out)

@@ -1,6 +1,6 @@
 <?php
 /**
- * PaintOps design system loader.
+ * PaintClarity design system loader.
  *
  * The base stylesheet used to be authored inline here as one long open
  * style tag; it now ships as a static file (assets/css/paintops-app.css)

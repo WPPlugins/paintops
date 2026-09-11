@@ -1,7 +1,7 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 if (!defined('ABSPATH')) exit;
 
@@ -345,7 +345,7 @@ $extraTools = '';
 // paintops_job_categories() in paintops.php and
 // includes/trade-calculators.php). Adding a calculator, tip content, or a
 // quote note for a different trade never requires editing this file, it's
-// all just data on the job category, editable under PaintOps > Business.
+// all just data on the job category, editable under PaintClarity > Business.
 $category = paintops_job_categories()[$jobCat] ?? paintops_normalize_job_category([]);
 $supplyHints = $category['supply_hints'];
 $placeHolder1 = $supplyHints[0] ?? '';
@@ -699,7 +699,7 @@ paintops_enqueue_style('estimates-quote-form');
     <div class="paintops-tool-card" style="cursor:default;">
         <span class="tool-card-title" style="color:var(--po-text-muted,#777);">Measure Perimeter &amp; Calculate True Exterior SF</span>
         <span class="tool-card-sub" style="color:#b00;"><?php echo wp_kses($paintopsMapsKeyMissing
-            ? 'Needs a Google Maps API key to open this address in Google Earth. <a href="' . esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')) . '">Add one in PaintOps &gt; Settings</a>.'
+            ? 'Needs a Google Maps API key to open this address in Google Earth. <a href="' . esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')) . '">Add one in PaintClarity &gt; Settings</a>.'
             : 'Could not locate this address on the map. Double-check the service address on this job.', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
     </div>
     <?php endif; ?>
@@ -728,10 +728,10 @@ paintops_enqueue_style('estimates-quote-form');
 ?>
 <div id="aiPhotoEstimate" style="display:none;border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:14px 16px;margin-bottom:18px;background:var(--po-tile-bg,#f9fafb);color:var(--po-text,#333);">
     <strong style="display:inline-flex;align-items:center;gap:6px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg>AI Job Photo Estimator (beta)</strong>
-    <p class="description" style="margin-top:4px;">Pick up to 3 photos of the room or area and OpenAI will estimate its dimensions, the paint and primer it needs by surface, and a supplies list, plus a draft Description of Work. Whatever's already typed above is sent along as context. Photos are only sent to OpenAI for this one analysis, PaintOps doesn't save the ones you upload here.</p>
+    <p class="description" style="margin-top:4px;">Pick up to 3 photos of the room or area and OpenAI will estimate its dimensions, the paint and primer it needs by surface, and a supplies list, plus a draft Description of Work. Whatever's already typed above is sent along as context. Photos are only sent to OpenAI for this one analysis, PaintClarity doesn't save the ones you upload here.</p>
 
     <?php if (!$openai_ready) : ?>
-        <p style="color:#a94442;">OpenAI isn't configured yet. Add an API key under <a href="<?php echo esc_url(admin_url('admin.php?page=paintops-settings')); ?>" target="_blank" rel="noopener noreferrer">PaintOps Settings &gt; AI Photo Estimating</a>.</p>
+        <p style="color:#a94442;">OpenAI isn't configured yet. Add an API key under <a href="<?php echo esc_url(admin_url('admin.php?page=paintops-settings')); ?>" target="_blank" rel="noopener noreferrer">PaintClarity Settings &gt; AI Photo Estimating</a>.</p>
     <?php else : ?>
         <?php if (!empty($paintops_ai_photos)) : ?>
         <div style="margin-top:12px;">
@@ -944,7 +944,7 @@ if ($po_ai_photo_ok || $po_ai_scope_ok) : ?>
 <?php
 // Exclusions: lives on this quote/estimate, not the job, see
 // paintops_scope_terms() and paintops_scope_situational_clauses() in
-// paintops.php (both managed under PaintOps > Business > Scope &
+// paintops.php (both managed under PaintClarity > Business > Scope &
 // Exclusions Library, that admin tool's own name is unchanged, it's
 // just the library of reusable disclaimers this field draws from). The
 // scanner watches the quote editor above (the actual customer-facing
@@ -1119,7 +1119,7 @@ paintops_enqueue_script(
 
 		<?php
 		// Sales Tax / VAT, see paintops_tax_percent()/paintops_tax_label()
-		// in paintops.php (driven by PaintOps > Business > Pricing Rules).
+		// in paintops.php (driven by PaintClarity > Business > Pricing Rules).
 		// Defaults to 0%, in which case $showTaxLine stays false and
 		// nothing below changes at all from how this looked before tax
 		// support existed, same "Total Suggested" line, no extra rows,
@@ -1371,7 +1371,7 @@ if (!isset($_POST['send_email'])) {
 				$imap_pass = MAILBOX_IMAP_PASS;
 				$sent_folder = '.Sent';                              // May also be 'Sent Items' or 'INBOX.Sent'
 
-				$headers  = "From: PaintOps <" . get_option('admin_email') . ">\r\n";
+				$headers  = "From: PaintClarity <" . get_option('admin_email') . ">\r\n";
 				$headers .= "To: $to\r\n";
 				$headers .= "Subject: $subject\r\n";
 				$headers .= "Date: " . date("r") . "\r\n";
@@ -1463,7 +1463,7 @@ if ($results) {
 		}
 	}
 	// Category-specific "Quote note" used to be injected here, but that
-	// field was removed in favor of Situational Clauses (PaintOps >
+	// field was removed in favor of Situational Clauses (PaintClarity >
 	// Business > Exclusions Library), same idea, a reusable
 	// reminder that can default on, but editable per quote instead of
 	// silently fixed. $quoteExtraNotes stays declared (see above) so the
@@ -1514,7 +1514,7 @@ if (!empty($d_jobID)){
 	}
 
 	// Follow-Up actions, a one-click nudge for a quote that's gone
-	// quiet, using the editable template from PaintOps > Business >
+	// quiet, using the editable template from PaintClarity > Business >
 	// Follow-Up Templates. The text version reuses the exact same
 	// sms: deep-link pattern as "Text Quote" above (opens staff's own
 	// messaging app, pre-filled, no SMS provider involved). Both

@@ -1,10 +1,10 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 /**
- * PaintOps - Job Photos & Expense Receipts
+ * PaintClarity - Job Photos & Expense Receipts
  *
  * Two related but separate photo buckets, sharing one table
  * (cs_job_photos) and one upload/resize pipeline:
@@ -637,7 +637,7 @@ function paintops_render_job_notes_box(int $job_id): void {
         <div class="pv-acc-body">
         <p style="color:#777;font-size:13px;margin-top:0;">Log what happened on the job: a quick note, a photo, or both. Everything is stamped with the time and who added it.</p>
         <?php if ($at_photo_limit): ?>
-            <p style="color:#b00;font-size:13px;">This job has hit its <?php echo esc_html((string) $limit); ?>-photo limit, so new entries can be text-only until you remove a photo below (or raise the limit under PaintOps &gt; Business &gt; Company Profile).</p>
+            <p style="color:#b00;font-size:13px;">This job has hit its <?php echo esc_html((string) $limit); ?>-photo limit, so new entries can be text-only until you remove a photo below (or raise the limit under PaintClarity &gt; Business &gt; Company Profile).</p>
         <?php endif; ?>
         <form method="post" enctype="multipart/form-data" class="pv-note-composer">
             <?php wp_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
@@ -992,7 +992,7 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         if (paintops_count_job_photos($job_id, 'photo') >= $limit) {
             return new WP_Error(
                 'paintops_photo_limit',
-                sprintf('This job already has the maximum of %d photos. Delete one before adding another, or raise the limit under PaintOps &gt; Business &gt; Company Profile.', $limit)
+                sprintf('This job already has the maximum of %d photos. Delete one before adding another, or raise the limit under PaintClarity &gt; Business &gt; Company Profile.', $limit)
             );
         }
     } elseif ($context === 'receipt') {
@@ -1299,7 +1299,7 @@ function paintops_update_job_photo_notes(int $photo_id, int $job_id, string $not
  * specific job, true for any staff-level user, or for a Painter/
  * Helper who is actually assigned to this job (reuses the same check
  * job-view.php uses to decide whether a worker can see the job page at
- * all) AND whose "Can upload photos" permission is checked on PaintOps >
+ * all) AND whose "Can upload photos" permission is checked on PaintClarity >
  * Painters/Helpers (see paintops_worker_has_permission(); defaults to
  * true, so this stays open for every existing worker unless an
  * Administrator specifically unchecks it for someone). Deliberately
@@ -1656,7 +1656,7 @@ function paintops_render_job_photos_box(int $job_id): void {
         <?php endif; ?>
 
         <?php if ($at_limit): ?>
-            <p style="color:#b00;">This job has reached the <?php echo esc_html((string) $limit); ?>-photo limit. Delete one above to add another, or raise the limit under PaintOps &gt; Business &gt; Company Profile.</p>
+            <p style="color:#b00;">This job has reached the <?php echo esc_html((string) $limit); ?>-photo limit. Delete one above to add another, or raise the limit under PaintClarity &gt; Business &gt; Company Profile.</p>
         <?php else: ?>
             <form method="post" enctype="multipart/form-data">
                 <?php wp_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>

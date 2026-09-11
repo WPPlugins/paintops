@@ -2,11 +2,11 @@
 
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which screen/record to show); every state-changing handler verifies a nonce before writing.
 /**
- * PaintOps - Job Financials Add-on
+ * PaintClarity - Job Financials Add-on
  *
  * Drop this file beside manage-jobs.php and include it once:
  * require_once __DIR__ . '/job-financials-addon.php';
@@ -323,7 +323,7 @@ function paintops_save_job_financials_from_post(  int $job_id  ) : array {
  * who is assigned to this particular job (paintops_user_can_view_job(),
  * defined in job-view.php, the same "assigned worker" check ?viewEid=
  * and ?jobPhotos= already use) AND whose "Can upload receipts" permission
- * is checked on PaintOps > Painters/Helpers (defaults to true, so this
+ * is checked on PaintClarity > Painters/Helpers (defaults to true, so this
  * stays open for every existing worker unless an Administrator
  * specifically unchecks it for someone). Manual expense + receipt logging
  * is a FREE feature (Mike's call, so a lapsed-Pro site keeps recording and
@@ -722,7 +722,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
             <?php 
     } elseif ( $is_pro && function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() ) {
         ?>
-            <p style="color:#777;font-size:13px;">Tip: add an OpenAI API key under PaintOps Settings &gt; AI Photo Estimating to let AI fill in receipt details automatically.</p>
+            <p style="color:#777;font-size:13px;">Tip: add an OpenAI API key under PaintClarity Settings &gt; AI Photo Estimating to let AI fill in receipt details automatically.</p>
             <?php 
     }
     ?>
@@ -896,7 +896,7 @@ if ( !function_exists( 'paintops_render_job_profit_report_page' ) ) {
         if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_can_view_financials() ) {
             wp_die( 'You do not have permission to view this report.' );
         }
-        wp_die( 'This report is part of PaintOps Pro.' );
+        wp_die( 'This report is part of PaintClarity Pro.' );
         // end: is__premium_only wp.org-stripped block
     }
 

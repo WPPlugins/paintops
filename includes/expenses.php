@@ -13,7 +13,7 @@
  * paintops_user_can_view_financials(). Required inline by the router in
  * manage-jobs.php, same as business.php.
  *
- * @package PaintOps
+ * @package PaintClarity
  */
 if ( !defined( 'ABSPATH' ) ) {
     exit;

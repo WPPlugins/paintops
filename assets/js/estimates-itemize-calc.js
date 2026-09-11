@@ -12,7 +12,7 @@ function calculateTotal(syncTotalField) {
 	sum += val;
   });
 
-  // Apply the configured markup (PaintOps > Business > Pricing Rules)
+  // Apply the configured markup (PaintClarity > Business > Pricing Rules)
   let total = sum * paintopsQuoteMarkupMultiplier;
 
   // Sales Tax/VAT applies to the marked-up total (the actual sale

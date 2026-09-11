@@ -8,7 +8,7 @@
  * manage-jobs.php). Staff/owner only (paintops_user_can_manage()); it is
  * not a worker-facing screen.
  *
- * @package PaintOps
+ * @package PaintClarity
  */
 
 if (!defined('ABSPATH')) { exit; }

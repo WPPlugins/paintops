@@ -8,7 +8,7 @@
  * Routed at ?newReceipt=1 (see paintops_fetch_csjobs() dispatch in
  * manage-jobs.php). Staff/owner only.
  *
- * @package PaintOps
+ * @package PaintClarity
  */
 
 if (!defined('ABSPATH')) { exit; }
@@ -34,7 +34,7 @@ $fr_expenses_url = paintops_admin_url(['expenses' => 1]);
 ?>
 <div class="cs-financial-box">
     <p class="banner-info" style="background:#eef4fb;border:1px solid #d6e4f3;border-radius:10px;padding:12px 14px;color:#2b4a68;font-size:13.5px;margin-top:0;">
-        Snap or upload the receipt once, then tell PaintOps where it belongs. AI reads photos and PDFs and fills in the details.
+        Snap or upload the receipt once, then tell PaintClarity where it belongs. AI reads photos and PDFs and fills in the details.
     </p>
 
     <h3 style="margin:18px 0 12px;font-size:15px;">Where does this receipt go?</h3>

@@ -1,12 +1,12 @@
 <?php
 
 /**
- * PaintOps - Profit By Job Classification
+ * PaintClarity - Profit By Job Classification
  *
  * Breaks profit down by Job Classification (Repaint, New Construction,
  * Realtor, Property Management/HOA, Insurance/Storm Restoration, etc.,
  * see paintops_job_classifications() in paintops.php, editable under
- * PaintOps > Business). This is what makes the Job Classification field
+ * PaintClarity > Business). This is what makes the Job Classification field
  * on the job form actually feed into a report, rather than being a
  * label with no downstream use.
  *

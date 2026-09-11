@@ -1,4 +1,4 @@
-/* PaintOps invoice document (embedded on the Financials page and in the
+/* PaintClarity invoice document (embedded on the Financials page and in the
    standalone public invoice page). Registered/enqueued as
    paintops-invoice-doc via the enqueue API. */
     .po-invoice { max-width: 820px; margin: 0 auto; background:#fff; color:#222; }
@@ -20,7 +20,7 @@
     .po-inv-notes { margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.6; }
     .po-inv-print-btn { margin:0 0 16px; }
     /* Print / Save-as-PDF: blank ALL other ink (the WP site header, the
-       PaintOps nav, the "Financials" page title, the Back link, the footer)
+       PaintClarity nav, the "Financials" page title, the Back link, the footer)
        and show only the invoice sheet, pulled to the top, same visibility
        trick the quote document uses. */
     @media print {

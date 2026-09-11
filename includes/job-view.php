@@ -1,10 +1,10 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- date() here is deliberately paired with current_time() timestamps: crews are scheduled on the site's local calendar day, and gmdate() would shift jobs across midnight UTC.
 /**
- * PaintOps - Job View Card
+ * PaintClarity - Job View Card
  *
  * The single-job page (?viewEid=X) that gets emailed to a painter the
  * day before a job, redesigned for "hopping into the van ready to go":
@@ -723,7 +723,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     // Assigned team members for the "Workers:" glance row. Each shows the
     // person's nickname (falling back to display name), plus one-tap Call
     // and Text links when they've saved an opt-in phone number under
-    // PaintOps > Painters/Helpers, so others assigned to this same job
+    // PaintClarity > Painters/Helpers, so others assigned to this same job
     // can reach them on site. The job view is already access-controlled to
     // staff + workers assigned to this job, so these numbers are never
     // exposed to customers.
@@ -804,7 +804,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
                 . '<a class="paintops-btn paintops-btn-secondary" target="_blank" rel="noopener noreferrer" href="' . esc_url($dir_url) . '"><span class="dashicons dashicons-location-alt" aria-hidden="true"></span> Get Directions</a> '
                 . '<a class="paintops-btn paintops-btn-secondary" target="_blank" rel="noopener noreferrer" href="' . esc_url($search_url) . '"><span class="dashicons dashicons-location" aria-hidden="true"></span> View on Google Maps</a>'
                 . '</p>'
-                . '<p class="description" style="margin-top:6px;">The inline map preview needs a Google Maps API key (PaintOps &gt; Settings). These links work without one and open the maps app.</p>';
+                . '<p class="description" style="margin-top:6px;">The inline map preview needs a Google Maps API key (PaintClarity &gt; Settings). These links work without one and open the maps app.</p>';
         } else {
             $mapEmbedHtml = '<p class="description" style="margin:0;">No service address on file for this job.</p>';
         }

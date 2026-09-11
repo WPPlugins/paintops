@@ -1,12 +1,12 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing and filter parameters (which screen/record to show); every state-changing handler verifies a nonce before writing.
 /**
  * Included File: Calendar Feed (webcal/.ics subscribe link)
  *
- * One-way, read-only export of PaintOps jobs/quotes as a standard
+ * One-way, read-only export of PaintClarity jobs/quotes as a standard
  * iCalendar feed, so Google Calendar, Apple Calendar, and Outlook can
  * "Subscribe by URL" and show every job/quote on a phone's own calendar
  * app. Access is gated by an unguessable per-site token
@@ -15,7 +15,7 @@
  * present to click through a login prompt, so a token-in-the-URL
  * scheme is the standard approach for this kind of feed.
  *
- * Deliberately one-way (PaintOps -> calendar app) and not real-time.
+ * Deliberately one-way (PaintClarity -> calendar app) and not real-time.
  * A full two-way Google Calendar sync (push AND pull, with conflict
  * handling) needs OAuth, Google's app-verification process, and
  * per-site refresh-token storage -- a much bigger, separate project
@@ -201,10 +201,10 @@ function paintops_build_calendar_ics(): string {
     $lines = [];
     $lines[] = 'BEGIN:VCALENDAR';
     $lines[] = 'VERSION:2.0';
-    $lines[] = 'PRODID:-//PaintOps//Calendar Feed//EN';
+    $lines[] = 'PRODID:-//PaintClarity//Calendar Feed//EN';
     $lines[] = 'CALSCALE:GREGORIAN';
     $lines[] = 'METHOD:PUBLISH';
-    $lines[] = paintops_ics_fold('X-WR-CALNAME:' . paintops_ics_escape(get_bloginfo('name') . ' - PaintOps'));
+    $lines[] = paintops_ics_fold('X-WR-CALNAME:' . paintops_ics_escape(get_bloginfo('name') . ' - PaintClarity'));
     // Hints only -- not every calendar app honors these, but Apple/Google
     // both look at one or the other to decide how often to re-poll.
     $lines[] = 'REFRESH-INTERVAL;VALUE=DURATION:PT12H';

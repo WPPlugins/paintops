@@ -1,10 +1,10 @@
 <?php
 // Plugin Check / PHPCS: category-level exclusions with reasons.
 // Line-level findings in this file are handled individually below.
-// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintOps keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- PaintClarity keeps its records in its own custom tables (built by paintops_table()); $wpdb is the supported API for plugin-owned tables, there is no core CRUD alternative, and results are request-scoped.
 // phpcs:disable WordPress.DateTime.RestrictedFunctions.date_date -- the two remaining date() calls (checkin_at/checkout_at columns) are the WRITE side of a naive date()/strtotime() round-trip pair used to store local wall-clock strings; every place a resulting pseudo-epoch is actually RENDERED for a human uses gmdate(), per the site-wide TIMEZONE convention (see the 2026-07-24 gmdate sweep, v1.0.235): current_time('timestamp') pseudo-epochs render with gmdate(), never date(), because PHP's runtime default timezone on this server is NOT UTC.
 /**
- * PaintOps - Job Check-In / Check-Out
+ * PaintClarity - Job Check-In / Check-Out
  *
  * Tap "Check In" when you arrive at a job, "Check Out" when you leave,
  * and the elapsed time is logged automatically, no more typing hours
@@ -57,7 +57,7 @@ function paintops_checkin_max_hours(): float {
  * couldn't already be.
  */
 function paintops_user_can_checkin(int $job_id): bool {
-    // Feature switch (PaintOps > Business > Time Clock). Off = the Time
+    // Feature switch (PaintClarity > Business > Time Clock). Off = the Time
     // Clock is disabled shop-wide: no box on the job view, the live Check
     // In / Out POST is refused, and the offline-sync endpoint (which
     // re-checks this same function) rejects queued punches. One gate for all.

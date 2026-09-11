@@ -65,7 +65,7 @@
 
 		(function() {
 			// Keep the app "jailed" (Mike 2026-07-23): any link that leaves
-			// the PaintOps app page, another site entirely, or this site's
+			// the PaintClarity app page, another site entirely, or this site's
 			// own theme header/footer/menu pages, opens in a NEW tab, so
 			// the app (especially the installed home-screen version) never
 			// drifts away from itself. In-app links are same-origin links

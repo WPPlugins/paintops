@@ -1,7 +1,7 @@
 <?php
 
 /**
- * PaintOps - Profit by Crew & by Worker (Pro) (2026-07-19, v1.0.105)
+ * PaintClarity - Profit by Crew & by Worker (Pro) (2026-07-19, v1.0.105)
  *
  * Two rollups on the Profits dashboard, Mike's picks from the pre-launch
  * proposals: crews are the "lightweight" kind (a job's crew_id stamp; see
