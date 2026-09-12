@@ -368,11 +368,19 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
             </div>
         </div>
 
+        <?php // Billable section shows for Callback / Punch List (usually
+        // warranty/free, so it stays an optional checkbox). It is hidden for
+        // Add-On Work, which is always billable, the price field shows directly
+        // instead (driven by assets/js/job-followups-form.js). Mike 2026-09-12. ?>
+        <div id="followupBillableSection">
         <label style="margin-top:14px;">
             <input type="checkbox" id="followupBillable" name="is_billable" value="1" style="width:24px;height:24px;vertical-align:middle;margin-right:8px;">
             This needs its own price / invoice (billable)
         </label>
         <p class="description">Leave unchecked for warranty/touch-up work you're not charging for, the common case for callbacks and punch lists. Check it for paid work like an add-on and enter the agreed price, the new job then carries its own balance until it's collected.</p>
+        </div>
+
+        <p class="description" id="followupAddonNote" style="display:none;margin-top:14px;">Add-On Work is billable. Enter the agreed price below (leave it blank to price the job later).</p>
 
         <div id="followupPriceRow" style="display:none;">
             <label for="followupPrice">Agreed Price (<?php echo esc_html(function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$'); ?>)</label>

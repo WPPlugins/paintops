@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.0.297
+ * Version: 1.0.300
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.0.297' );
+    define( 'PAINTOPS_VERSION', '1.0.300' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -3767,6 +3767,9 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( function_exists( 'paintops_seed_default_resources' ) ) {
             paintops_seed_default_resources();
         }
+        if ( function_exists( 'paintops_rebrand_resource_titles' ) ) {
+            paintops_rebrand_resource_titles();
+        }
         update_option( 'paintops_db_version', PAINTOPS_VERSION );
     }
 
@@ -3810,6 +3813,15 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         if ( get_option( 'paintops_app_chrome_desktop', null ) === null ) {
             update_option( 'paintops_app_chrome_desktop', 'show' );
+        }
+        // Jobs list default view (Mike 2026-09-12). Brand-new installs open in
+        // Board view; existing sites are left untouched (the option stays unset so
+        // paintops_jobs_view() keeps returning its 'rows' fallback, and anyone who
+        // has toggled already has their own saved choice). Same new-vs-upgrade test
+        // as the app-chrome block above: on a true first install paintops_db_version
+        // is still unset here, and we only seed the option in that case.
+        if ( get_option( 'paintops_jobs_view', null ) === null && get_option( 'paintops_db_version', false ) === false ) {
+            update_option( 'paintops_jobs_view', 'board' );
         }
         // Sidebar app-shell layout is ON by default (Mike 2026-09-10). New
         // installs start with it enabled.
@@ -5721,14 +5733,30 @@ if ( function_exists( 'paintops_fs' ) ) {
             $po_country_in = sanitize_text_field( wp_unslash( (string) ($_POST['company_country'] ?? '') ) );
             $po_currency_in = strtoupper( sanitize_text_field( wp_unslash( (string) ($_POST['company_currency'] ?? '') ) ) );
             $po_units_in = sanitize_text_field( wp_unslash( (string) ($_POST['company_units'] ?? '') ) );
+            // Normalize a user-typed URL (Mike 2026-09-12): people enter a bare
+            // domain like "evergreenhousepainting.co" with no scheme. Prepend
+            // https:// so esc_url_raw keeps it (and it works as a real click-through
+            // link), rather than silently dropping a schemeless value. The Website
+            // and Logo inputs were also relaxed from type=url to type=text so the
+            // browser stops rejecting a schemeless domain before the form can save.
+            $po_norm_url = static function ( $raw ) : string {
+                $u = trim( (string) wp_unslash( $raw ) );
+                if ( $u === '' ) {
+                    return '';
+                }
+                if ( !preg_match( '#^https?://#i', $u ) ) {
+                    $u = 'https://' . $u;
+                }
+                return esc_url_raw( $u );
+            };
             $profile = [
                 'name'     => sanitize_text_field( wp_unslash( $_POST['company_name'] ?? '' ) ),
                 'address1' => sanitize_text_field( wp_unslash( $_POST['company_address1'] ?? '' ) ),
                 'address2' => sanitize_text_field( wp_unslash( $_POST['company_address2'] ?? '' ) ),
                 'phone'    => sanitize_text_field( wp_unslash( $_POST['company_phone'] ?? '' ) ),
                 'email'    => sanitize_email( wp_unslash( $_POST['company_email'] ?? '' ) ),
-                'website'  => esc_url_raw( wp_unslash( $_POST['company_website'] ?? '' ) ),
-                'logo'     => esc_url_raw( wp_unslash( $_POST['company_logo'] ?? '' ) ),
+                'website'  => $po_norm_url( $_POST['company_website'] ?? '' ),
+                'logo'     => $po_norm_url( $_POST['company_logo'] ?? '' ),
                 'country'  => ( array_key_exists( $po_country_in, paintops_address_format_options() ) ? $po_country_in : 'US' ),
                 'currency' => ( array_key_exists( $po_currency_in, paintops_supported_currencies() ) ? $po_currency_in : 'USD' ),
                 'units'    => ( array_key_exists( $po_units_in, paintops_measurement_units_options() ) ? $po_units_in : 'imperial' ),
@@ -6191,8 +6219,8 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '</select><p class="description">Switches the built-in Paint Calculator\'s fields to meters/sq meters (and leads the Price List\'s Unit dropdown with metric options). Doesn\'t restrict what can actually be typed in, just what the tools call things and start with.</p></td></tr>';
         echo '<tr><th scope="row"><label for="company_phone">Phone</label></th><td><input type="text" id="company_phone" name="company_phone" class="regular-text" placeholder="(555) 555-5555" value="' . esc_attr( $profile['phone'] ) . '"><p class="description">Shown in the signature line of the quote email sent to customers.</p></td></tr>';
         echo '<tr><th scope="row"><label for="company_email">Email</label></th><td><input type="email" id="company_email" name="company_email" class="regular-text" placeholder="you@yourcompany.com" value="' . esc_attr( $profile['email'] ) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_website">Website</label></th><td><input type="url" id="company_website" name="company_website" class="regular-text" placeholder="https://yourcompany.com" value="' . esc_attr( $profile['website'] ) . '"><p class="description">Used as the logo\'s click-through link on quotes, and shown (without "https://") in the quote email signature.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_logo">Logo URL</label></th><td><input type="url" id="company_logo" name="company_logo" class="regular-text" placeholder="https://yourcompany.com/logo.png" value="' . esc_attr( $profile['logo'] ) . '"><p class="description">Shown on the PDF quote header.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="company_website">Website</label></th><td><input type="text" inputmode="url" id="company_website" name="company_website" class="regular-text" placeholder="yourcompany.com" value="' . esc_attr( $profile['website'] ) . '"><p class="description">Used as the logo\'s click-through link on quotes, and shown (without "https://") in the quote email signature. You can type just the domain (like yourcompany.com); we\'ll add https:// for you.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="company_logo">Logo URL</label></th><td><input type="text" inputmode="url" id="company_logo" name="company_logo" class="regular-text" placeholder="yourcompany.com/logo.png" value="' . esc_attr( $profile['logo'] ) . '"><p class="description">Shown on the PDF quote header.</p></td></tr>';
         echo '<tr><th scope="row"><label for="job_photo_limit">Job Photo Limit</label></th><td><input type="number" id="job_photo_limit" name="job_photo_limit" class="small-text" min="1" step="1" value="' . esc_attr( (string) paintops_job_photo_limit() ) . '"><p class="description">Max number of photos allowed on a single job\'s Photos section. Defaults to 15 - raise it if your jobs need more documentation than that.</p></td></tr>';
         // Quote Terms & Conditions (2026-07-19, v1.0.105, Mike's pick:
         // business-level, written once). Shown collapsed-but-expandable on the

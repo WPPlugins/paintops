@@ -1119,7 +1119,13 @@ input[type="checkbox"] {
   border-radius: var(--po-radius, 8px);
   background: var(--po-tile-bg, #fafafa);
   margin-bottom: 20px;
+  /* Compact dropdown rather than a full-width block (Mike 2026-09-12): cap the
+     width and lift it with a shadow so it reads as a menu under the toggle. On
+     phones it just fills the available width. */
+  max-width: 300px;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, .10);
 }
+@media (max-width: 340px) { .pv-more-actions { max-width: 100%; } }
 
 .pv-more-actions a {
   display: flex;
@@ -1312,7 +1318,7 @@ input[type="checkbox"] {
 }
 
 .job-card-header {
-  background: var(--po-card-header-bg, rgba(220,219,197,0.16));
+  background: transparent;
   margin: 0 0 .75rem;
   padding: 10px 12px;
   border-radius: var(--po-radius-xs, 4px);

@@ -25,10 +25,12 @@ if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_c
     echo '<div class="cs-financial-box"><p>You do not have permission to view the Business page.</p></div>';
     return;
 }
-// Save the per-user "show excluded jobs" toggle (Mike 2026-09-10). On this
-// page it only drives the view-only "Excluded jobs" section below; the tax
-// tiles, coversheets, and the Business Financial Report ALWAYS exclude
-// flagged jobs (Mike's rule) and are never touched by it.
+// Save the per-user "show excluded jobs" toggle (Mike 2026-09-10). When on it
+// (a) reveals the view-only "Excluded jobs" section below AND (b) folds flagged
+// jobs back into the on-screen tiles (Income / Job Materials / Total Deductions)
+// -- Mike 2026-09-12. The coversheets and the Business Financial Report ALWAYS
+// exclude flagged jobs (Mike's rule); they live in pro-expense-reports.php with
+// their own hardcoded filter and are never touched by this toggle.
 if ( function_exists( 'paintops_handle_show_excluded_toggle' ) ) {
     paintops_handle_show_excluded_toggle();
 }

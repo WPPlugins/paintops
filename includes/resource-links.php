@@ -137,6 +137,43 @@ function paintops_seed_default_resources(): void {
     update_option('paintops_resources_seeded', 1);
 }
 
+/**
+ * One-time rebrand of existing resource-link titles from "PaintOps" to
+ * "PaintClarity" (Mike 2026-09-12). New installs already seed PaintClarity
+ * titles (see the defaults above); this catches sites whose resource links
+ * were seeded before the rebrand, so an owner upgrading into 1.0.298+ has the
+ * old "PaintOps ..." names cleaned up for them. Runs once per site (gated by
+ * the paintops_resources_rebranded option) from paintops_install(), which
+ * re-runs on every version bump. Only the post title is touched; the URLs keep
+ * their existing path slugs, and any resource whose title a user set without
+ * "PaintOps" in it is left alone.
+ */
+function paintops_rebrand_resource_titles(): void {
+    if (get_option('paintops_resources_rebranded')) {
+        return;
+    }
+
+    $ids = get_posts([
+        'post_type'        => 'paintops_resource',
+        'post_status'      => 'any',
+        'numberposts'      => -1,
+        'fields'           => 'ids',
+        'suppress_filters' => true,
+    ]);
+
+    foreach ((array) $ids as $pid) {
+        $title = (string) get_the_title((int) $pid);
+        if ($title !== '' && strpos($title, 'PaintOps') !== false) {
+            wp_update_post([
+                'ID'         => (int) $pid,
+                'post_title' => str_replace('PaintOps', 'PaintClarity', $title),
+            ]);
+        }
+    }
+
+    update_option('paintops_resources_rebranded', 1);
+}
+
 function paintops_display_resources() {
     if (isset($_POST['rl_submit_url']) && current_user_can('manage_options')) {
         check_admin_referer('paintops_add_resource', 'paintops_resource_form_nonce');

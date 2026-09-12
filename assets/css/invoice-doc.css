@@ -1,7 +1,12 @@
 /* PaintClarity invoice document (embedded on the Financials page and in the
    standalone public invoice page). Registered/enqueued as
    paintops-invoice-doc via the enqueue API. */
-    .po-invoice { max-width: 820px; margin: 0 auto; background:#fff; color:#222; }
+    .po-invoice { max-width: 820px; margin: 0 auto; background:#fff; color:#222; padding: 32px; box-sizing: border-box; }
+    /* On the standalone public invoice page the document sits inside
+       .paintops-invoice-shell, which already supplies its own 32px padding, so
+       drop the document's padding there to avoid doubling it up. */
+    .paintops-invoice-shell .po-invoice { padding: 0; }
+    @media (max-width: 560px) { .po-invoice { padding: 20px; } }
     .po-inv-head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:16px; border-bottom:2px solid #333; padding-bottom:16px; }
     .po-inv-biz .n { font-size:20px; font-weight:700; }
     .po-inv-biz, .po-inv-meta { font-size:13px; line-height:1.5; white-space:pre-line; }

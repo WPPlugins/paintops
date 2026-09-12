@@ -89,7 +89,7 @@ $po_note_date = function ($row) {
     <p class="description" style="margin-top:0;">A simple place for business notes: reminders, vendor account numbers, insurance renewal dates, anything you want to keep. Available on Free and Pro.</p>
 
     <details class="cs-fin-acc" style="margin:0 0 18px;"<?php echo $po_notes_add_open ? ' open' : ''; ?>>
-        <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">&#43; New Note</span></summary>
+        <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">New Note</span></summary>
         <div class="cs-fin-acc-body">
             <form method="post" style="margin:0;">
                 <?php wp_nonce_field('paintops_note_add', 'paintops_note_nonce'); ?>

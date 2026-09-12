@@ -2597,7 +2597,7 @@ foreach (($past_jobs ?: []) as $pj) {
 <?php paintops_add_inline_script((string) ob_get_clean()); ?>
 
 
-	<div class="job-form-section">Scheduling</div>
+	<div class="job-form-section" id="schedule">Scheduling</div>
 
 
 <div class="addr-row" style="grid-template-columns: 1fr 1fr; align-items: start;">
@@ -2828,7 +2828,11 @@ foreach (($past_jobs ?: []) as $pj) {
 			if (function_exists('paintops_mark_estimate_accepted_on_win')) {
 				paintops_mark_estimate_accepted_on_win($getJobID);
 			}
-			echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">Marked as won. This record is now an active Job.</div>';
+			// Offer to set the schedule right away (Mike 2026-09-12): a newly
+			// won job usually needs a start date next, so link straight to the
+			// Scheduling section of Edit Job (#schedule anchor on that form).
+			$po_sched_url = paintops_admin_url(['editEid' => $getJobID]) . '#schedule';
+			echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">Marked as won. This record is now an active Job. <a href="' . esc_url($po_sched_url) . '">Edit the schedule &rarr;</a></div>';
 		}
 
 		// Mark as Not Won from the job view (Mike 2026-07-23), the losing
@@ -3128,7 +3132,7 @@ function paintops_render_job_search_page(): string {
 	$selJn = "";
 	$selDs = " selected";
 	$sqlExtra = '';
-		$ob = "startYear ASC, startMonth ASC, startDay ASC, startTime ASC"; // Default if not selected
+		$ob = "startYear DESC, startMonth DESC, startDay DESC, startTime DESC"; // Default (no orderby param, e.g. a quick ?q= search): schedule date, newest first, so recent jobs lead instead of jobs scheduled long ago (Mike 2026-09-12)
 		$searchFor = $selJAll = $selJActive = $selInAll = $selInFirst = $selInLast = $selInEmail = $selInAddress = $selInPhone = $selInJobNum = $selJCompleted = $empty ?? '';
 		
 		if (isset($_GET['orderby'])){
@@ -3282,7 +3286,7 @@ function paintops_render_job_search_page(): string {
     <div>
       <label for=\"orderby\">Order By</label><br>
       <select style=\"height:40px;border:1px solid var(--po-input-border,#ccc);border-radius:4px;padding:0 8px;\" id=\"orderby\" name=\"orderby\">
-        <option$selDs value=\"dStrt\">Start Day</option>
+        <option$selDs value=\"dStrt\">Schedule Date</option>
         <option$selJn value=\"jobNum\">Job #</option>
       </select>
     </div>
