@@ -124,10 +124,13 @@ function paintops_jobs_rows_heading(string $label, string $meta): string {
  * stage moves the board has (Mark Completed, Back to Request, etc.). This is
  * a compact "Actions" dropdown, not a pill, matching the row look: the
  * stage-move actions for $stage first, then the standard job actions
- * (View / Financials / Add Expense / Notes & Photos / Quote / Edit /
- * Callback / Call / Text). Returns ['toggle' => .., 'panel' => ..] so the
- * caller can place the toggle in the row's actions cell and the panel as a
- * full-width sibling that expands under the row.
+ * (View / Invoices / Financials / Add Expense / Notes & Photos / Quote /
+ * Edit / Callback / Call / Text). Returns ['toggle' => .., 'panel' => ..] so
+ * the caller can place the toggle in the row's actions cell and the panel as
+ * a sibling inside the same .po-jrow. Since 2026-09-13 the panel FLOATS
+ * (absolutely positioned against that row, right-aligned under the toggle)
+ * rather than expanding inline, so opening it no longer pushes the rows
+ * below it down the page.
  *
  * $stage is the board stage: 'active', 'quote', or 'completed'.
  */
@@ -154,7 +157,7 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
     $dom = 'po-jrow-act-' . $job_id;
     $moves = function_exists('paintops_pipeline_move_targets') ? paintops_pipeline_move_targets($stage) : [];
     $items = function_exists('paintops_filter_job_action_items')
-        ? paintops_filter_job_action_items($row, ['directions', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'])
+        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'])
         : [];
 
     if (empty($moves) && empty($items)) {
@@ -167,7 +170,11 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
 
     $toggle = '<a href="#" class="pv-more-toggle po-jrow-actions-toggle" data-po-toggle="' . esc_attr($dom) . '" data-open-label="Close" data-closed-label="Actions"><span class="po-toggle-label">Actions</span> <span class="pv-more-chevron">&#9662;</span></a>';
 
-    $panel = '<div id="' . esc_attr($dom) . '" class="hidden-box pv-more-actions po-jrow-actions-panel">';
+    // .po-menu-overlay marks this as a FLOATING menu for po-toggles.js:
+    // one open at a time, and an outside click or Escape closes it. The
+    // panel is still a sibling inside .po-jrow, which is its positioning
+    // context (see .po-jrow-actions-panel.show in paintops-app.css).
+    $panel = '<div id="' . esc_attr($dom) . '" class="hidden-box pv-more-actions po-jrow-actions-panel po-menu-overlay">';
     // Stage moves first (state-change POSTs), styled as bold menu rows.
     foreach ($moves as $target => $label) {
         $panel .= '<form method="post" class="po-jrow-move-form">'

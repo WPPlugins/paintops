@@ -2,9 +2,9 @@
 Contributors: paintops, freemius
 Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.300
+Stable tag: 1.0.301
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,6 +107,12 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 
 == Changelog ==
 
+= 1.0.301 =
+* The Actions menu on the jobs list now opens as a dropdown over the page, lined up under the Actions link you tapped, instead of opening at the far left of the card and pushing every row below it down. Click anywhere outside it, or press Escape, to close it.
+* New: "Invoices" in the job actions menu, right above Job Financials, so a job's invoices are one tap away instead of something you scroll for.
+* The app icon, and the sidebar logo when you have not set your own, now use the PaintClarity artwork. If you already added the app to a phone's home screen, remove it and add it again to pick up the new icon.
+* Fixed: the bottom navigation bar is back on phones. The sidebar layout was hiding it on every screen size, and since the sidebar itself slides away behind the menu button on a phone, that left phones with no navigation bar at all.
+
 = 1.0.300 =
 * The job actions menu (Directions, Add Expense, Edit Job, and so on) is now a compact dropdown instead of a full-width panel.
 * Scheduling a follow-up now shows the right fields for the visit type you pick: Add-On Work goes straight to the agreed-price field since it's always billable, while Callback and Punch List keep the optional "billable" checkbox for the occasional paid touch-up.
@@ -193,11 +199,5 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 
 = 1.0.281 =
 * Changed: the Sidebar layout is now on by default, so the app opens in the cleaner full-screen sidebar view with no site header. You can switch back to the classic top-bar layout any time at Settings > Appearance > Navigation > Layout.
-
-= 1.0.280 =
-* New: a Business Notes page (Free and Pro) for reminders, vendor account numbers, insurance renewal dates, anything worth keeping. New note, edit, and delete, found under More (or the sidebar's Tools group).
-* New: the "+ New" button is now a chooser, New Request or File a Receipt, so filing a receipt is no longer buried. File a Receipt opens one page where you pick "Not Tied to a Job" (business overhead, the default) or attach it to a job from a searchable list.
-* Improved: business and overhead receipts moved to their own Expenses page, so the Business page stays focused on tax buckets, reports, team, and backup. The Expenses page keeps the Scan-with-AI / Manually-Enter chooser and in-place editing.
-* New: an optional Sidebar layout (Settings > Appearance). Shows the app with a left sidebar menu and no site header or footer, with your business logo in the sidebar. Off by default; the classic top-bar layout is unchanged unless you turn it on.
 
 For the full release history, see changelog.txt in the plugin folder.

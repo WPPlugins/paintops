@@ -1533,8 +1533,13 @@ header.entry-header h1,
 .po-jrows-head:first-child { margin-top: 6px; }
 .po-jrows-label { font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--po-heading, #2f5aae); }
 .po-jrows-meta { font-size: 13px; font-weight: 600; color: var(--po-text-muted, #667581); }
-.po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 12px); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); overflow: hidden; container-type: inline-size; }
-.po-jrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
+/* overflow is VISIBLE on purpose (Mike 2026-09-13): the row Actions menu
+ * now floats below its row instead of expanding inline, and the last row's
+ * menu hangs past the card's bottom edge. Nothing inside a row paints a
+ * background, so the rounded corners still read clean without clipping.
+ * container-type stays: it only adds layout/style containment, never paint. */
+.po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 12px); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); overflow: visible; container-type: inline-size; }
+.po-jrow { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
 .po-jrow:first-child { border-top: none; }
 .po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
 .po-jrow-status { font-size: 12.5px; font-weight: 700; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -1575,10 +1580,35 @@ header.entry-header h1,
 .po-jrow-actions-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--po-accent, #4682B4) !important; white-space: nowrap; text-decoration: none; }
 .po-jrow-actions-toggle:hover { text-decoration: underline; }
 .po-jrow-actions-toggle .pv-more-chevron { font-size: 10px; }
-/* Collapsed by default via display:none (not just max-height) so the spanning
- * grid item creates no phantom row / gap when closed. */
+/* Collapsed by default via display:none (not just max-height) so nothing
+ * reserves space when closed. */
 .po-jrow-actions-panel { display: none; }
-.po-jrow-actions-panel.show { display: block; grid-column: 1 / -1; margin: 4px 0 2px; border: 1px solid var(--po-line, #eee); border-radius: 8px; background: var(--po-tile-bg, #f9fafb); overflow: hidden; }
+/* Open state (Mike 2026-09-13): the panel used to be a grid item spanning
+ * 1 / -1, which pinned it to the card's LEFT edge while its toggle sits on
+ * the RIGHT, and shoved every row below it down the page. It is now a
+ * floating menu: absolutely positioned against its own .po-jrow, right edge
+ * lined up with the toggle (right:18px = the row's own padding), drawn over
+ * the rows below instead of displacing them. Card surface + a real shadow so
+ * it reads as a menu sitting above the page, not a panel cut into it. */
+.po-jrow-actions-panel.show {
+	display: block;
+	position: absolute;
+	top: calc(100% - 8px);
+	right: 18px;
+	z-index: 60;
+	width: 260px;
+	max-width: calc(100% - 36px);
+	margin: 0;
+	border: 1px solid var(--po-card-border, #ddd);
+	border-radius: 10px;
+	background: var(--po-card-bg, #fff);
+	box-shadow: 0 12px 30px rgba(16, 24, 40, .18);
+	overflow: hidden;
+	/* A job with every action available runs ~12 items, which is taller than
+	 * a phone screen, so cap it and let the menu scroll itself. */
+	max-height: min(70vh, 560px);
+	overflow-y: auto;
+}
 .po-jrow-move-form { margin: 0; display: block; }
 .po-jrow-move-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; background: none; border: none; border-bottom: 1px solid var(--po-line, #eee); color: var(--po-accent, #4682B4); font-weight: 700; font-size: 14px; cursor: pointer; }
 .po-jrow-move-item:hover { background: var(--po-hover, #f0f0f0); }
@@ -1652,7 +1682,11 @@ header.entry-header h1,
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
   .po-jrow-cell { order: 4; }
   .po-jrow-actions { order: 5; justify-self: start; }
-  .po-jrow-actions-panel.show { order: 6; }
+  /* no `order` for the panel any more: it floats (position:absolute), so it
+   * is out of grid flow and orders nothing. It does have to follow its
+   * toggle, which moves to the LEFT of the row in this layout, so flip the
+   * menu's anchor to match. */
+  .po-jrow-actions-panel.show { left: 18px; right: auto; }
 }
 /* Themes with a normal content column give the card ~640px even on desktop,
  * which starved the 1fr title cell to nothing. Collapse by the CARD's own
@@ -1665,5 +1699,9 @@ header.entry-header h1,
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
   .po-jrow-cell { order: 4; }
   .po-jrow-actions { order: 5; justify-self: start; }
-  .po-jrow-actions-panel.show { order: 6; }
+  /* no `order` for the panel any more: it floats (position:absolute), so it
+   * is out of grid flow and orders nothing. It does have to follow its
+   * toggle, which moves to the LEFT of the row in this layout, so flip the
+   * menu's anchor to match. */
+  .po-jrow-actions-panel.show { left: 18px; right: auto; }
 }

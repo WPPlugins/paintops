@@ -138,6 +138,10 @@ function paintops_action_icon(string $key): string {
         'expense'    => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
         'photos'     => '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
         'financials' => '<line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+        // A document with a dollar sign: deliberately different from
+        // 'quote' (document with ruled lines), 'expense' (torn receipt)
+        // and 'financials' (bare dollar sign), which sit beside it.
+        'invoices'   => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M14 12.5h-3.25a1.75 1.75 0 0 0 0 3.5h1.5a1.75 1.75 0 0 1 0 3.5H9"/><line x1="11.5" y1="11" x2="11.5" y2="21"/>',
         'quote'      => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M8 13h8M8 17h8"/>',
         'edit'       => '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
         'callback'   => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M12 14v4M10 16h4"/>',
@@ -286,6 +290,27 @@ function paintops_job_action_items(object $row): array {
         [
             'key' => 'photos', 'icon' => 'dashicons-format-status', 'label' => 'Notes & Photos',
             'url' => paintops_admin_url(['jobPhotos' => $job_id]), 'show' => $can_add_photos,
+        ],
+        [
+            // "Invoices", directly ABOVE Job Financials (Mike 2026-09-13).
+            // There is no standalone invoices route: the invoices box is
+            // rendered INSIDE the Job Financials page by
+            // paintops_render_job_invoices_box(), in a container with
+            // id="paintops-invoices", so this links to that page and anchors
+            // straight to the box. Same target the financials page's own
+            // "unpaid invoice" links already use, so there is one way in.
+            // Gated exactly like Job Financials below it and never more
+            // loosely: it lands ON that page, so it must never appear where
+            // Financials itself does not.
+            'key' => 'invoices', 'icon' => 'dashicons-media-text', 'label' => 'Invoices',
+            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
+            // fin=invoices opens the (collapsed) Invoices accordion on that
+            // page server-side; the fragment still scrolls to it.
+            'url' => paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'invoices']) . '#paintops-invoices',
+            'show' => $can_view_financials
+                && function_exists('paintops_pro_code_present')
+                && function_exists('paintops_user_can_manage_invoices')
+                && paintops_user_can_manage_invoices(),
         ],
         [
             // "Job Financials", ABOVE Create Quote (Mike 2026-07-23), the
@@ -464,7 +489,7 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
     $quick = paintops_render_job_actions_inline($row, ['directions', 'expense', 'photos'], $active_key);
     $group = paintops_build_job_actions_group(
         $row,
-        ['quote', 'edit', 'callback', 'financials', 'call', 'text'],
+        ['quote', 'edit', 'callback', 'invoices', 'financials', 'call', 'text'],
         'pv-actions-more-' . $job_id,
         'More Actions',
         $active_key
@@ -489,7 +514,7 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
  * rather than two separate submenus.
  */
 function paintops_render_job_actions_menu(object $row, string $dom_id): string {
-    $all_keys = ['directions', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'];
+    $all_keys = ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'];
     $group = paintops_build_job_actions_group($row, $all_keys, $dom_id, 'Actions');
 
     if ($group['toggle'] === '') {

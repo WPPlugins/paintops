@@ -7,7 +7,8 @@
  */
 
 /* In shell mode the in-content top app bar and bottom nav are replaced by the
- * sidebar + top bar, so hide them. */
+ * sidebar + top bar, so hide them. PHONES ARE THE EXCEPTION, see the
+ * max-width:782px block at the bottom of this file. */
 .paintops-shell .paintops-appbar,
 .paintops-shell .paintops-bottomnav,
 .paintops-shell .pbn-sheet,
@@ -133,3 +134,34 @@
 
 .po-side-foot .po-side-wpadmin{color:var(--po-accent,#4682B4);text-decoration:none;font-weight:600;}
 .po-side-foot .po-side-wpadmin:hover{text-decoration:underline;}
+
+/* Phones keep the bottom bar, even in shell mode (Mike 2026-09-13) ----------
+ * The rule at the top of this file hid the bottom nav on EVERY device on the
+ * grounds that the sidebar replaces it. That holds on desktop, but under
+ * 900px the sidebar goes off-canvas behind the hamburger, so a phone was
+ * left with no always-visible navigation at all: the bottom bar was gone and
+ * the only way anywhere was to open the drawer first. Since the sidebar
+ * layout is ON by default (paintops_seed_default_options), that hit every
+ * new install's phone.
+ *
+ * So below the bottom nav's own 782px breakpoint the bar comes back, and the
+ * hamburger drawer stays available beside it for the full menu. The markup is
+ * already on every app route (paintops_render_app_nav() runs in shell mode
+ * too, the shell only hid its output), so this is purely a display fix.
+ *
+ * Both the rule above and these carry !important and the same specificity, so
+ * these win by coming later in the file. Keep them last. */
+@media screen and (max-width: 782px) {
+	.paintops-shell .paintops-bottomnav { display: flex !important; }
+	/* The "More" sheet and its backdrop manage their own [hidden] attribute
+	 * (app-nav.js), so only un-hide the shown state. */
+	.paintops-shell .pbn-sheet:not([hidden]) { display: block !important; }
+	.paintops-shell .pbn-sheet-backdrop:not([hidden]) { display: block !important; }
+	/* Clear the fixed bar. body.paintops-nav-bottom-active already gets
+	 * --pbn-clear padding (app-nav.css), but in shell mode the scrolling
+	 * column is the shell's content box, so pad that too or the last rows
+	 * sit under the bar. */
+	.paintops-shell .paintops-app-canvas-inner {
+		padding-bottom: calc(16px + var(--pbn-clear, 100px)) !important;
+	}
+}
