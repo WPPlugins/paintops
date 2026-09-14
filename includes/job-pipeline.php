@@ -433,12 +433,15 @@ function paintops_render_job_pipeline(): string {
     ob_start();
     ?>
     <?php paintops_enqueue_style('job-pipeline-board'); ?>
-    <!-- Search in its own box above the board, like the Customers page. -->
-    <form method="get" class="paintops-jobsearch-box">
-        <input type="hidden" name="jobSearch" value="1">
-        <input type="text" name="q" placeholder="Search jobs by name, email, phone, address, or job #" aria-label="Search jobs by name, email, phone, address, or job number">
-        <button type="submit" class="paintops-btn paintops-btn-primary">Search</button>
-    </form>
+    <?php
+    /*
+     * The board's own search box was REMOVED 2026-09-14. It duplicated the
+     * main job search bar, which now renders on every layout (see
+     * paintops_render_app_nav() for the classic row and
+     * paintops_render_shell_topbar() for the sidebar one). Nothing replaces
+     * it here on purpose: two search boxes on one screen was the complaint.
+     */
+    ?>
     <div class="cs-financial-box">
         <div class="job-form-section" style="margin-bottom:12px;">
             <span>Job Board</span>

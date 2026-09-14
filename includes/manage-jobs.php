@@ -712,8 +712,30 @@ function paintops_render_app_nav(string $active = ''): string {
 		'logContactNonce' => wp_create_nonce('paintops_log_contact'),
 	]) . ';');
 
+	// The main job search bar belongs on EVERY layout (Mike 2026-09-14), not
+	// just the sidebar shell, which is the only place it used to live
+	// (paintops_render_jobs_search_box() was called from
+	// paintops_render_shell_topbar() and nowhere else). Emitted here as its
+	// own row above the classic app bar.
+	//
+	// GATED ON THE SHELL BEING OFF, and that matters: this whole nav function
+	// still RUNS in shell mode, where app-shell.css merely hides
+	// .paintops-appbar. Emitting the box unconditionally would put a second
+	// copy in the DOM with duplicate ids (#poJobSearch, #poJobSearchInput),
+	// and the suggest script binds by id, so the shell's real search bar
+	// would quietly stop working.
+	$classic_search = '';
+	if ($is_staff_nav
+		&& !(function_exists('paintops_app_shell_enabled') && paintops_app_shell_enabled())
+		&& function_exists('paintops_render_jobs_search_box')) {
+		$classic_search = paintops_render_jobs_search_box();
+	}
+
 	ob_start();
 	?>
+	<?php if ($classic_search !== '') : ?>
+	<div class="po-classic-search"><?php echo wp_kses($classic_search, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
+	<?php endif; ?>
 	<nav class="paintops-appbar<?php echo esc_attr($navSticky ? ' paintops-appbar-sticky' : ''); ?>" aria-label="Primary">
 		<a class="pab-item<?php echo esc_attr($is_dashboard); ?>" href="<?php echo esc_url(paintops_admin_url()); ?>">
 			<span class="dashicons dashicons-admin-home" aria-hidden="true"></span><span class="pab-label"><?php echo esc_attr($is_staff_nav ? 'Jobs' : 'My Jobs'); ?></span>
@@ -758,6 +780,9 @@ function paintops_render_app_nav(string $active = ''): string {
 			<summary class="pab-item<?php echo esc_attr($is_more); ?>"><span class="dashicons dashicons-menu" aria-hidden="true"></span><span class="pab-label">More</span></summary>
 			<div class="pab-panel">
 				<div class="pab-group">On the job</div>
+				<?php // Painters reach File a Receipt too as of 2026-09-14; the
+				      // chooser self-gates and scopes its own job list. ?>
+				<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>File a Receipt</a>
 				<?php if ($can_vehicle_nav) : ?>
 				<a class="<?php echo esc_attr(trim('' . $is_vehicle)); ?>" href="<?php echo esc_url(paintops_admin_url(['vehicle' => 1])); ?>"><?php echo wp_kses(paintops_van_icon(20, 'color:var(--po-accent,#4682B4);'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Vehicle<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 				<?php endif; ?>
@@ -846,8 +871,12 @@ function paintops_render_app_nav(string $active = ''): string {
 			<div class="pbn-sheet-handle" aria-hidden="true"></div>
 
 			<div class="pbn-sheet-group">On the job</div>
-			<?php if ($is_staff_nav) : ?>
+			<?php // File a Receipt is available to painters too as of
+			      // 2026-09-14: the chooser self-gates and scopes its job list,
+			      // and a crew member standing at a pump or a paint counter is
+			      // exactly who needs it most. ?>
 			<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>File a Receipt</a>
+			<?php if ($is_staff_nav) : ?>
 			<a class="<?php echo esc_attr($active === 'calendar' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['calendar' => 1])); ?>"><span class="dashicons dashicons-calendar-alt" aria-hidden="true"></span>Calendar</a>
 			<?php endif; ?>
 			<?php if (!$is_staff_nav && $can_new_nav) : ?>
@@ -989,6 +1018,10 @@ function paintops_render_sidebar(): string {
 				<?php echo $link('customers', 'Customers', ['customers' => 1]); ?>
 			<?php else : ?>
 				<a<?php echo $active === 'myHours' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['myHours' => 1])); ?>"><?php echo paintops_shell_icon('myHours'); ?><span class="po-side-label">My Hours</span></a>
+				<?php // Staff get File a Receipt in the + New menu at the top of
+				      // the page; a painter has no + New menu, so it lives here
+				      // in their main list instead (2026-09-14). ?>
+				<a<?php echo $active === 'expenses' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><?php echo paintops_shell_icon('receipt'); ?><span class="po-side-label">File a Receipt</span></a>
 			<?php endif; ?>
 
 			<?php if (($can_view_financials && $pro_present) || $can_vehicle) : ?>
@@ -1125,12 +1158,24 @@ function paintops_fetch_csjobs() {
             $allowedKey = 'vehicle';
         }
 
+        // File a Receipt (2026-09-14): business-wide like the vehicle log, so
+        // it carries no job id to check. The page itself computes which of
+        // the three destinations this person can reach and scopes its job
+        // list through paintops_user_can_add_job_receipt(), so any logged-in
+        // worker may open it; someone with nothing available gets an empty
+        // state rather than a permission error.
+        $workerCanFileReceipt = !$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
+            && isset($_GET['newReceipt']);
+        if ($workerCanFileReceipt) {
+            $allowedKey = 'newReceipt';
+        }
+
         // My Hours (2026-07-19): a worker's own logged hours/pay. Always
         // available to any logged-in worker, it can ONLY ever show their
         // own rows (the renderer is called with get_current_user_id(),
         // the request carries no user id to tamper with).
         if (!$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
-            && isset($_GET['myHours'])) {
+            && !$workerCanFileReceipt && isset($_GET['myHours'])) {
             ob_start();
             require __DIR__ . '/job-style.php';
             echo wp_kses(paintops_render_app_nav(''), paintops_kses_allowed_html(), paintops_kses_protocols());
@@ -1141,7 +1186,8 @@ function paintops_fetch_csjobs() {
             return ob_get_clean();
         }
 
-        if (!$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle) {
+        if (!$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
+            && !$workerCanFileReceipt) {
             // No specific job/action matched. This is a worker's HOME, not
             // an error (2026-07-19, pre-launch audit P0 #5): before this, a
             // default worker who typed the app's base URL or tapped "Jobs"
@@ -1182,7 +1228,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }

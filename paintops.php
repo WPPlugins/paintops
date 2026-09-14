@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.1.000
+ * Version: 1.1.001
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.1.000' );
+    define( 'PAINTOPS_VERSION', '1.1.001' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -364,7 +364,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         if ( !wp_style_is( $handle, 'enqueued' ) ) {
             wp_enqueue_style( $handle );
-            $paintops_theme_css = ( function_exists( 'paintops_app_theme_css' ) ? trim( (string) paintops_app_theme_css() ) : '' );
+            $paintops_theme_css = ( function_exists( 'paintops_app_theme_css' ) ? trim( (string) paintops_app_theme_css( is_admin() ) ) : '' );
             if ( $paintops_theme_css !== '' ) {
                 wp_add_inline_style( $handle, $paintops_theme_css );
             }
@@ -3773,6 +3773,9 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( function_exists( 'paintops_fix_resource_title_typo' ) ) {
             paintops_fix_resource_title_typo();
         }
+        if ( function_exists( 'paintops_migrate_retired_themes' ) ) {
+            paintops_migrate_retired_themes();
+        }
         update_option( 'paintops_db_version', PAINTOPS_VERSION );
     }
 
@@ -3817,14 +3820,23 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( get_option( 'paintops_app_chrome_desktop', null ) === null ) {
             update_option( 'paintops_app_chrome_desktop', 'show' );
         }
-        // Jobs list default view (Mike 2026-09-12). Brand-new installs open in
-        // Board view; existing sites are left untouched (the option stays unset so
-        // paintops_jobs_view() keeps returning its 'rows' fallback, and anyone who
-        // has toggled already has their own saved choice). Same new-vs-upgrade test
-        // as the app-chrome block above: on a true first install paintops_db_version
-        // is still unset here, and we only seed the option in that case.
+        // Jobs list default view. Brand-new installs open in ROWS view
+        // (Mike 2026-09-14, reversing the 2026-09-12 decision to seed 'board':
+        // with the 1.1.000 visual pass the rows layout reads as the more
+        // authoritative default). Existing sites are left untouched either way,
+        // because the seed only runs on a true first install: anyone already on
+        // this plugin has either toggled and saved their own choice, or has the
+        // option unset and keeps whatever paintops_jobs_view() falls back to.
+        // Same new-vs-upgrade test as the app-chrome block above, on a first
+        // install paintops_db_version is still unset at this point.
+        //
+        // Kept as an explicit seed rather than deleted (the fallback in
+        // paintops_jobs_view() is already 'rows', so the two now agree and this
+        // block is a no-op in effect). It stays because this default has flipped
+        // twice and this is the one documented place to flip it again, guard and
+        // reasoning intact, instead of re-deriving the new-vs-upgrade test.
         if ( get_option( 'paintops_jobs_view', null ) === null && get_option( 'paintops_db_version', false ) === false ) {
-            update_option( 'paintops_jobs_view', 'board' );
+            update_option( 'paintops_jobs_view', 'rows' );
         }
         // Sidebar app-shell layout is ON by default (Mike 2026-09-10). New
         // installs start with it enabled.
@@ -4318,6 +4330,403 @@ if ( function_exists( 'paintops_fs' ) ) {
         return '<div class="paintops-login-required" style="max-width:420px;margin:48px auto;padding:28px 24px;border:1px solid #dfe5ec;border-radius:12px;background:#fff;text-align:center;box-shadow:0 2px 10px rgba(20,40,70,0.06);">' . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#1f2d3d;">Please log in to access PaintClarity</p>' . '<p style="margin:0 0 18px;font-size:14px;color:#556677;">Sign in with your team username and password. You will land right back where you were headed.</p>' . '<p style="margin:0;"><a href="' . esc_url( $paintops_login_url ) . '" style="display:inline-block;background:#2f5aae;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 28px;border-radius:8px;">Log In</a></p>' . '</div>';
     }
 
+    /* -------------------------------------------------------------------------
+     * Update awareness (1.1.001)
+     *
+     * WHY THIS EXISTS. PaintClarity runs on a FRONT-END page. The owner opens
+     * the app, writes quotes, and closes the tab; they have no reason to ever
+     * visit wp-admin > Plugins, which is the only place WordPress announces a
+     * plugin update. WordPress offers updates, it never installs them on its
+     * own unless the site opted in, so the normal outcome for a non-technical
+     * contractor was an update notice sitting forever on a screen they never
+     * look at. A test install was found sitting on a version from July while
+     * the directory had moved on five times.
+     *
+     * Nothing here talks to the network. WordPress already stores the answer
+     * in its own 'update_plugins' site transient, refreshed on its own
+     * schedule; we only read it. Never call wp_update_plugins() or
+     * plugins_api() from a page render: that turns every app page load into an
+     * outbound HTTP request to api.wordpress.org.
+     * ---------------------------------------------------------------------- */
+    /**
+     * This plugin's basename ('paintops/paintops.php'), which is the key
+     * WordPress and Freemius both use in the update transient.
+     */
+    function paintops_plugin_basename() : string {
+        static $basename = null;
+        if ( $basename === null ) {
+            $basename = plugin_basename( PAINTOPS_PLUGIN_FILE );
+        }
+        return $basename;
+    }
+
+    /**
+     * The version WordPress is currently offering, or '' when the site is up
+     * to date (or when nothing has told it otherwise yet).
+     *
+     * Reads the transient only. An entry can be an object (plugins from
+     * wordpress.org) or an array (some custom update sources), so both shapes
+     * are handled. The version_compare guard means a site that somehow holds a
+     * stale entry for a version it already runs shows nothing.
+     */
+    function paintops_pending_update_version() : string {
+        $transient = get_site_transient( 'update_plugins' );
+        if ( !is_object( $transient ) || empty( $transient->response ) ) {
+            return '';
+        }
+        $basename = paintops_plugin_basename();
+        if ( !isset( $transient->response[$basename] ) ) {
+            return '';
+        }
+        $entry = $transient->response[$basename];
+        $new = '';
+        if ( is_object( $entry ) && !empty( $entry->new_version ) ) {
+            $new = (string) $entry->new_version;
+        } elseif ( is_array( $entry ) && !empty( $entry['new_version'] ) ) {
+            $new = (string) $entry['new_version'];
+        }
+        if ( $new === '' || !version_compare( $new, PAINTOPS_VERSION, '>' ) ) {
+            return '';
+        }
+        return $new;
+    }
+
+    /**
+     * Whether this site can do automatic plugin updates at all. A host that
+     * sets DISALLOW_FILE_MODS, or a site with automatic updates switched off,
+     * cannot, and offering a switch that silently does nothing is worse than
+     * not offering one. wp_is_auto_update_enabled_for_type() covers the
+     * 'auto_update_plugins' filter and the WP_AUTO_UPDATE_CORE / file-mod
+     * constants that plugins commonly use to lock a site down.
+     */
+    function paintops_auto_updates_supported() : bool {
+        if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
+            return false;
+        }
+        if ( defined( 'AUTOMATIC_UPDATER_DISABLED' ) && AUTOMATIC_UPDATER_DISABLED ) {
+            return false;
+        }
+        if ( function_exists( 'wp_is_auto_update_enabled_for_type' ) ) {
+            return (bool) wp_is_auto_update_enabled_for_type( 'plugin' );
+        }
+        return true;
+    }
+
+    /**
+     * Whether THIS plugin is on WordPress's own automatic update list. We use
+     * core's list ('auto_update_plugins' site option, the same one the
+     * Plugins screen's "Enable auto-updates" link writes) rather than an
+     * option of our own, so the state stays in sync with what WordPress shows
+     * and a site that manages updates elsewhere is never fighting us.
+     */
+    function paintops_auto_updates_enabled() : bool {
+        $list = get_site_option( 'auto_update_plugins', [] );
+        return is_array( $list ) && in_array( paintops_plugin_basename(), $list, true );
+    }
+
+    /**
+     * Add or remove this plugin from core's auto-update list. Deliberately
+     * leaves every other plugin's entry alone.
+     */
+    function paintops_set_auto_updates(  bool $on  ) : void {
+        $basename = paintops_plugin_basename();
+        $list = get_site_option( 'auto_update_plugins', [] );
+        if ( !is_array( $list ) ) {
+            $list = [];
+        }
+        if ( $on ) {
+            if ( !in_array( $basename, $list, true ) ) {
+                $list[] = $basename;
+            }
+        } else {
+            $list = array_values( array_diff( $list, [$basename] ) );
+        }
+        update_site_option( 'auto_update_plugins', $list );
+    }
+
+    /**
+     * The one-click "update this plugin now" URL, nonced the way core's own
+     * Plugins screen nonces it, so the link runs the real updater rather than
+     * just dropping the owner on a list to hunt through.
+     */
+    function paintops_update_now_url() : string {
+        $basename = paintops_plugin_basename();
+        return wp_nonce_url( self_admin_url( 'update.php?action=upgrade-plugin&plugin=' . urlencode( $basename ) ), 'upgrade-plugin_' . $basename );
+    }
+
+    /**
+     * Where can THIS person file a receipt right now?
+     *
+     * Returns ['vehicle' => url, 'business' => url, 'jobs' => [rows]], omitting
+     * any key the viewer cannot reach. Shared by the File a Receipt chooser and
+     * by the single-destination shortcut below so the two can never disagree
+     * about what is available.
+     *
+     * Every test below is the SAME capability the destination itself enforces,
+     * never a role name guessed here.
+     */
+    function paintops_receipt_destinations() : array {
+        global $wpdb;
+        $out = [];
+        if ( !is_user_logged_in() ) {
+            return $out;
+        }
+        $pro = function_exists( 'paintops_pro_code_present' ) && function_exists( 'paintops_is_pro' ) && paintops_is_pro();
+        if ( $pro && function_exists( 'paintops_user_can_use_vehicle_log' ) && paintops_user_can_use_vehicle_log() ) {
+            $out['vehicle'] = paintops_admin_url( [
+                'vehicle' => 1,
+            ] );
+        }
+        if ( $pro && function_exists( 'paintops_user_can_view_financials' ) && paintops_user_can_view_financials() ) {
+            $out['business'] = paintops_admin_url( [
+                'expenses' => 1,
+            ] );
+        }
+        // The job list is what decides whether the job door exists at all, and it
+        // is scoped to the viewer: this page is reachable by painters, so an
+        // unfiltered list would hand a crew member every customer name on the
+        // books. paintops_user_can_add_job_receipt() short-circuits to true for
+        // the office, so this costs nothing there.
+        $jobs = [];
+        if ( function_exists( 'paintops_user_can_add_job_receipt' ) ) {
+            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, custFirst, custLast, jobTitle FROM %i ORDER BY id DESC LIMIT %d", paintops_table( 'jobs' ), 60 ) );
+            if ( is_array( $rows ) ) {
+                foreach ( $rows as $row ) {
+                    if ( paintops_user_can_add_job_receipt( (int) $row->id ) ) {
+                        $jobs[] = $row;
+                    }
+                }
+            }
+        }
+        if ( !empty( $jobs ) ) {
+            $out['jobs'] = $jobs;
+        }
+        return $out;
+    }
+
+    /**
+     * One destination means no question worth asking: go straight to the capture
+     * screen.
+     *
+     * THIS RUNS ON template_redirect, NOT INSIDE THE SHORTCODE. The chooser
+     * renders through the_content(), by which point the theme has already sent
+     * headers, so a redirect from there silently fails and exit() just truncates
+     * the page mid-render. Priority 4 puts it ahead of
+     * paintops_render_app_canvas_if_hidden() at 5, before any output exists.
+     */
+    function paintops_maybe_skip_receipt_chooser() : void {
+        if ( is_admin() || empty( $_GET['newReceipt'] ) || !paintops_is_app_page_request() ) {
+            return;
+        }
+        $dest = paintops_receipt_destinations();
+        if ( count( $dest ) !== 1 ) {
+            return;
+        }
+        $only = array_key_first( $dest );
+        if ( $only === 'jobs' ) {
+            // Only skip for a single job. With several, the picker IS the choice.
+            if ( count( $dest['jobs'] ) !== 1 ) {
+                return;
+            }
+            wp_safe_redirect( paintops_admin_url( [
+                'jobAddReceipt' => (int) $dest['jobs'][0]->id,
+            ] ) );
+            exit;
+        }
+        wp_safe_redirect( $dest[$only] );
+        exit;
+    }
+
+    add_action( 'template_redirect', 'paintops_maybe_skip_receipt_chooser', 4 );
+    /**
+     * Per-version dismissal for the update banner.
+     *
+     * Stores the dismissed version string in user meta rather than a boolean, so
+     * dismissing 1.1.001 hides ONLY 1.1.001. When 1.1.002 arrives the stored
+     * string no longer matches and the banner comes back on its own, with nothing
+     * to reset and no expiry to tune. Per user, not per site, matching how
+     * WordPress's own notices behave: one admin hiding it does not hide it from
+     * another.
+     *
+     * Added for wordpress.org Guideline 11. The banner already self-dismissed
+     * when resolved, which the guideline accepts ("must be dismissible OR
+     * self-dismiss when resolved"), but a reviewer reading that narrowly could
+     * ask for an explicit control, and the cost here is near zero: the case worth
+     * catching is a site months behind, and that site still gets told at the next
+     * release.
+     */
+    function paintops_update_dismissed_version() : string {
+        $v = get_user_meta( get_current_user_id(), 'paintops_update_dismissed', true );
+        return ( is_string( $v ) ? $v : '' );
+    }
+
+    /**
+     * How long the "this site is not receiving updates" notice stays hidden after
+     * someone dismisses it. Filterable so a site can lengthen or shorten it.
+     *
+     * A month, not forever, and not never. The blocked state does not resolve on
+     * its own the way a pending update does: nothing changes until the owner
+     * acts, so a permanent dismissal would silence the only warning a frozen site
+     * ever gets. Coming back monthly is enough to stay honest without turning the
+     * app into a storefront.
+     */
+    function paintops_update_blocked_snooze_seconds() : int {
+        return (int) apply_filters( 'paintops_update_blocked_snooze_seconds', 30 * DAY_IN_SECONDS );
+    }
+
+    /** True while this user's dismissal of the blocked notice is still in date. */
+    function paintops_update_blocked_dismissed_recently() : bool {
+        $ts = (int) get_user_meta( get_current_user_id(), 'paintops_update_blocked_dismissed', true );
+        if ( $ts <= 0 ) {
+            return false;
+        }
+        return time() - $ts < paintops_update_blocked_snooze_seconds();
+    }
+
+    /**
+     * Handles the dismiss link, then redirects back to the same screen with the
+     * dismiss parameters stripped so the URL stays clean and a refresh cannot
+     * replay it. Runs at priority 1 on template_redirect, ahead of
+     * paintops_render_app_canvas_if_hidden() at priority 5, so nothing has been
+     * output yet when the redirect fires.
+     */
+    function paintops_handle_update_dismiss() : void {
+        if ( !is_user_logged_in() || !current_user_can( 'update_plugins' ) ) {
+            return;
+        }
+        // The blocked notice dismisses on a timestamp rather than a version,
+        // because the thing being dismissed is a STATE, not a release.
+        if ( !empty( $_GET['poDismissBlocked'] ) ) {
+            $nonce = ( isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_wpnonce'] ) ) : '' );
+            if ( wp_verify_nonce( $nonce, 'paintops_dismiss_blocked' ) ) {
+                update_user_meta( get_current_user_id(), 'paintops_update_blocked_dismissed', time() );
+                wp_safe_redirect( remove_query_arg( ['poDismissBlocked', '_wpnonce'] ) );
+                exit;
+            }
+            return;
+        }
+        if ( empty( $_GET['poDismissUpdate'] ) ) {
+            return;
+        }
+        $version = sanitize_text_field( wp_unslash( (string) $_GET['poDismissUpdate'] ) );
+        $nonce = ( isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['_wpnonce'] ) ) : '' );
+        // The version is part of the nonce action, so a nonce minted for one
+        // version cannot silence a different one.
+        if ( $version === '' || !wp_verify_nonce( $nonce, 'paintops_dismiss_update_' . $version ) ) {
+            return;
+        }
+        update_user_meta( get_current_user_id(), 'paintops_update_dismissed', $version );
+        wp_safe_redirect( remove_query_arg( ['poDismissUpdate', '_wpnonce'] ) );
+        exit;
+    }
+
+    add_action( 'template_redirect', 'paintops_handle_update_dismiss', 1 );
+    /**
+     * "This site is not receiving updates." Shown in the app when the premium
+     * build is running without an active license, which is the one failure mode
+     * that is completely silent otherwise: there is no pending update for the
+     * update banner to find, because Freemius has already removed it.
+     *
+     * DELIBERATELY NOT THE UPDATE BANNER. That banner is information about a free
+     * action, one click and you are current. This is a state the owner can only
+     * leave by paying or by switching builds, so a permanent bar across every
+     * screen would read as a storefront no matter how it is worded. Dismissible,
+     * returns monthly, phrased as a maintenance fact, and it offers the free
+     * route as plainly as the paid one. A notice that only ever pointed at the
+     * checkout would deserve to be ignored.
+     *
+     * Only reachable on the premium build, which ships through Freemius rather
+     * than the directory, so none of the wordpress.org notice guidelines are
+     * engaged here.
+     */
+    function paintops_render_update_blocked_notice() : void {
+        if ( is_admin() || !is_user_logged_in() || !current_user_can( 'update_plugins' ) ) {
+            return;
+        }
+        if ( !paintops_updates_blocked_by_license() || paintops_update_blocked_dismissed_recently() ) {
+            return;
+        }
+        $license_url = self_admin_url( 'plugins.php' );
+        $settings_url = admin_url( 'admin.php?page=paintops-settings' );
+        $dismiss_url = wp_nonce_url( add_query_arg( 'poDismissBlocked', 1 ), 'paintops_dismiss_blocked' );
+        echo '<div class="po-update-banner is-blocked" role="status">';
+        echo '<span class="po-update-mark" aria-hidden="true">!</span>';
+        echo '<div class="po-update-text"><strong>This site is not receiving PaintClarity updates.</strong> ';
+        echo 'It is running PaintClarity Pro without an active license, so security and WordPress compatibility fixes are not being installed.</div>';
+        echo '<a class="po-update-go" href="' . esc_url( $license_url ) . '">Activate a license</a>';
+        echo '<a class="po-update-alt" href="' . esc_url( $settings_url ) . '">Or switch to the free version</a>';
+        echo '<a class="po-update-dismiss" href="' . esc_url( $dismiss_url ) . '" aria-label="Hide this notice for a month">Dismiss</a>';
+        echo '</div>';
+    }
+
+    /**
+     * True when this site has no working update channel at all.
+     *
+     * The premium build carries the Freemius SDK, and FS_Plugin_Updater
+     * deliberately removes the wordpress.org update from WordPress's transient
+     * so a free zip can never overwrite premium files
+     * ("Ensure that there's no update data for the plugin to prevent upgrading
+     * the premium version to the latest free version", class-fs-plugin-updater.php).
+     * That unset targets premium_plugin_basename(), which for us resolves to the
+     * SAME 'paintops/paintops.php' the directory serves, because both builds
+     * deliberately share one folder and one filename. Freemius will not serve a
+     * build of its own without an active license either, so a Pro site whose
+     * license lapsed, or that was never licensed, receives nothing from either
+     * channel and says nothing about it. Verified in the harness: with the
+     * premium build and no license, a seeded update was stripped on write and
+     * the plugin moved into the transient's no_update list.
+     *
+     * The free build is unaffected: there is_premium() is false, the unset
+     * targets a 'paintops-premium/...' basename that is not present, and
+     * wordpress.org updates flow normally.
+     */
+    function paintops_updates_blocked_by_license() : bool {
+        if ( !function_exists( 'paintops_fs' ) ) {
+            return false;
+        }
+        $fs = paintops_fs();
+        if ( !$fs || !method_exists( $fs, 'is_premium' ) || !$fs->is_premium() ) {
+            return false;
+        }
+        if ( method_exists( $fs, 'has_any_active_valid_license' ) && $fs->has_any_active_valid_license() ) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * The in-app banner. Echoed (not returned) from paintops_render_app()
+     * because most app routes end with get_footer() + exit and never reach a
+     * return value.
+     *
+     * Gated on 'update_plugins', the exact capability WordPress requires to
+     * actually perform the update, so crews and office staff never see it and
+     * anyone who does see it can act on it. It is not dismissible on purpose:
+     * the way to make it go away is to update, and the way to make it stop
+     * coming back is the automatic-updates link it carries.
+     */
+    function paintops_render_update_banner() : void {
+        if ( is_admin() || !is_user_logged_in() || !current_user_can( 'update_plugins' ) ) {
+            return;
+        }
+        $new = paintops_pending_update_version();
+        if ( $new === '' || paintops_update_dismissed_version() === $new ) {
+            return;
+        }
+        $settings_url = admin_url( 'admin.php?page=paintops-settings' );
+        $dismiss_url = wp_nonce_url( add_query_arg( 'poDismissUpdate', rawurlencode( $new ) ), 'paintops_dismiss_update_' . $new );
+        echo '<div class="po-update-banner" role="status">';
+        echo '<span class="po-update-mark" aria-hidden="true">&uarr;</span>';
+        echo '<div class="po-update-text"><strong>PaintClarity ' . esc_html( $new ) . ' is available.</strong> ';
+        echo 'This site is running ' . esc_html( PAINTOPS_VERSION ) . '.</div>';
+        echo '<a class="po-update-go" href="' . esc_url( paintops_update_now_url() ) . '">Update now</a>';
+        if ( paintops_auto_updates_supported() && !paintops_auto_updates_enabled() ) {
+            echo '<a class="po-update-alt" href="' . esc_url( $settings_url ) . '">Update automatically from now on</a>';
+        }
+        echo '<a class="po-update-dismiss" href="' . esc_url( $dismiss_url ) . '" aria-label="Hide this notice until the next version">Dismiss</a>';
+        echo '</div>';
+    }
+
     /**
      * Render the main PaintClarity app.
      */
@@ -4342,6 +4751,16 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !is_user_logged_in() ) {
             return paintops_login_required_box();
         }
+        // Echoed, not appended to the return value: most routes inside
+        // paintops_fetch_csjobs() end with get_footer() + exit and never come
+        // back here, so a returned banner would be missing on nearly every
+        // screen. Echoing during the_content() puts it at the top of the app's
+        // content area in both the shell and the classic layout.
+        paintops_render_update_banner();
+        // Mutually exclusive in practice: a blocked site has no pending update for
+        // the banner above to find. Both are called anyway so neither depends on
+        // the other's internals staying true.
+        paintops_render_update_blocked_notice();
         if ( function_exists( 'paintops_fetch_csjobs' ) ) {
             return paintops_fetch_csjobs();
         }
@@ -4998,9 +5417,15 @@ if ( function_exists( 'paintops_fs' ) ) {
         $help_url = esc_url( paintops_admin_url( [
             'help' => 1,
         ] ) );
-        echo '<div style="border:1px solid #e0c36a;background:#fff8e5;border-radius:10px;padding:16px 18px;margin:0 0 16px;">';
+        // The background here is hardcoded amber, so the INK has to be hardcoded
+        // too. Without it the heading inherits --po-heading and the list text
+        // inherits --po-text, both of which a dark theme sets to light colours
+        // meant for a near-black card: on this cream panel the heading measured
+        // about 1.9:1. Any panel that fixes its own background must fix its own
+        // text (2026-09-14).
+        echo '<div style="border:1px solid #e0c36a;background:#fff8e5;border-radius:10px;padding:16px 18px;margin:0 0 16px;color:#5c4a1a;">';
         echo '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">';
-        echo '<h3 style="margin:0 0 6px;font-size:16px;">Finish setting up PaintClarity</h3>';
+        echo '<h3 style="margin:0 0 6px;font-size:16px;color:#6b4f1a;">Finish setting up PaintClarity</h3>';
         echo wp_kses( '<a href="' . esc_url( $dismiss_url ) . '" style="color:#8a6d3b;font-size:12px;white-space:nowrap;" title="Hide this permanently; the checklist stays available under More &gt; Help">Hide this</a>', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '</div>';
         echo '<p style="margin:0 0 10px;font-size:13px;color:#6b5a1f;">A few details are still missing that print on your customer-facing quotes and invoices:</p>';
@@ -5150,11 +5575,26 @@ if ( function_exists( 'paintops_fs' ) ) {
         $st_https = ( $secure ? 'good' : 'blocked' );
         $st_offline = ( $secure ? 'good' : 'blocked' );
         $st_maps = ( $maps_set ? 'good' : 'optional' );
+        // Updates: only a pending update counts as needing attention. Having
+        // automatic updates switched off while the site is current is a
+        // legitimate choice (a lot of hosts and agencies manage updates
+        // centrally), so it reads as optional rather than nagging every owner
+        // forever in the section's summary chip.
+        $po_pending_update = paintops_pending_update_version();
+        $po_auto_supported = paintops_auto_updates_supported();
+        $po_auto_enabled = $po_auto_supported && paintops_auto_updates_enabled();
+        $po_upd_blocked = paintops_updates_blocked_by_license();
+        if ( $po_upd_blocked || $po_pending_update !== '' ) {
+            $st_upd = 'attention';
+        } else {
+            $st_upd = ( $po_auto_enabled ? 'good' : 'optional' );
+        }
         $st_notif = ( $notif_on ? 'good' : 'attention' );
         $st_mail = ( $mail_ok ? 'good' : 'attention' );
         $need = 0;
         foreach ( [
             $st_app,
+            $st_upd,
             $st_time,
             $st_https,
             $st_offline,
@@ -5221,6 +5661,61 @@ if ( function_exists( 'paintops_fs' ) ) {
         paintops_nonce_field( 'paintops_recreate_page_action' );
         echo '<p><button type="submit" name="paintops_recreate_page" value="1" class="button">Check / Recreate App Page</button></p>';
         echo '</form>';
+        $close_entry();
+        // --- Updates ---
+        // Placed high on purpose. The owner works on the front-end app page and
+        // may never open wp-admin > Plugins, so this and the in-app banner are
+        // the only two places PaintClarity ever tells them a version is waiting.
+        if ( $po_upd_blocked ) {
+            $upd_stat = 'Not receiving updates';
+        } elseif ( $po_pending_update !== '' ) {
+            $upd_stat = $po_pending_update . ' available';
+        } elseif ( !$po_auto_supported ) {
+            $upd_stat = 'Managed by your host';
+        } else {
+            $upd_stat = ( $po_auto_enabled ? 'Automatic' : 'Manual' );
+        }
+        $open_entry(
+            $st_upd,
+            'Updates',
+            $upd_stat,
+            $po_upd_blocked || $po_pending_update !== ''
+        );
+        echo '<p class="description">PaintClarity is on version <strong>' . esc_html( PAINTOPS_VERSION ) . '</strong>. Updates carry fixes, new features, and WordPress compatibility work.</p>';
+        if ( $po_upd_blocked ) {
+            echo '<div class="paintops-settings-info" style="border-left-color:#a94442;background:#fdecea;color:#8a1f1a;">';
+            echo '<strong>This site is not receiving updates.</strong> It is running PaintClarity Pro without an active license. ';
+            echo 'Pro sites are updated through your PaintClarity account rather than through WordPress.org, and that only happens while a license is active, so this copy will stay on version ' . esc_html( PAINTOPS_VERSION ) . ' until something changes.';
+            echo '</div>';
+            echo '<p>Two ways to fix it, whichever suits this site:</p>';
+            echo '<ul style="margin:0 0 12px 18px;list-style:disc;">';
+            echo '<li style="margin:4px 0;"><strong>Activate a license</strong> using the Activate License link beside PaintClarity on the Plugins screen. Updates resume straight away.</li>';
+            echo '<li style="margin:4px 0;"><strong>Switch to the free version</strong> from WordPress.org, if this site does not need the Pro features. Your jobs, quotes, customers and photos are not touched by the switch.</li>';
+            echo '</ul>';
+        } elseif ( $po_pending_update !== '' ) {
+            echo '<div class="paintops-settings-info" style="border-left-color:#d68000;background:#fff8ec;color:#8a5a00;">';
+            echo '<strong>Version ' . esc_html( $po_pending_update ) . ' is waiting to install.</strong> Updating takes a few seconds and does not touch your jobs, quotes, customers, or photos.';
+            echo '</div>';
+            echo wp_kses( '<p><a class="button button-primary" href="' . esc_url( paintops_update_now_url() ) . '">Update to ' . esc_html( $po_pending_update ) . ' now</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
+        } else {
+            echo '<div class="notice notice-success inline"><p>This site is running the newest version PaintClarity knows about.</p></div>';
+        }
+        if ( $po_upd_blocked ) {
+            // The automatic-updates switch is deliberately not offered here. It
+            // writes WordPress's list, and WordPress is not the update source for
+            // a Pro site, so turning it on would look like a fix and change
+            // nothing. Sort the license or the build first.
+            echo '';
+        } elseif ( !$po_auto_supported ) {
+            echo '<p class="description">Automatic updates are switched off for this whole site, usually by the host or by a setting in <code>wp-config.php</code>. Ask your host if you want them on. Until then, check back here now and then, or watch for the banner in the app.</p>';
+        } else {
+            echo '<form method="post">';
+            paintops_nonce_field( 'paintops_save_auto_updates_action' );
+            echo '<p><label><input type="checkbox" name="paintops_auto_updates" value="1"' . checked( $po_auto_enabled, true, false ) . '> Install PaintClarity updates automatically</label></p>';
+            echo '<p class="description">Recommended. WordPress installs each new version on its own, in the background, so the office never has to remember to. This is the same switch as the Auto-updates column on the Plugins screen, so turning it on here turns it on there too.</p>';
+            echo '<p><button type="submit" name="paintops_save_auto_updates" value="1" class="button button-primary">Save</button></p>';
+            echo '</form>';
+        }
         $close_entry();
         // --- Date & Time (timezone) ---
         $open_entry( $st_time, 'Date & Time', $tz_label );
@@ -5337,6 +5832,18 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( isset( $_POST['paintops_save_notifications_enabled'] ) && check_admin_referer( 'paintops_save_notifications_enabled_action' ) ) {
             update_option( 'paintops_notifications_enabled', ( !empty( $_POST['notifications_enabled'] ) ? '1' : '0' ) );
             echo '<div class="notice notice-success"><p>Job Notification setting saved.</p></div>';
+        }
+        if ( isset( $_POST['paintops_save_auto_updates'] ) && check_admin_referer( 'paintops_save_auto_updates_action' ) ) {
+            // Second capability check on top of the page-level manage_options
+            // gate: writing core's auto-update list is an update_plugins
+            // action, and on multisite that is a super admin only power.
+            if ( !current_user_can( 'update_plugins' ) ) {
+                echo '<div class="notice notice-error"><p>You do not have permission to change update settings on this site.</p></div>';
+            } else {
+                $po_auto_on = !empty( $_POST['paintops_auto_updates'] );
+                paintops_set_auto_updates( $po_auto_on );
+                echo '<div class="notice notice-success"><p>' . (( $po_auto_on ? 'PaintClarity will now install its own updates automatically.' : 'Automatic updates for PaintClarity are off. You will need to update manually.' )) . '</p></div>';
+            }
         }
         if ( isset( $_POST['paintops_save_appearance'] ) && check_admin_referer( 'paintops_save_appearance_action' ) ) {
             // One combined handler for the merged Appearance section: theme +

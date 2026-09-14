@@ -44,13 +44,13 @@ function paintops_app_themes(): array {
             'vars'        => [
                 // Deliberately defined via --nv-primary-accent so a WP
                 // theme that already customizes the accent keeps working.
-                '--po-accent'          => 'var(--nv-primary-accent, #4682B4)',
+                '--po-accent'          => 'var(--nv-primary-accent, #437bab)', // 4.51:1 both ways (was #4682B4, 4.11)
                 '--po-accent-soft'     => 'rgba(70,130,180,0.08)',
                 '--po-accent-line'     => 'rgba(70,130,180,0.3)',
                 '--po-heading'         => '#2f5aae',
                 '--po-text'            => '#333',
                 '--po-text-muted'      => '#666',
-                '--po-text-soft'       => '#808792',
+                '--po-text-soft'       => '#707783', // 4.51:1 on white (was #808792, 3.62)
                 '--po-card-bg'         => '#fff',
                 '--po-card-border'     => '#ddd',
                 '--po-card-shadow'     => '0 1px 2px rgba(0,0,0,.04)',
@@ -81,6 +81,7 @@ function paintops_app_themes(): array {
 
         'dark' => [
             'label'       => 'Dark',
+            'is_dark'     => true,
             'description' => 'Near-black background with high-contrast text, easy on the eyes, great on phones at a job site.',
             'vars'        => [
                 // A medium blue tuned to satisfy BOTH uses at once: light
@@ -93,6 +94,14 @@ function paintops_app_themes(): array {
                 // ~2.5:1. Don't lighten this back past ~#5a9bd8 without
                 // re-checking button contrast.
                 '--po-accent'          => '#4f93d6',
+                // A dark theme cannot satisfy both sides with one accent: for
+                // a link to clear 4.5:1 on the near-black card the accent must
+                // be LIGHT, and for white button text to clear 4.5:1 it must
+                // be DARK. There is no colour that does both (the two
+                // requirements are Lx >= 0.25 and Lx <= 0.18). So the accent
+                // stays light for links, 4.88:1 on the card, and the button
+                // flips its INK instead: near-black on the accent is 5.71:1.
+                '--po-on-accent'       => '#0f1419',
                 // AI buttons (.paintops-btn-ai): translucent steel field +
                 // lightened text on the dark card (contrast-checked ~7:1).
                 '--po-ai-bg'           => 'rgba(79,147,214,0.12)',
@@ -121,7 +130,15 @@ function paintops_app_themes(): array {
                 '--po-radius-sm'       => '10px',
                 '--po-radius-xs'       => '8px',
                 '--po-radius-pill'     => '20px',
-                '--po-nav-bg'          => '#34567a',
+                // The rail was #34567a, a mid slate blue that read as the one
+                // LIGHT element in a near-black theme (Mike 2026-09-14: "the
+                // dark theme nav menu is not dark"). Every other theme's rail
+                // is the darkest structural surface on the page: seaside
+                // #293241, sunset #14213d, industrial #2b2f33. Dark now
+                // matches that relationship. Sits just above the body
+                // (#14181d) so the rail reads as its own chrome surface, and
+                // the nav ink measures 10.77:1 with the marker at 8.45:1.
+                '--po-nav-bg'          => '#1b212a',
                 '--po-nav-active'      => '#8f8551',
                 '--po-menu-bg'         => '#1d232b',
                 '--po-menu-border'     => '#333c47',
@@ -162,58 +179,6 @@ input[type="text"], input[type="email"], input[type="date"], input[type="number"
 ',
         ],
 
-        'modern' => [
-            'label'       => 'Modern',
-            'description' => 'Clean and airy, a steel-blue accent with a warm peach pop on soft mint white. (Palette: coolors ebe9e9 / f3f8f2 / 3581b8 / fcb07e / dee2d6.)',
-            'vars'        => [
-                // Steel blue (#3581B8) accent for links/buttons/nav; heading
-                // is a darker blue for strong contrast on the light bg.
-                '--po-accent'          => '#3581b8',
-                '--po-accent-soft'     => 'rgba(53,129,184,0.10)',
-                '--po-accent-line'     => 'rgba(53,129,184,0.30)',
-                '--po-heading'         => '#1f4d6b',
-                '--po-text'            => '#2c3a42',
-                '--po-text-muted'      => '#5f7078',
-                '--po-text-soft'       => '#8a969c',
-                '--po-card-bg'         => '#ffffff',
-                // Soft sage (#dee2d6) hairline borders; warm peach-tinted card
-                // headers, the palette's blue + peach pairing.
-                '--po-card-border'     => '#dee2d6',
-                '--po-card-shadow'     => '0 8px 24px rgba(15,23,42,.06)',
-                '--po-card-header-bg'  => '#fde8d8',
-                '--po-tile-bg'         => '#f3f8f2',
-                '--po-tile-border'     => '#e3e8dc',
-                '--po-line'            => '#ebe9e9',
-                '--po-hover'           => '#eaf2f8',
-                '--po-input-border'    => '#cfd6cd',
-                '--po-btn2-bg'         => '#ffffff',
-                '--po-positive'        => '#1e7e34',
-                '--po-negative'        => '#c0392b',
-                '--po-radius'          => '14px',
-                '--po-radius-sm'       => '10px',
-                '--po-radius-xs'       => '8px',
-                '--po-radius-pill'     => '24px',
-                '--po-nav-bg'          => '#3581b8',
-                // Active pill is a darker blue so its white label stays
-                // readable (nav labels are always white).
-                '--po-nav-active'      => '#1f4d6b',
-                '--po-menu-bg'         => '#ffffff',
-                '--po-menu-border'     => '#dee2d6',
-                '--po-menu-text'       => '#2c3a42',
-                '--po-menu-hover'      => '#eaf2f8',
-                // Peach (#FCB07E) tooltip bubble, the palette warm pop; dark
-                // panel text on it reads at high contrast.
-                '--po-tooltip-bg'      => '#fcb07e',
-                '--po-tooltip-panel'   => '#1f2a37',
-            ],
-            'css'         => '
-body, body.paintops-app-canvas { background: #f3f8f2; }
-.paintops-btn, .job-form button, .button { transition: box-shadow .15s ease, opacity .15s ease; }
-.paintops-btn-primary:hover, .job-form button:hover { box-shadow: 0 4px 14px rgba(53,129,184,.35); opacity: 1; }
-.job-form-section { text-transform: none; letter-spacing: 0; font-size: 115%; }
-',
-        ],
-
         'industrial' => [
             'label'       => 'Industrial',
             'description' => 'Concrete grays, gunmetal menus, slate-blue accent, squared-off corners.',
@@ -232,7 +197,7 @@ body, body.paintops-app-canvas { background: #f3f8f2; }
                 '--po-heading'         => '#0e7490',
                 '--po-text'            => '#212529',
                 '--po-text-muted'      => '#5f6368',
-                '--po-text-soft'       => '#80868b',
+                '--po-text-soft'       => '#6b7175', // 4.50:1 on #f4f4f5 (was #80868b, 3.35)
                 '--po-card-bg'         => '#f4f4f5',
                 '--po-card-border'     => '#9aa0a6',
                 '--po-card-shadow'     => 'none',
@@ -278,98 +243,6 @@ h1.job-title, .job-card .job-title { text-transform: uppercase; letter-spacing: 
 ',
         ],
 
-        'fresh' => [
-            'label'       => 'Fresh',
-            'description' => 'Bold and dark, deep navy panels with a bright gold accent. (Palette: coolors 000814 / 001d3d / 003566 / ffc300 / ffd60a.)',
-            'vars'        => [
-                // Gold (#FFC300) accent on dark navy: gold links/borders read
-                // at very high contrast. Primary buttons use gold with DARK
-                // navy labels (set in the css block below), since white on
-                // gold would be unreadable.
-                '--po-accent'          => '#ffc300',
-                '--po-accent-soft'     => 'rgba(255,195,0,0.14)',
-                '--po-accent-line'     => 'rgba(255,195,0,0.34)',
-                // Pale headings for readability on navy; gold stays the pop.
-                '--po-heading'         => '#eef2f8',
-                '--po-text'            => '#d9e2ee',
-                // (2026-07-19, Mike's readability report) These were mid
-                // grays over the navy cards and small text vanished; white
-                // per Mike, with soft one step gentler for tertiary text.
-                '--po-text-muted'      => '#ffffff',
-                '--po-text-soft'       => '#dbe4ee',
-                '--po-card-bg'         => '#001d3d',
-                '--po-card-border'     => '#0b2f56',
-                '--po-card-shadow'     => '0 1px 3px rgba(0,0,0,.5)',
-                '--po-card-header-bg'  => 'rgba(255,214,10,0.08)',
-                '--po-tile-bg'         => '#00284c',
-                '--po-tile-border'     => '#0e365f',
-                '--po-line'            => '#0a2b4f',
-                '--po-hover'           => '#002a52',
-                '--po-input-border'    => '#133f6b',
-                '--po-btn2-bg'         => '#001d3d',
-                // Dark-theme safe positive/negative (readable on navy).
-                '--po-positive'        => '#4ec06d',
-                '--po-negative'        => '#ff7a6b',
-                '--po-radius'          => '12px',
-                '--po-radius-sm'       => '9px',
-                '--po-radius-xs'       => '7px',
-                '--po-radius-pill'     => '22px',
-                // Nav bar dark navy; active pill a lighter navy so its white
-                // label stays readable.
-                '--po-nav-bg'          => '#001d3d',
-                '--po-nav-active'      => '#003566',
-                '--po-menu-bg'         => '#001d3d',
-                '--po-menu-border'     => '#0b2f56',
-                '--po-menu-text'       => '#d9e2ee',
-                '--po-menu-hover'      => '#002a52',
-                // Gold tooltip bubble with dark navy panel text.
-                '--po-tooltip-bg'      => '#ffc300',
-                '--po-tooltip-panel'   => '#001225',
-            ],
-            // Like Dark, the variables cover everything job-style.php draws,
-            // but the app carries many small INLINE styles (gray helper text,
-            // white-ish boxes/badges) written for a light page. CSS cannot beat
-            // an inline style without !important, so the attribute-substring
-            // overrides below retarget the handful of inline colors used
-            // everywhere onto this navy/gold theme, same approach as Dark.
-            'css'         => '
-body, body.paintops-app-canvas { background: #000814; color: #d9e2ee; }
-/* (2026-07-19 round 4) Fresh-only: the nav "+" circle is an OUTLINE at
-   rest, the shared solid fill uses the muted ink, which Fresh sets to
-   white, making the white "+" vanish. body prefix outguns the bar
-   rules; the shared .is-active rules (higher specificity + important)
-   still fill it accent on the New Request page. */
-body .paintops-bottomnav .pbn-plus { background: transparent; border: 2px solid currentColor; color: inherit; }
-h1, h2, h3, h4 { color: #eef2f8; }
-a { color: #ffc300; }
-.paintops-btn-primary, .paintops-btn-primary:visited { color: #001225 !important; }
-.paintops-sticky-save button, .paintops-form-save button, .job-form button[type="submit"] { color: #001225 !important; }
-.job-form-section { text-transform: none; letter-spacing: 0; font-size: 112%; }
-[style*="color:#777"], [style*="color:#555"], [style*="color:#888"], [style*="color:#666"], [style*="color:#333"], [style*="color:#999"], [style*="color:#aaa"], [style*="color: #777"], [style*="color: #555"], [style*="color: #333"], [style*="color: #666"] { color: #93a5bb !important; }
-[style*="color:#b00"], [style*="color:#a94442"], [style*="color:#b32d2e"] { color: #ff7a6b !important; }
-[style*="color:green"], [style*="color:#1a7a43"], [style*="color:#0f7b52"] { color: #4ec06d !important; }
-[style*="background:#eee"], [style*="background:#f1f1f1"], [style*="background:#fafafa"], [style*="background:#f5f5f5"], [style*="background:#f9f9f9"], [style*="background:#f6f7f7"], [style*="background:#f0f0f1"], [style*="background: #fafafa"] { background: #00284c !important; color: #d9e2ee !important; }
-[style*="background:#dff0d8"], [style*="background:#d7f5d7"] { background: #0f3d2a !important; color: #7ddc95 !important; }
-[style*="border:1px solid #ddd"], [style*="border:1px solid #eee"], [style*="border:1px solid #ccc"], [style*="border-bottom:1px solid #eee"], [style*="border-bottom:1px solid #f0f0f1"] { border-color: #0e365f !important; }
-.job-badge-quote { background: #0a2a4a; color: #9fc3e8; }
-.job-badge-estimate { background: #0a2a4a; color: #8fbbe8; }
-.job-badge-bid { background: #3a2f18; color: #e0b463; }
-.job-badge-job { background: #0f3d2a; color: #7ddc95; }
-.job-badge-complete-yes { background: #0f3d2a; color: #7ddc95; }
-.job-badge-complete-no { background: #43221e; color: #ff9c90; }
-.job-badge-muted { background: #0a2a4a; color: #93a5bb; }
-.job-form select { background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 12 8\'%3E%3Cpath fill=\'%23aab4bf\' d=\'M1 1l5 5 5-5\'/%3E%3C/svg%3E"); }
-.job-form input, .job-form select, .job-form textarea,
-.paintops-email-quote-box input[type="email"], .paintops-email-quote-box input[type="text"], .paintops-email-quote-box textarea,
-input[type="text"], input[type="email"], input[type="date"], input[type="number"], input[type="tel"], select, textarea { background-color: #00152e !important; color: #e6ecf3 !important; }
-',
-        ],
-
-        // Registry key kept as 'sunset' on purpose: the active theme is
-        // stored in the paintops_app_theme option by key, so reusing the
-        // slot means anyone already on the old Sunset theme rolls onto
-        // Retro instead of silently falling back to Classic. The label
-        // below is what the picker shows.
         'sunset' => [
             'label'       => 'Retro',
             'description' => 'Bold navy & amber, deep-navy anchor with a warm amber pop on clean gray and white. (Palette: coolors 000000 / 14213d / fca311 / e5e5e5 / ffffff.)',
@@ -384,7 +257,7 @@ input[type="text"], input[type="email"], input[type="date"], input[type="number"
                 '--po-heading'         => '#14213d',
                 '--po-text'            => '#1f2430',
                 '--po-text-muted'      => '#5a6070',
-                '--po-text-soft'       => '#8b909b',
+                '--po-text-soft'       => '#717683', // 4.54:1 on white (was #8b909b, 3.20)
                 '--po-card-bg'         => '#ffffff',
                 '--po-card-border'     => '#e0e0e0',
                 '--po-card-shadow'     => '0 1px 3px rgba(0,0,0,.08)',
@@ -498,75 +371,55 @@ body .paintops-appbar .pab-item.is-active { background: #f2fbfd !important; colo
 ',
         ],
 
-        'mist' => [
-            'label'       => 'Mist',
-            'description' => 'Cool and calm, a soft monochrome of blue-grays: slate accent, charcoal headings, pale-cyan and mist tints on clean white. (Palette: coolors e0fbfc / c2dfe3 / 9db4c0 / 5c6b73 / 253237.)',
-            'vars'        => [
-                // Muted slate (#5C6B73) as accent, deliberately understated
-                // for this monochrome look, but still AA (5.52:1 on white and
-                // behind white labels). Charcoal (#253237) carries headings
-                // and the active nav pill.
-                '--po-accent'          => '#5C6B73',
-                '--po-accent-soft'     => 'rgba(92,107,115,0.10)',
-                '--po-accent-line'     => 'rgba(92,107,115,0.30)',
-                '--po-heading'         => '#253237',
-                '--po-text'            => '#2c3a40',
-                '--po-text-muted'      => '#5c6b73',
-                '--po-text-soft'       => '#8fa2ab',
-                '--po-card-bg'         => '#ffffff',
-                '--po-card-border'     => '#dbe6e9',
-                '--po-card-shadow'     => '0 1px 2px rgba(37,50,55,.05)',
-                '--po-card-header-bg'  => '#e0fbfc',
-                '--po-tile-bg'         => '#f3f8f9',
-                '--po-tile-border'     => '#dbe6e9',
-                '--po-line'            => '#eaf1f2',
-                '--po-hover'           => '#eef5f6',
-                '--po-input-border'    => '#b7c9cf',
-                '--po-btn2-bg'         => '#ffffff',
-                '--po-positive'        => '#1e7e34',
-                '--po-negative'        => '#c0392b',
-                '--po-radius'          => '12px',
-                '--po-radius-sm'       => '10px',
-                '--po-radius-xs'       => '8px',
-                '--po-radius-pill'     => '18px',
-                '--po-nav-bg'          => '#5C6B73',
-                '--po-nav-active'      => '#253237',
-                '--po-menu-bg'         => '#ffffff',
-                '--po-menu-border'     => '#dbe6e9',
-                '--po-menu-text'       => '#2c3a40',
-                '--po-menu-hover'      => '#eef5f6',
-                '--po-tooltip-bg'      => '#c2dfe3',
-                '--po-tooltip-panel'   => '#253237',
-            ],
-            // Soft light-blue primary buttons (charcoal text on #c2dfe3, a
-            // palette color) instead of the default solid-slate fill,
-            // Mike wanted Mist to lean light. charcoal-on-#c2dfe3 is a very
-            // high contrast, and the light fill still outranks the white
-            // secondary button so the primary action keeps the lead.
-            // NOTE: .job-form button is overridden WITHOUT !important on
-            // purpose, so a .paintops-btn-secondary <button> inside a form
-            // (whose rule IS !important, at lower specificity) still wins and
-            // stays white. The primary-specific selectors below carry
-            // !important to beat the base rules they replace, and re-add a
-            // visible border since two of those base rules set border:none.
-            'css'         => '
-body, body.paintops-app-canvas { background: #ffffff; }
-/* (2026-07-19, Mike spec) Active menu item as a filled #a6dbff chip
-   with the theme charcoal on it, the SAME pair as Mist primary buttons
-   below, so the active state matches the theme primary-action look.
-   Desktop bar only; body prefix outguns the bar own later rules. */
-body .paintops-appbar .pab-item.is-active { background: #a6dbff !important; color: #253237 !important; }
-.job-form button { background: #a6dbff; color: #253237; border: 1px solid #7fbfe8; }
-.paintops-btn-primary, .paintops-btn-primary:visited,
-.paintops-sticky-save button, .paintops-form-save button,
-.job-form button[type="submit"] {
-  background: #a6dbff !important; color: #253237 !important; border: 1px solid #7fbfe8 !important;
-}
-',
-        ],
     ];
 
     return (array) apply_filters('paintops_app_themes', $themes);
+}
+
+/**
+ * One-time move for sites sitting on a theme retired in 1.1.001.
+ *
+ * Three themes were cut after a measured contrast audit (see the notes for
+ * the full table):
+ *
+ *   modern -> classic   Effectively a duplicate: the same steel blue on the
+ *                       same white, differing by a couple of points of hue
+ *                       and 2px of corner radius. Nothing is lost.
+ *   mist   -> seaside   The quietest of the light themes and the worst
+ *                       offender on soft text (2.65:1); seaside is the same
+ *                       cool register and measured clean throughout.
+ *   fresh  -> dark      Overlapped dark's role and carried the worst number
+ *                       in the audit: white on its gold accent at 1.61:1,
+ *                       and muted text at 1.00:1 in wp-admin, which is the
+ *                       same colour as the background it sat on. Fixing it
+ *                       would have meant replacing the gold, at which point
+ *                       it is no longer Fresh.
+ *
+ * paintops_app_theme() already falls back to seaside for an unknown slug, so
+ * nothing breaks without this. The migration exists so the SETTINGS SCREEN
+ * shows an accurate selection and so each site lands on the nearest survivor
+ * rather than all three collapsing onto the default.
+ *
+ * Gated by its own option: a site that later picks a different theme keeps
+ * it through every future update.
+ */
+function paintops_migrate_retired_themes(): void {
+    if (get_option('paintops_themes_retired_1_1_001')) {
+        return;
+    }
+
+    $moves = [
+        'modern' => 'classic',
+        'mist'   => 'seaside',
+        'fresh'  => 'dark',
+    ];
+
+    $current = (string) get_option('paintops_app_theme', '');
+    if (isset($moves[$current])) {
+        update_option('paintops_app_theme', $moves[$current]);
+    }
+
+    update_option('paintops_themes_retired_1_1_001', 1);
 }
 
 /**
@@ -591,12 +444,81 @@ function paintops_app_theme(): string {
  * Returns the Classic block at minimum, so callers never need a
  * fallback.
  */
-function paintops_app_theme_css(): string {
+/**
+ * The theme tokens that are safe to emit inside wp-admin.
+ *
+ * WHY THIS LIST EXISTS. The app stylesheet, and the theme tokens with it,
+ * load on PaintClarity's own wp-admin screens as well as the front-end app
+ * (see paintops_enqueue_app_assets_early()). In the app the theme owns the
+ * whole surface, so light text on a near-black card is exactly right. In
+ * wp-admin it does not: WordPress paints its own white panels and #f0f0f1
+ * page, and a dark theme's --po-text landed on them at 1.25:1. The Fresh
+ * theme's muted text measured 1.00:1, the same colour as the background it
+ * sat on, which is invisible rather than merely hard to read.
+ *
+ * The rule is now simple and structural: A THEME STYLES THE APP, NOT THE
+ * WORDPRESS ADMIN. SHAPE ONLY carries through. No colour token of any kind
+ * does, so every admin screen reads identically whichever theme is chosen
+ * and no future theme can reintroduce the whole class of bug. Everything
+ * omitted falls back to the light default baked into paintops-app.css's own
+ * var() fallbacks.
+ *
+ * --po-positive and --po-negative were in this list on the first pass and
+ * were removed: they LOOK like neutral status tokens but they are tuned to
+ * the theme's own surface. Dark's pair (#4ec06d, #ff7a6b) is built for a
+ * near-black card and measures 2.31:1 and 2.55:1 on wp-admin's white, so
+ * allowing them through would have re-created in miniature exactly the bug
+ * this list exists to prevent. If a token names a colour, it does not belong
+ * here.
+ */
+function paintops_admin_safe_theme_vars(): array {
+    return ['--po-radius', '--po-radius-sm', '--po-radius-xs'];
+}
+
+/**
+ * @param bool $admin True to emit only the admin-safe subset above.
+ */
+function paintops_app_theme_css(bool $admin = false): string {
     $themes = paintops_app_themes();
     $theme = $themes[paintops_app_theme()];
 
-    $out = "\n/* PaintClarity theme: " . esc_html(paintops_app_theme()) . " (PaintClarity > Settings > Appearance) */\n:root {\n";
+    /*
+     * SAME RULE AS THE ADMIN CASE, SECOND SURFACE. A dark theme may only
+     * paint a page PaintClarity actually owns.
+     *
+     * In the sidebar shell the plugin renders its own document, so its
+     * `body { background: #14181d }` wins and the whole surface is dark. In
+     * the CLASSIC layout the app renders inside the WordPress theme's
+     * template, that theme's stylesheet loads later and its white body wins,
+     * and the page ends up with the dark theme's LIGHT TEXT on WHITE: the
+     * screen title measured 1.62:1, and the body carries no PaintClarity
+     * class and no wrapper to scope around.
+     *
+     * Forcing the body with !important was the obvious fix and is worse: on
+     * the app page the site's own header and footer would then sit on
+     * near-black with their own dark text. Trading an unreadable app for an
+     * unreadable header is not a fix.
+     *
+     * So a dark theme degrades to shape-only outside the shell, exactly as
+     * it does in wp-admin, and the light defaults in paintops-app.css carry
+     * the page. Someone on classic + Dark gets a readable light app instead
+     * of a broken dark one. This is a long-standing bug, not new in 1.1.001.
+     */
+    $owns_page = $admin
+        ? false
+        : (!function_exists('paintops_app_shell_enabled') || paintops_app_shell_enabled());
+
+    $shape_only = $admin || (!empty($theme['is_dark']) && !$owns_page);
+
+    $safe = $shape_only ? paintops_admin_safe_theme_vars() : null;
+
+    $out = "\n/* PaintClarity theme: " . esc_html(paintops_app_theme())
+        . ($shape_only ? ' (shape-only subset)' : '')
+        . " (PaintClarity > Settings > Appearance) */\n:root {\n";
     foreach ((array) ($theme['vars'] ?? []) as $name => $value) {
+        if ($safe !== null && !in_array($name, $safe, true)) {
+            continue;
+        }
         // Var names come from the registry (code or a dev's filter), not
         // user input, but sanitize anyway since this is raw CSS output.
         $name = preg_replace('/[^a-zA-Z0-9\-_]/', '', (string) $name);
@@ -605,7 +527,10 @@ function paintops_app_theme_css(): string {
     }
     $out .= "}\n";
 
-    $extra = trim((string) ($theme['css'] ?? ''));
+    // The per-theme extra rules paint navs, headers and panels, all of which
+    // are app furniture that does not exist in wp-admin. Skipped there for
+    // the same reason as the colour tokens above.
+    $extra = $shape_only ? '' : trim((string) ($theme['css'] ?? ''));
     if ($extra !== '') {
         $out .= $extra . "\n";
     }

@@ -1276,10 +1276,15 @@ input[type="checkbox"] {
   opacity: 1;
 }
 
+/* --po-on-accent is the INK that sits on the accent colour, defaulting to
+ * white. It exists because a theme with a light accent (a dark theme's link
+ * blue, a gold, an amber) cannot carry white button text at 4.5:1, and no
+ * single accent value satisfies both "readable as a link on the card" and
+ * "readable behind white text". The theme flips the ink instead. */
 .paintops-btn-primary,
 .paintops-btn-primary:visited {
   background: var(--po-accent, #4682B4) !important;
-  color: #fff !important;
+  color: var(--po-on-accent, #fff) !important;
   border-color: var(--po-accent, #4682B4) !important;
 }
 
@@ -2185,4 +2190,119 @@ header.entry-header h1,
    * toggle, which moves to the LEFT of the row in this layout, so flip the
    * menu's anchor to match. */
   .po-jrow-actions-panel.show { left: 18px; right: auto; }
+}
+
+/* Update banner (1.1.001). Shown at the top of every app screen to anyone
+ * who holds 'update_plugins' when WordPress is offering a new PaintClarity.
+ * It is here rather than only on wp-admin > Plugins because the owner works
+ * on the front-end app page and may never open that screen; a test install
+ * was found sitting six weeks behind for exactly that reason.
+ *
+ * Structural, not alarming: this is not an error, so it takes the navy rail
+ * treatment used elsewhere for the app's own chrome rather than the red or
+ * amber of .paintops-notice. Tokens carry fallbacks because the eight themes
+ * define different palettes and a theme that predates these variables must
+ * still render a readable row. */
+.po-update-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--po-s2, 8px) var(--po-s4, 16px);
+  margin: 0 0 var(--po-s5, 24px);
+  padding: var(--po-s3, 12px) var(--po-s4, 16px);
+  background: var(--po-card-bg, #ffffff);
+  border: 1px solid var(--po-card-border, #d7e3ec);
+  border-left: 3px solid var(--po-nav-bg, #293241);
+  border-radius: var(--po-radius-xs, 4px);
+  font-size: var(--po-fs-body, 14px);
+  line-height: 1.45;
+  color: var(--po-text, #1f2733);
+}
+/* Blocked-channel variant. Amber, not red: nothing is broken right now, but
+   the site has stopped receiving fixes and that gets worse with time. */
+.po-update-banner.is-blocked { border-left-color: #d68000; }
+.po-update-banner.is-blocked .po-update-mark { background: #d68000; }
+.po-update-banner.is-blocked .po-update-go,
+.po-update-banner.is-blocked .po-update-go:hover,
+.po-update-banner.is-blocked .po-update-go:focus { background: #b36a00; border-color: #b36a00; }
+.po-update-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--po-nav-bg, #293241);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+/* Takes the free space so the two links sit together on the right at
+ * desktop widths and wrap as a pair underneath on a phone. */
+.po-update-text { flex: 1 1 260px; min-width: 0; }
+.po-update-text strong { font-weight: 600; }
+.po-update-go,
+.po-update-alt {
+  flex: none;
+  text-decoration: none;
+  border-radius: var(--po-radius-xs, 4px);
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.po-update-go {
+  padding: 7px 14px;
+  background: var(--po-accent, #3D5A80);
+  color: var(--po-on-accent, #ffffff);
+  border: 1px solid var(--po-accent, #3D5A80);
+}
+.po-update-go:hover,
+.po-update-go:focus { background: var(--po-nav-bg, #293241); border-color: var(--po-nav-bg, #293241); color: #ffffff; }
+.po-update-alt {
+  padding: 7px 0;
+  color: var(--po-text-muted, #5b6673);
+  text-decoration: underline;
+}
+.po-update-alt:hover,
+.po-update-alt:focus { color: var(--po-accent, #3D5A80); }
+/* Dismiss is deliberately the quietest thing in the row: it is there so the
+ * notice is explicitly dismissible (wordpress.org Guideline 11), not as a
+ * competing action. Per version, so it returns at the next release. */
+.po-update-dismiss {
+  flex: none;
+  padding: 7px 0;
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #5b6673);
+  text-decoration: none;
+  opacity: .75;
+}
+.po-update-dismiss:hover,
+.po-update-dismiss:focus { opacity: 1; text-decoration: underline; color: var(--po-text-muted, #5b6673); }
+@media (max-width: 600px) {
+  /* Phone: stack, and let the primary action be a full-width target rather
+   * than a 90px tap zone beside the text. */
+  .po-update-banner { gap: var(--po-s2, 8px); }
+  .po-update-text { flex-basis: 100%; }
+  .po-update-go { flex: 1 1 100%; text-align: center; padding: 10px 14px; }
+  .po-update-alt { flex: 1 1 100%; text-align: center; }
+  .po-update-dismiss { flex: 1 1 100%; text-align: center; }
+}
+
+/* Classic-layout search row (1.1.001). The sidebar shell puts the main job
+ * search in its top bar; the classic app bar is an icon strip with no room
+ * for an input, so it gets its own row directly above. Same component, so it
+ * inherits every .po-jobs-search rule including the suggest menu. */
+.po-classic-search {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--po-s3, 12px);
+}
+.po-classic-search .po-jobs-search { flex: 0 1 340px; }
+@media (max-width: 782px) {
+  /* Phone: full width, and it sits above the content rather than the fixed
+     bottom bar, so it needs no extra clearance. */
+  .po-classic-search { justify-content: stretch; }
+  .po-classic-search .po-jobs-search { flex: 1 1 auto; min-width: 0; }
 }
