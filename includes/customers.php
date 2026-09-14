@@ -182,28 +182,16 @@ function paintops_handle_customers_post(): string {
         }
     }
 
-    // Inline primary-address save from the customer LIST rows (Mike
-    // 2026-07-23): the primary address doubles as the mailing/invoice
-    // address, but the only way to change it was the full Edit Customer
-    // form buried behind the detail page. This branch updates ONLY the
-    // four address columns, deliberately its own branch instead of
-    // reusing paintops_save_customer below, which reads EVERY field
-    // from POST and would blank the name/email/phone a row form doesn't
-    // carry. No viewCustomer redirect either: the save came from the
-    // list, so the user stays on the list (search filter and all, the
-    // row form posts back to the current URL).
-    if (isset($_POST['paintops_save_customer_address']) && paintops_user_can_manage() && check_admin_referer('paintops_save_customer_address_action')) {
-        $addr_customer_id = (int) ($_POST['customer_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        if ($addr_customer_id > 0) {
-            $wpdb->update($table, [
-                'service_address' => sanitize_text_field(wp_unslash($_POST['service_address'] ?? '')),
-                'service_city'    => sanitize_text_field(wp_unslash($_POST['service_city'] ?? '')),
-                'service_state'   => strtoupper(sanitize_text_field(wp_unslash($_POST['service_state'] ?? ''))),
-                'service_zip'     => sanitize_text_field(wp_unslash($_POST['service_zip'] ?? '')),
-            ], ['id' => $addr_customer_id], ['%s', '%s', '%s', '%s'], ['%d']);
-            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;border-radius:4px;">Primary address updated.</div>';
-        }
-    }
+    // (Mike 2026-09-14) The inline primary-address editor that used to live in
+    // the customer LIST rows is gone, along with its POST branch, its nonce
+    // action and its script. Editing an address is now one link to the full
+    // Edit Customer form, which is the single place a customer record is
+    // changed: one form, one save path, one set of validation rules. The row
+    // editor wrote only the four address columns and had to be its own
+    // branch for exactly that reason, which is the kind of second door that
+    // quietly drifts out of step with the real form.
+    //
+    // Nothing in the database changed; no existing address is affected.
 
     if (isset($_POST['paintops_save_customer']) && paintops_user_can_manage() && check_admin_referer('paintops_save_customer_action')) {
         $customer_id = (int) ($_POST['customer_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
@@ -246,7 +234,8 @@ function paintops_render_customers_list(): string {
 
     // Standardized screen title (2026-07-19 consistency pass); the list
     // is the Customers "page", detail/edit render their own titles.
-    $title_html = function_exists('paintops_screen_title') ? paintops_screen_title('Customers') : '';
+    // The title is BUILT below, after the query, so its context line can
+    // count the rows this page is actually showing (2026-09-13 visual pass).
 
     // Deliberately NOT named "s", that's WordPress's own reserved search
     // query var, and requesting ?customers=1&s=... triggers WP's native
@@ -275,6 +264,16 @@ function paintops_render_customers_list(): string {
         $customers = $wpdb->get_results( $wpdb->prepare("SELECT * FROM %i ORDER BY last_name ASC, first_name ASC LIMIT 200", $table) );
     }
 
+    // Context line from what was just loaded, nothing re-queried. The list
+    // is capped at 200 rows by the queries above, so say so when it is full
+    // rather than implying the count is the whole book.
+    $cust_n = is_array($customers) ? count($customers) : 0;
+    $cust_ctx = function_exists('paintops_screen_context') ? paintops_screen_context([
+        $cust_n === 1 ? '1 customer' : number_format_i18n($cust_n) . ($cust_n >= 200 ? '+ customers' : ' customers'),
+        $search !== '' ? 'matching "' . $search . '"' : '',
+    ]) : '';
+    $title_html = function_exists('paintops_screen_title') ? paintops_screen_title('Customers', $cust_ctx) : '';
+
     ob_start();
     echo wp_kses($title_html, paintops_kses_allowed_html(), paintops_kses_protocols());
     paintops_enqueue_style('customers-list');
@@ -282,7 +281,7 @@ function paintops_render_customers_list(): string {
 
     <form method="get" class="paintops-customers-search">
         <input type="hidden" name="customers" value="1">
-        <input type="text" name="custsearch" value="<?php echo esc_attr($search); ?>" placeholder="Search by name, email, phone, or address">
+        <input type="text" name="custsearch" value="<?php echo esc_attr($search); ?>" placeholder="Search by name, email, phone, or address" aria-label="Search customers by name, email, phone, or address">
         <button type="submit" class="paintops-btn paintops-btn-secondary">Search</button>
         <?php if ($search !== '') : ?>
             <a href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>" class="paintops-btn paintops-btn-secondary">Clear</a>
@@ -298,13 +297,6 @@ function paintops_render_customers_list(): string {
                 <tr><th>Name</th><th>Email</th><th>Phone</th><th>Primary Address</th><th>Actions</th></tr>
             </thead>
             <tbody>
-                <?php
-                // Country-driven State/Zip labels, same source as the full
-                // Edit Customer form below.
-                $custAddrFmt = function_exists('paintops_address_format') ? paintops_address_format() : ['state_label' => 'State', 'state_maxlength' => 2, 'state_uppercase' => true, 'zip_label' => 'Zip'];
-                $custStateMaxlength = ((int) $custAddrFmt['state_maxlength'] > 0) ? ' maxlength="' . (int) $custAddrFmt['state_maxlength'] . '"' : '';
-                $custStateUppercase = !empty($custAddrFmt['state_uppercase']) ? ' style="text-transform:uppercase;"' : '';
-                ?>
                 <?php foreach ($customers as $customer) :
                     $name = trim($customer->first_name . ' ' . $customer->last_name);
                     $address = paintops_customer_address_line($customer);
@@ -316,18 +308,7 @@ function paintops_render_customers_list(): string {
                         <td data-label="Address">
                             <div class="po-cust-addr">
                                 <span class="po-cust-addr-line"><?php echo wp_kses($address !== '' ? esc_html($address) : '<span style="color:var(--po-text-muted,#999);">No address on file</span>', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
-                                <button type="button" class="po-cust-addr-edit" title="Edit primary address" aria-label="Edit primary address"><span class="dashicons dashicons-edit" aria-hidden="true"></span></button>
-                                <form method="post" class="po-cust-addr-form">
-                                    <?php wp_nonce_field('paintops_save_customer_address_action'); ?>
-                                    <input type="hidden" name="paintops_save_customer_address" value="1">
-                                    <input type="hidden" name="customer_id" value="<?php echo (int) $customer->id; ?>">
-                                    <input type="text" class="po-ca-street" name="service_address" placeholder="Street" autocapitalize="words" value="<?php echo esc_attr($customer->service_address ?? ''); ?>">
-                                    <input type="text" class="po-ca-city" name="service_city" placeholder="City" autocapitalize="words" value="<?php echo esc_attr($customer->service_city ?? ''); ?>">
-                                    <input type="text" class="po-ca-state" name="service_state" placeholder="<?php echo esc_attr($custAddrFmt['state_label']); ?>" autocapitalize="characters"<?php echo wp_kses($custStateMaxlength, paintops_kses_allowed_html(), paintops_kses_protocols()); ?> value="<?php echo esc_attr($customer->service_state ?? ''); ?>"<?php echo wp_kses($custStateUppercase, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>>
-                                    <input type="text" class="po-ca-zip" name="service_zip" inputmode="numeric" placeholder="<?php echo esc_attr($custAddrFmt['zip_label']); ?>" value="<?php echo esc_attr($customer->service_zip ?? ''); ?>">
-                                    <button type="submit" class="paintops-btn paintops-btn-primary">Save</button>
-                                    <button type="button" class="paintops-btn paintops-btn-secondary po-cust-addr-cancel">Cancel</button>
-                                </form>
+                                <a class="po-cust-addr-edit" href="<?php echo esc_url(paintops_admin_url(['customers' => 1, 'viewCustomer' => (int) $customer->id, 'editCustomer' => 1])); ?>" title="Edit this customer" aria-label="Edit <?php echo esc_attr($name !== '' ? $name : 'customer #' . (int) $customer->id); ?>"><span class="dashicons dashicons-edit" aria-hidden="true"></span></a>
                             </div>
                         </td>
                         <td data-label="Actions"><a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1, 'customerId' => (int) $customer->id])); ?>" class="paintops-btn paintops-btn-secondary">New Request</a></td>
@@ -335,7 +316,6 @@ function paintops_render_customers_list(): string {
                 <?php endforeach; ?>
             </tbody>
         </table>
-        <?php paintops_enqueue_script('customers-address-edit'); ?>
     <?php endif; ?>
     <?php
     return ob_get_clean();
@@ -349,7 +329,8 @@ function paintops_render_customer_form(?object $customer = null): string {
 
     ob_start();
     ?>
-    <h2 class="po-screen-title"><?php echo esc_attr($id ? 'Edit Customer' : 'New Customer'); ?></h2>
+    <?php $po_ct = paintops_screen_title_tag(); ?>
+    <<?php echo esc_attr($po_ct); ?> class="po-screen-title"><?php echo esc_html($id ? 'Edit Customer' : 'New Customer'); ?></<?php echo esc_attr($po_ct); ?>>
 
     <?php if (function_exists('paintops_maps_api_key') && paintops_maps_api_key() !== '') :
         // The autocomplete behavior lives in assets/js/customers-address-autocomplete.js
@@ -370,7 +351,7 @@ function paintops_render_customer_form(?object $customer = null): string {
 
     <div class="job-form">
     <form method="post">
-        <?php wp_nonce_field('paintops_save_customer_action'); ?>
+        <?php paintops_nonce_field('paintops_save_customer_action'); ?>
         <input type="hidden" name="customer_id" value="<?php echo esc_attr((string) $id); ?>">
 
         <label>First Name</label>
@@ -454,7 +435,8 @@ function paintops_render_customer_detail(int $customer_id): string {
     <a href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>Back to Customers</a>
 
     <div class="paintops-customer-card">
-        <h2 class="po-screen-title" style="margin-top:0;"><?php echo esc_html($name !== '' ? $name : 'Customer #' . $customer->id); ?></h2>
+        <?php $po_cvt = paintops_screen_title_tag(); ?>
+        <<?php echo esc_attr($po_cvt); ?> class="po-screen-title" style="margin-top:0;"><?php echo esc_html($name !== '' ? $name : 'Customer #' . $customer->id); ?></<?php echo esc_attr($po_cvt); ?>>
         <?php if (!empty($customer->email)) : ?><p>Email: <?php echo esc_html($customer->email); ?></p><?php endif; ?>
         <?php if (!empty($customer->phone)) : ?><p>Phone: <?php echo wp_kses(paintops_customer_phone_display($customer->phone), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p><?php endif; ?>
         <?php if ($address !== '') : ?><p>Primary Address: <?php echo esc_html($address); ?></p><?php endif; ?>
@@ -576,7 +558,7 @@ function paintops_render_customer_detail(int $customer_id): string {
                 ?>. This cannot be undone.</p>
                 <p>Use this to remove a test entry, or to honor a customer data deletion request.</p>
                 <form method="post" onsubmit="return confirm('Permanently delete this customer and all linked jobs, quotes, photos, and records? This cannot be undone.');">
-                    <?php wp_nonce_field('paintops_delete_customer_action'); ?>
+                    <?php paintops_nonce_field('paintops_delete_customer_action'); ?>
                     <input type="hidden" name="customer_id" value="<?php echo esc_attr((string) $customer_id); ?>">
                     <label><input type="checkbox" name="paintops_delete_customer_ack" value="1"> I understand this permanently deletes this customer and all attached records.</label>
                     <button type="submit" name="paintops_delete_customer" value="1" class="paintops-btn paintops-danger-btn">Permanently Delete Customer</button>

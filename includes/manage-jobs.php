@@ -296,6 +296,12 @@ function paintops_van_icon(int $size = 24, string $extra_style = ''): string {
  * hider in paintops.php), same class, same themed styling
  * (.po-screen-title in job-style.php). Text is escaped here; pass plain
  * text.
+ *
+ * $context (2026-09-13 visual pass) is an optional one-line factual
+ * summary rendered under the title inside the same .po-page-head block,
+ * e.g. "6 customers" or "2026  ·  9 jobs". Build it with
+ * paintops_screen_context() and ONLY from data the screen has already
+ * loaded; it is a label for what is on the page, never a new query.
  */
 /**
  * Sanitize a $_FILES entry at intake. tmp_name is left as-is on purpose:
@@ -330,7 +336,26 @@ function paintops_kses_allowed_html(): array {
     $globals = [
         'id' => true, 'class' => true, 'style' => true, 'title' => true,
         'tabindex' => true, 'role' => true, 'hidden' => true, 'lang' => true,
-        'dir' => true, 'draggable' => true, 'data-*' => true, 'aria-*' => true,
+        'dir' => true, 'draggable' => true, 'data-*' => true,
+        // ARIA attributes must be listed by name. WordPress kses implements
+        // exactly ONE attribute wildcard, 'data-*' (wp_kses_attr_check() in
+        // wp-includes/kses.php); there is no 'aria-*' wildcard, so the
+        // 'aria-*' => true that used to sit on the line above silently did
+        // nothing and every aria attribute on a plugin-declared tag was
+        // stripped. Do not "simplify" this back to a wildcard.
+        'aria-activedescendant' => true, 'aria-atomic' => true,
+        'aria-autocomplete' => true, 'aria-busy' => true, 'aria-checked' => true,
+        'aria-controls' => true, 'aria-current' => true, 'aria-describedby' => true,
+        'aria-details' => true, 'aria-disabled' => true, 'aria-expanded' => true,
+        'aria-haspopup' => true, 'aria-hidden' => true, 'aria-invalid' => true,
+        'aria-keyshortcuts' => true, 'aria-label' => true, 'aria-labelledby' => true,
+        'aria-level' => true, 'aria-live' => true, 'aria-modal' => true,
+        'aria-multiselectable' => true, 'aria-orientation' => true, 'aria-owns' => true,
+        'aria-placeholder' => true, 'aria-posinset' => true, 'aria-pressed' => true,
+        'aria-readonly' => true, 'aria-relevant' => true, 'aria-required' => true,
+        'aria-roledescription' => true, 'aria-selected' => true, 'aria-setsize' => true,
+        'aria-sort' => true, 'aria-valuemax' => true, 'aria-valuemin' => true,
+        'aria-valuenow' => true, 'aria-valuetext' => true,
         // Inline handlers are app chrome (menu toggles, print buttons);
         // every dynamic value inside them is esc_js()/esc_attr()-escaped
         // at assembly, and this allow-list is only applied to plugin-built
@@ -382,6 +407,37 @@ function paintops_kses_allowed_html(): array {
     return $allowed;
 }
 
+/**
+ * wp_nonce_field() with a unique element id.
+ *
+ * wp_nonce_field() sets the hidden input's id to the nonce NAME, so any page
+ * that renders the same nonce in more than one form repeats that id. That is
+ * invalid HTML and it makes getElementById() and label[for] ambiguous. This
+ * wrapper leaves the name alone, so every existing $_POST verification keeps
+ * working unchanged, and only disambiguates the id: the first render on a
+ * page keeps the original id, later ones get "name-2", "name-3" and so on.
+ *
+ * Use this instead of wp_nonce_field() anywhere a nonce can render more than
+ * once on a single request.
+ */
+function paintops_nonce_field(string $action, string $name = '_wpnonce', bool $referer = true, bool $echo = true): string {
+    static $seen = [];
+    $seen[$name] = ($seen[$name] ?? 0) + 1;
+    $html = wp_nonce_field($action, $name, $referer, false);
+    if ($seen[$name] > 1) {
+        $html = preg_replace(
+            '/ id="' . preg_quote($name, '/') . '"/',
+            ' id="' . esc_attr($name . '-' . $seen[$name]) . '"',
+            $html,
+            1
+        );
+    }
+    if ($echo) {
+        echo wp_kses($html, paintops_kses_allowed_html(), paintops_kses_protocols());
+    }
+    return $html;
+}
+
 /** CSS properties the app uses beyond core's safecss defaults. */
 function paintops_kses_style_props(array $props): array {
     return array_merge($props, [
@@ -428,8 +484,50 @@ function paintops_kses(string $html): string {
     return wp_kses($html, paintops_kses_allowed_html(), paintops_kses_protocols());
 }
 
-function paintops_screen_title(string $title): string {
-    return '<h2 class="po-screen-title">' . esc_html($title) . '</h2>';
+function paintops_screen_title(string $title, string $context = ''): string {
+    $tag = paintops_screen_title_tag();
+    $html = '<div class="po-page-head"><' . $tag . ' class="po-screen-title">' . esc_html($title) . '</' . $tag . '>';
+    if ($context !== '') {
+        $html .= '<p class="po-page-context">' . esc_html($context) . '</p>';
+    }
+    return $html . '</div>';
+}
+
+/**
+ * Join the parts of a screen's context line (2026-09-13 visual pass).
+ *
+ * The context line is the short factual sentence under a screen title,
+ * "6 customers", "2026 &middot; 9 jobs". It is only ever built from data the
+ * page has ALREADY loaded for its own rendering: nothing here queries, and
+ * nothing here is estimated. Empty parts drop out, so a caller can pass a
+ * value that may not exist without guarding each one.
+ */
+function paintops_screen_context(array $parts): string {
+    $clean = array_values(array_filter(array_map(
+        static function ($p) { return trim((string) $p); },
+        $parts
+    ), static function ($p) { return $p !== ''; }));
+    return implode('  ·  ', $clean);
+}
+
+/**
+ * Heading level for a screen title: h1 or h2 (2026-09-13 audit, B4).
+ *
+ * These were made h2 in July so they would not collide with the THEME's
+ * <h1> on the app page. That reasoning only holds in the classic layout,
+ * where the theme still renders its header. In the sidebar shell, which
+ * has been the default for every install since 1.0.281, and in
+ * header/footer-off mode, the plugin renders the entire document itself
+ * (see paintops_render_app_canvas_if_hidden() in paintops.php) and there
+ * is no theme <h1> at all, so the app's own pages were shipping with no
+ * top-level heading. Both of those modes set $GLOBALS['paintops_canvas
+ * _active'], which is exactly the "the plugin owns this document"
+ * signal, so key off it: h1 where the plugin owns the page, h2 where the
+ * theme still provides one. .po-screen-title styles both identically, so
+ * nothing moves on screen either way.
+ */
+function paintops_screen_title_tag(): string {
+    return !empty($GLOBALS['paintops_canvas_active']) ? 'h1' : 'h2';
 }
 
 /**
@@ -496,7 +594,7 @@ function paintops_render_show_excluded_toggle(): string {
     ob_start();
     ?>
     <form method="post" class="po-excl-toggle">
-        <?php wp_nonce_field('paintops_show_excluded', 'paintops_show_excluded_nonce'); ?>
+        <?php paintops_nonce_field('paintops_show_excluded', 'paintops_show_excluded_nonce'); ?>
         <input type="hidden" name="paintops_show_excluded_submit" value="1">
         <label class="po-excl-label">
             <input type="checkbox" name="paintops_show_excluded_jobs" value="1" onchange="this.form.submit()"<?php checked($on); ?>>
@@ -704,7 +802,21 @@ function paintops_render_app_nav(string $active = ''): string {
 			<a class="pbn-item<?php echo esc_attr($bn_jobs_active); ?>" href="<?php echo esc_url(paintops_admin_url()); ?>">
 				<span class="dashicons dashicons-admin-home" aria-hidden="true"></span><span class="pbn-label"><?php echo esc_attr($is_staff_nav ? 'Jobs' : 'My Jobs'); ?></span>
 			</a>
-			<?php if ($can_new_nav) : ?>
+			<?php if ($can_new_nav && $is_staff_nav) : ?>
+			<?php // Staff: the raised "+" opens the same two-way chooser the
+			      // desktop/sidebar "+ New" shows (Mike 2026-09-13), instead of
+			      // jumping straight to a New Request. Receipts get filed far
+			      // more often than jobs get created, and on a phone this was
+			      // the one entry point that did not offer them. Rendered as a
+			      // BUTTON, not a link, because it opens the .pbn-sheet-new
+			      // bottom sheet below rather than navigating. Workers who can
+			      // create jobs but are not staff keep the direct link: the
+			      // receipt half of the chooser is staff-only everywhere else
+			      // in this nav too. ?>
+			<button type="button" class="pbn-center pbn-new-btn<?php echo esc_attr($bn_new_active); ?>" aria-haspopup="dialog" aria-expanded="false" aria-label="New">
+				<span class="pbn-plus"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span></span><span class="pbn-label">New</span>
+			</button>
+			<?php elseif ($can_new_nav) : ?>
 			<a class="pbn-center<?php echo esc_attr($bn_new_active); ?>" href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>" aria-label="New Request">
 				<span class="pbn-plus"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span></span><span class="pbn-label">New</span>
 			</a>
@@ -719,7 +831,18 @@ function paintops_render_app_nav(string $active = ''): string {
 		</nav>
 
 		<div class="pbn-sheet-backdrop" hidden></div>
-		<div class="pbn-sheet" role="dialog" aria-modal="true" aria-label="More" hidden>
+		<?php // The "+ New" chooser sheet. Same component as the More sheet
+		      // below (one shared backdrop, one open at a time, see app-nav.js),
+		      // and the labels match the sidebar's + New menu word for word so
+		      // the two entry points read as the same control. ?>
+		<?php if ($can_new_nav && $is_staff_nav) : ?>
+		<div class="pbn-sheet pbn-sheet-new" role="dialog" aria-modal="true" aria-label="New" hidden>
+			<div class="pbn-sheet-handle" aria-hidden="true"></div>
+			<a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span>New Request / Job</a>
+			<a href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>File a Receipt</a>
+		</div>
+		<?php endif; ?>
+		<div class="pbn-sheet pbn-sheet-more" role="dialog" aria-modal="true" aria-label="More" hidden>
 			<div class="pbn-sheet-handle" aria-hidden="true"></div>
 
 			<div class="pbn-sheet-group">On the job</div>
@@ -823,7 +946,10 @@ function paintops_render_sidebar(): string {
 	$can_new = $is_staff || (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job());
 
 	$profile = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
-	$logo = isset($profile['logo']) ? trim((string) $profile['logo']) : '';
+	// No $logo here on purpose: the sidebar shows the PaintClarity mark, not
+	// the company's. paintops_company_profile()['logo'] is still read by every
+	// document renderer (estimates, job-invoices, customer-payments,
+	// pro-expense-reports, job-financials-addon).
 	$bizname = (isset($profile['name']) && $profile['name'] !== '') ? (string) $profile['name'] : get_bloginfo('name');
 	$u = wp_get_current_user();
 	$uname = ($u && $u->exists()) ? ($u->display_name !== '' ? $u->display_name : $u->user_login) : '';
@@ -838,14 +964,22 @@ function paintops_render_sidebar(): string {
 	ob_start();
 	?>
 	<aside class="po-side" id="poSide" aria-label="Primary">
+		<?php
+		// Brand block (Mike 2026-09-13): the MENU identifies the product, so
+		// it always shows the PaintClarity mark and wordmark, whether or not
+		// the contractor has uploaded a logo. The company's own logo is a
+		// DOCUMENT mark and is unchanged everywhere it belongs: quotes,
+		// invoices, expense reports, customer payment pages. The business
+		// name still appears here, under the product name, because the rail
+		// should say whose books these are.
+		// The mark sits on a white chip (.po-side-mark) since its brush
+		// handle is dark navy and would vanish straight onto the navy rail.
+		?>
 		<div class="po-side-brand">
-			<?php if ($logo !== '') : ?>
-				<img class="po-side-logo" src="<?php echo esc_url($logo); ?>" alt="<?php echo esc_attr($bizname); ?>">
-			<?php elseif (defined('PAINTOPS_PLUGIN_FILE')) : ?>
-				<img class="po-side-logo" src="<?php echo esc_url(plugins_url('assets/img/paintops-logo.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="PaintClarity">
-			<?php else : ?>
-				<span class="po-side-word">PaintClarity</span>
+			<?php if (defined('PAINTOPS_PLUGIN_FILE')) : ?>
+				<img class="po-side-mark" src="<?php echo esc_url(plugins_url('assets/img/paintclarity-mark.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="" aria-hidden="true">
 			<?php endif; ?>
+			<span class="po-side-word">PaintClarity</span>
 			<?php if ($bizname !== '') : ?><div class="po-side-biz"><?php echo esc_html($bizname); ?></div><?php endif; ?>
 		</div>
 		<nav class="po-side-nav">
@@ -1225,6 +1359,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	if (!paintops_user_can_view_financials()) {
 		echo '<p>You do not have permission to view financials.</p>';
 	} else {
+		// 2026-09-13 audit, B3: this screen rendered no standardized title.
+		echo wp_kses(paintops_screen_title('Profit Per Hour Rankings'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		require_once __DIR__ . '/job-financials-addon.php';
 		require_once __DIR__ . '/job-profit-hour-rankings.php';
 		// Guarded since the premium stripping (2026-07-21): the rankings
@@ -1240,6 +1376,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	}
 
 	if (isset($_GET['pipeline'])){
+		// 2026-09-13 audit, B3: this screen rendered no standardized title.
+		echo wp_kses(paintops_screen_title('Pipeline'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		require_once __DIR__ . '/job-pipeline.php';
 		echo wp_kses(paintops_render_job_pipeline(), paintops_kses_allowed_html(), paintops_kses_protocols());
 		if (!is_admin()) { get_footer(); exit; }
@@ -1260,10 +1398,17 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		if (!paintops_user_can_view_financials()) {
 			echo '<p>You do not have permission to view financials.</p>';
 		} else {
-			echo wp_kses(paintops_screen_title('Profits'), paintops_kses_allowed_html(), paintops_kses_protocols());
+			// $profitYear is read up here rather than inside the branch below
+			// so the screen title can say WHICH year is on screen (2026-09-13
+			// visual pass). Same value, same source, just resolved earlier.
+			$profitYear = !empty($_GET['profitYear']) ? (int) $_GET['profitYear'] : null;
+			$profitCtx = function_exists('paintops_screen_context') ? paintops_screen_context([
+				(string) ($profitYear ?: (int) current_time('Y')),
+				$profitYear ? '' : 'year to date',
+			]) : '';
+			echo wp_kses(paintops_screen_title('Profits', $profitCtx), paintops_kses_allowed_html(), paintops_kses_protocols());
 			require_once __DIR__ . '/job-financials-addon.php';
 			if (function_exists('paintops_render_yearly_financial_dashboard')) {
-				$profitYear = !empty($_GET['profitYear']) ? (int) $_GET['profitYear'] : null;
 				paintops_render_yearly_financial_dashboard($profitYear);
 			} else {
 				// Teaser, not an error (2026-07-21): on a free build the
@@ -1482,6 +1627,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	}
 
 	if (isset($_GET['scheduleFollowUp'])){
+		// 2026-09-13 audit, B3: this screen rendered no standardized title.
+		echo wp_kses(paintops_screen_title('Schedule Follow-Up'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		require_once __DIR__ . '/job-followups.php';
 		paintops_render_schedule_followup_form((int) $_GET['scheduleFollowUp']);
 		if (!is_admin()) { get_footer(); exit; }
@@ -2026,7 +2173,7 @@ else{
                 <div class="cs-financial-box">
                     <p style="margin-top:0;color:var(--po-text-muted,#777);font-size:13px;">Review and edit before sending. The wording comes from your Follow-Up Template (Business Settings); changes here apply to this email only.</p>
                     <form method="post">
-                        <?php wp_nonce_field('paintops_send_followup_' . (int) $followup_job->id, 'paintops_followup_nonce'); ?>
+                        <?php paintops_nonce_field('paintops_send_followup_' . (int) $followup_job->id, 'paintops_followup_nonce'); ?>
                         <p>
                             <label><strong>To</strong></label><br>
                             <input type="text" value="<?php echo esc_attr($followup_job->custEmail); ?>" readonly style="width:100%;max-width:420px;background:var(--po-tile-bg,#f6f7f8);">
@@ -2091,12 +2238,12 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 			<input type=\"hidden\" name=\"custId\" value=\"$custId\">
 			<input type=\"hidden\" name=\"estimateID\" value=\"$estimateID\">
 			<input type=\"hidden\" name=\"invoiceID\" value=\"$invoiceID\">
-			" . wp_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false) . "
+			" . paintops_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false) . "
 			";
 		}
 	}
 	else{
-		$formAction = "<input type=\"hidden\" name=\"newjob\" value=\"1\">" . wp_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false);
+		$formAction = "<input type=\"hidden\" name=\"newjob\" value=\"1\">" . paintops_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false);
 		$submitName = "Create";
 		//$jobCat = $jobTitle = $jobDesc = $custFirst = $custLast = $custServiceAddress = $custPhone = $custEmail = $custServiceCity = $custServiceZip = $custServiceZip ?? '';
 
@@ -2163,7 +2310,8 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	  // block above), this branch only runs for ?newJob=1, its own
 	  // dedicated page now rather than a collapsible box on the
 	  // dashboard, so no need to render it again here.
-	  echo "<h2 id=\"paintopsNewJobHeading\" class=\"po-screen-title\">New Request</h2>
+	  $po_nt = paintops_screen_title_tag();
+	  echo "<$po_nt id=\"paintopsNewJobHeading\" class=\"po-screen-title\">New Request</$po_nt>
 	  <div>";
 	  // Every "+ New Request" link across the app (Jobs list, Customers
 	  // page, dashboard alerts) points at ?newJob=1, the Current Status
@@ -3031,7 +3179,7 @@ function paintops_render_jobs_search_box(): string {
 	?>
 	<div class="po-jobs-search" id="poJobSearch">
 		<svg class="po-jobs-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
-		<input type="search" id="poJobSearchInput" class="po-jobs-search-input" placeholder="Search jobs&hellip;" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="poJobSearchMenu">
+		<input type="search" id="poJobSearchInput" class="po-jobs-search-input" placeholder="Search jobs&hellip;" autocomplete="off" role="combobox" aria-label="Search jobs" aria-expanded="false" aria-autocomplete="list" aria-controls="poJobSearchMenu">
 		<div class="po-jobs-search-menu" id="poJobSearchMenu" role="listbox" hidden></div>
 	</div>
 	<?php

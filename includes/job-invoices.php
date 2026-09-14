@@ -116,7 +116,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             <button type="button" onclick="window.print();" class="paintops-btn paintops-btn-primary">Print / Save as PDF</button>
             <form method="post" style="margin:0;" onsubmit="return confirm('Email this invoice to the customer now? It sends immediately, using the standard invoice email with their secure pay link.');">
                 <?php 
-        wp_nonce_field( 'paintops_invoice_action_' . (int) $invoice->id, 'paintops_invoice_action_nonce' );
+        paintops_nonce_field( 'paintops_invoice_action_' . (int) $invoice->id, 'paintops_invoice_action_nonce' );
         ?>
                 <button type="submit" name="paintops_send_invoice" value="1" class="paintops-btn paintops-btn-secondary">Email to customer</button>
             </form>
@@ -125,7 +125,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             ?>
             <form method="post" style="margin:0;" onsubmit="return confirm('Mark this invoice paid and log a Check / Cash payment for the full amount?');">
                 <?php 
-            wp_nonce_field( 'paintops_invoice_action_' . (int) $invoice->id, 'paintops_invoice_action_nonce' );
+            paintops_nonce_field( 'paintops_invoice_action_' . (int) $invoice->id, 'paintops_invoice_action_nonce' );
             ?>
                 <button type="submit" name="paintops_mark_invoice_paid_manual" value="1" class="paintops-btn paintops-btn-secondary">Mark as Paid (check / cash)</button>
             </form>
@@ -135,9 +135,11 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             <?php 
         if ( $pub_url !== '' || $reminder_ai_ok ) {
             ?>
-            <a href="#" class="pv-more-toggle" data-po-toggle="<?php 
+            <button type="button" class="pv-more-toggle" data-po-toggle="<?php 
             echo esc_attr( $inv_more_id );
-            ?>" data-open-label="Hide More Actions" data-closed-label="More Actions"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></a>
+            ?>" data-open-label="Hide More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php 
+            echo esc_attr( $inv_more_id );
+            ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></button>
             <?php 
         }
         ?>

@@ -31,7 +31,7 @@ function paintops_render_jobs_view_toggle(): string {
     $to = paintops_jobs_view() === 'rows' ? 'board' : 'rows';
     $label = $to === 'board' ? 'Switch to Board view' : 'Switch to Row view';
     $out  = '<form method="post" style="display:inline;margin:0;">';
-    $out .= wp_nonce_field('paintops_jobs_view_action', 'paintops_jobs_view_nonce', true, false);
+    $out .= paintops_nonce_field('paintops_jobs_view_action', 'paintops_jobs_view_nonce', true, false);
     $out .= '<input type="hidden" name="paintops_jobs_view_to" value="' . esc_attr($to) . '">';
     $out .= '<button type="submit" name="paintops_jobs_view_toggle" value="1" style="background:none;border:none;padding:0;margin:0;font-family:inherit;font-size:inherit;cursor:pointer;">' . esc_html($label) . '</button>';
     $out .= '</form>';
@@ -168,7 +168,7 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
         paintops_enqueue_script('po-toggles');
     }
 
-    $toggle = '<a href="#" class="pv-more-toggle po-jrow-actions-toggle" data-po-toggle="' . esc_attr($dom) . '" data-open-label="Close" data-closed-label="Actions"><span class="po-toggle-label">Actions</span> <span class="pv-more-chevron">&#9662;</span></a>';
+    $toggle = '<button type="button" class="pv-more-toggle po-jrow-actions-toggle" data-po-toggle="' . esc_attr($dom) . '" data-open-label="Close" data-closed-label="Actions" aria-expanded="false" aria-haspopup="true" aria-controls="' . esc_attr($dom) . '"><span class="po-toggle-label">Actions</span> <span class="pv-more-chevron">&#9662;</span></button>';
 
     // .po-menu-overlay marks this as a FLOATING menu for po-toggles.js:
     // one open at a time, and an outside click or Escape closes it. The
@@ -178,7 +178,7 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
     // Stage moves first (state-change POSTs), styled as bold menu rows.
     foreach ($moves as $target => $label) {
         $panel .= '<form method="post" class="po-jrow-move-form">'
-            . wp_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce', true, false)
+            . paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce', true, false)
             . '<input type="hidden" name="job_id" value="' . (int) $job_id . '">'
             . '<input type="hidden" name="target_stage" value="' . esc_attr($target) . '">'
             . '<button type="submit" name="paintops_pipeline_move" value="1" class="po-jrow-move-item">' . esc_html($label) . '</button>'

@@ -197,7 +197,7 @@ paintops_enqueue_style('timeoff-form');
     <label for="daysOff">Days Off</label>
     <input type="number" step="1" min="1" max="365" id="daysOff" name="daysOff" value="">
     
-<label for="isrepeat">Repeat Each Year?</label>
+<label for="isRepeat">Repeat Each Year?</label>
 	<input 
 		style='width: 28px; height: 28px; margin: 0 8px 0 0;' 
 		type='checkbox' 
@@ -208,7 +208,7 @@ paintops_enqueue_style('timeoff-form');
 </div>
 <br>
 <input type="hidden" name="addTimeOff" value="1">
-<?php wp_nonce_field('paintops_save_timeoff', 'paintops_timeoff_nonce'); ?>
+<?php paintops_nonce_field('paintops_save_timeoff', 'paintops_timeoff_nonce'); ?>
 <?php echo wp_kses(function_exists('paintops_once_field') ? paintops_once_field() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
 <div class="paintops-sticky-save">
     <button type="submit" class="button button-primary">Add Time Off</button>

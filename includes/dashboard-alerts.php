@@ -312,7 +312,7 @@ function paintops_render_dashboard_alerts(): string {
                         </span>
                         <?php if ($uj_can_manage) : ?>
                         <form method="post" style="margin:0;" onsubmit="return confirm('Mark this job as paid? <?php echo esc_js($uj_currency . number_format((float) $uj->po_balance, 2)); ?> will be logged as received today.');">
-                            <?php wp_nonce_field('paintops_mark_paid_' . (int) $uj->id, 'paintops_mark_paid_nonce'); ?>
+                            <?php paintops_nonce_field('paintops_mark_paid_' . (int) $uj->id, 'paintops_mark_paid_nonce'); ?>
                             <input type="hidden" name="job_id" value="<?php echo (int) $uj->id; ?>">
                             <button type="submit" name="paintops_mark_job_paid" value="1" class="paintops-btn paintops-btn-secondary" style="padding:2px 10px;font-size:12px;">Mark as Paid</button>
                         </form>
@@ -390,7 +390,7 @@ function paintops_render_dashboard_alerts(): string {
                         <?php endif; ?>
                         <?php if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()) : ?>
                             &middot; <form method="post" style="display:inline;margin:0;" onsubmit="return confirm('Archive this quote as Not Won? It leaves this list and moves to the job board\'s Not Won column (reversible there).');">
-                                <?php wp_nonce_field('paintops_archive_quote_' . (int) $job->id, 'paintops_archive_quote_nonce'); ?>
+                                <?php paintops_nonce_field('paintops_archive_quote_' . (int) $job->id, 'paintops_archive_quote_nonce'); ?>
                                 <input type="hidden" name="job_id" value="<?php echo (int) $job->id; ?>">
                                 <button type="submit" name="paintops_archive_quote" value="1" style="background:none;border:none;padding:0;margin:0;font:inherit;cursor:pointer;text-decoration:underline;color:var(--po-text-muted,#667581);" title="For a quote you know is dead: hides it here and marks it Not Won on the board.">Archive</button>
                             </form>

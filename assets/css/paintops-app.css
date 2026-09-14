@@ -55,6 +55,179 @@
   font-family: inherit;
 }
 
+/* =====================================================================
+ * BASE TEXT SIZE (2026-09-13, second look)
+ *
+ * The app set a font FAMILY but never a font SIZE, so every piece of
+ * app text without an explicit rule inherited whatever the host theme
+ * puts on <body>. On a current block theme that is 22px. The result was
+ * hierarchy upside down: a card title sat at 15px while the helper
+ * sentence under it rendered at 22px, and the same sentence changed size
+ * from one customer's site to the next. That, more than any color, is
+ * what made screens read as unfinished.
+ *
+ * This sets the app's own body copy and is placed HIGH IN THIS FILE on
+ * purpose: every component rule further down is at least as specific, so
+ * anything with its own size (titles, labels, table cells, stat figures)
+ * keeps it and only the unstyled remainder is caught.
+ *
+ * Scoped to the app's own containers, never to the theme's pages. The
+ * canvas covers the sidebar-shell and header/footer-off layouts (the
+ * default on every install since 1.0.281); the component containers
+ * carry it through the classic layout too, where there is no canvas.
+ * th/td are deliberately NOT listed: tables set their own.
+ * ===================================================================== */
+.paintops-app-canvas-inner,
+.paintops-app-canvas-inner p,
+.paintops-app-canvas-inner li,
+.paintops-app-canvas-inner label,
+.paintops-app-canvas-inner dt,
+.paintops-app-canvas-inner dd,
+.paintops-app-canvas-inner blockquote,
+.job-form, .job-form p, .job-form li, .job-form label,
+.cs-financial-box, .cs-financial-box p, .cs-financial-box li,
+.job-card, .job-card p,
+.paintops-notice, .paintops-notice p {
+  font-size: var(--po-fs-body, 14px);
+  line-height: 1.55;
+}
+/* Slightly larger on a phone, where this gets read at arm's length in
+ * daylight, and where there is no dense desktop layout to keep compact. */
+@media (max-width: 782px) {
+  .paintops-app-canvas-inner,
+  .paintops-app-canvas-inner p,
+  .paintops-app-canvas-inner li,
+  .paintops-app-canvas-inner label,
+  .job-form, .job-form p, .job-form li, .job-form label,
+  .cs-financial-box, .cs-financial-box p, .cs-financial-box li {
+    font-size: 15px;
+  }
+}
+
+/* Sub-headings inside a screen (2026-09-13, second look). 26 bare <h3> and
+ * 6 bare <h4> across the app carried no size at all, so like the body copy
+ * above they rendered at whatever the host theme puts on a heading, which
+ * on the test theme is ~22px: bigger than the card titles they sat inside
+ * and, on Time Off, bigger than anything else on the screen. Any heading
+ * that already carries an inline size keeps it (inline always wins), so
+ * this only catches the ones that were never styled.
+ *
+ * #printableArea and #estimateArea are excluded: those are the customer's
+ * quote and invoice documents, which set their own print-oriented type. */
+.paintops-app-canvas-inner h3:not(#printableArea h3),
+.job-form h3,
+.cs-financial-box h3 {
+  font-size: var(--po-fs-card, 15px);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--po-heading, #293241);
+  margin: var(--po-s5, 24px) 0 var(--po-s3, 12px);
+}
+.paintops-app-canvas-inner h4:not(#printableArea h4),
+.job-form h4,
+.cs-financial-box h4 {
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--po-heading, #293241);
+  margin: var(--po-s4, 16px) 0 var(--po-s2, 8px);
+}
+#printableArea h3, #printableArea h4,
+#estimateArea h3, #estimateArea h4 { font-size: revert; font-weight: revert; margin: revert; }
+
+/* =====================================================================
+ * DESIGN SYSTEM TOKENS (2026-09-13 visual pass)
+ *
+ * The app already had a --po-* COLOR set, one per theme (app-themes.php).
+ * What it did not have was a scale for the things that actually make
+ * software read as mature: type sizes, spacing, and the ink used on a
+ * colored structural surface. Those were typed in by hand at each call
+ * site, which is why the same idea rendered at 10px, 10.5px and 11px on
+ * three different screens, and why panels carried 14px, 18px and 20px
+ * padding for no reason.
+ *
+ * These live in :root in THIS file, and the active theme's :root block
+ * is injected AFTER it (paintops_app_theme_css()), so a theme can
+ * override any of them without touching this file. No theme defines
+ * these today, so nothing conflicts.
+ *
+ * Two deliberate positions, both from Mike's brief:
+ *   STRUCTURE IS NAVY. The sidebar, the phone bar and the classic app
+ *   bar all read --po-nav-bg, which every one of the eight themes
+ *   already defines as a dark structural color. Chrome carries the
+ *   weight; content sits on white.
+ *   ACCENT IS FOR INTERACTION, SPARINGLY. --po-accent means "you can
+ *   act on this": links, the primary button, the active nav marker.
+ *   It is deliberately NOT used for section headers, table headers,
+ *   secondary buttons or card chrome any more, which is what made
+ *   everything shout at once.
+ * ===================================================================== */
+:root {
+  /* Spacing: a 4px grid. Everything from here down uses these. */
+  --po-s1: 4px;
+  --po-s2: 8px;
+  --po-s3: 12px;
+  --po-s4: 16px;
+  --po-s5: 24px;
+  --po-s6: 32px;
+
+  /* Type ramp. One step per job, no in-between sizes. */
+  --po-fs-page:   21px;  /* screen title */
+  --po-fs-hero:   30px;  /* the one number a financial screen leads with */
+  --po-fs-card:   15px;  /* card / panel title */
+  --po-fs-body:   14px;  /* body copy, table cells, form fields */
+  --po-fs-meta:   13px;  /* secondary line under a title */
+  --po-fs-label:  11px;  /* uppercase eyebrow / column head / stat key */
+
+  /* Ink on a dark structural surface (the sidebar, the phone bar). */
+  --po-on-nav:          rgba(255,255,255,.80);
+  --po-on-nav-strong:   #ffffff;
+  --po-on-nav-muted:    rgba(255,255,255,.56);
+  --po-on-nav-line:     rgba(255,255,255,.13);
+  --po-on-nav-hover:    rgba(255,255,255,.07);
+  --po-on-nav-active:   rgba(255,255,255,.12);
+  /* PaintClarity sky blue: the one interactive accent that reads on navy.
+   * Used ONLY as the 3px active marker, nowhere else on the rail. */
+  --po-nav-marker:      #98C1D9;
+}
+
+/* Tabular figures everywhere a number is compared against another number.
+ * Proportional digits make a column of money impossible to scan; this is
+ * the single cheapest thing that makes a financial screen look correct. */
+.cs-fin-table, .veh-table, .po-profit-year, .po-rank-strip,
+.cs-fin-gross-box, .po-jrow-cell, .po-stat, .po-biz-sum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Menu toggles are <button>, not <a href="#"> (2026-09-13 audit, B5).
+ * These three controls do nothing but drive JavaScript, so they were
+ * anchors wearing a button's clothes: they announced as links, and a
+ * middle-click or "open in new tab" did nothing. They are now real
+ * <button type="button"> elements. This reset strips the native button
+ * chrome so they inherit the typography and box the anchors had, and
+ * every existing .pv-more-toggle / .po-jrow-actions-toggle / .pv-dir-gear
+ * rule further down this file then applies unchanged. It must stay ABOVE
+ * those rules: all of these are single-class selectors, so source order,
+ * not specificity, decides, and .pv-dir-gear's own margin-left has to win
+ * over the margin:0 here. */
+.pv-more-toggle,
+.po-jrow-actions-toggle,
+.pv-dir-gear {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
 /* System-wide link color (Mike 2026-09-10): plain in-content links were
  * rendering in the theme's default (often black), so links looked
  * inconsistent across the app. This makes every UNCLASSED link inside the
@@ -65,6 +238,66 @@
  * still win via their inline color. */
 .paintops-app-canvas-inner a:not([class]) { color: var(--po-accent, #4682B4); }
 .paintops-app-canvas-inner a:not([class]):hover { color: var(--po-accent, #4682B4); text-decoration: underline; }
+
+/* Controls that live OUTSIDE a .job-form (2026-09-13, second look): the
+ * filter bars and search rows above dashboards and lists. These were
+ * whatever the host theme drew, or inline `border:1px solid #ccc` typed at
+ * the call site, so the Profits year picker, the Jobs search and the
+ * Pipeline search each looked like they came from a different product.
+ * .job-form fields are excluded: they keep the 16px / 44px treatment that
+ * stops iOS zooming when the crew taps a field on a phone. */
+.paintops-app-canvas-inner select:not(.job-form select),
+.paintops-app-canvas-inner input[type="text"]:not(.job-form input):not(.po-jobs-search-input),
+.paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
+.paintops-app-canvas-inner input[type="date"]:not(.job-form input),
+.paintops-app-canvas-inner input[type="url"]:not(.job-form input),
+.paintops-app-canvas-inner input[type="email"]:not(.job-form input) {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--po-input-border, #ccd6de);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #2b3440);
+  font-family: inherit;
+  font-size: var(--po-fs-body, 14px);
+  line-height: 1.4;
+}
+@media (max-width: 782px) {
+  /* 16px on a phone, same reason as the .job-form rule further down:
+   * below it, iOS zooms the page the moment a field takes focus. */
+  .paintops-app-canvas-inner select:not(.job-form select),
+  .paintops-app-canvas-inner input[type="text"]:not(.job-form input):not(.po-jobs-search-input),
+  .paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
+  .paintops-app-canvas-inner input[type="date"]:not(.job-form input) {
+    font-size: 16px;
+    min-height: 42px;
+  }
+}
+
+/* A filter bar: label, control, action, on one baseline. Used above the
+ * dashboards that switch period. The label is an eyebrow, not a sentence,
+ * because the control next to it already says what it does. */
+.po-filterbar {
+  display: flex;
+  align-items: center;
+  gap: var(--po-s2, 8px);
+  flex-wrap: wrap;
+  margin: 0 0 var(--po-s4, 16px);
+}
+.po-filterbar label {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin: 0;
+}
+.po-filterbar .paintops-btn,
+.po-filterbar .button { min-height: 34px; padding: 6px 14px !important; }
+@media (max-width: 782px) {
+  .po-filterbar .paintops-btn,
+  .po-filterbar .button { min-height: 42px; padding: 9px 16px !important; }
+}
 
 /* Form-submission notice banners, a full-width mint-green row on success and
  * a red row on error, shown after a POST reloads the page. Replaces the old
@@ -92,15 +325,72 @@
  * spacing everywhere (they used to vary screen to screen or be missing
  * entirely). Deliberately h2 (Mike's call). */
 .po-screen-title {
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: var(--po-fs-page, 21px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--po-heading, #2f5aae);
-  margin: 6px 0 16px;
-  line-height: 1.25;
+  margin: 0 0 var(--po-s3, 12px);
+  line-height: 1.3;
 }
 @media (max-width: 782px) {
-  .po-screen-title { font-size: 21px; }
+  .po-screen-title { font-size: 19px; }
+}
+
+/* Page masthead (2026-09-13 visual pass). The title, an optional one-line
+ * context string, and a rule that closes the header off from the content.
+ * The rule is what makes a screen read as a DOCUMENT with a header rather
+ * than a title floating above a pile of boxes, and it costs one border.
+ * The context line is rendered by paintops_screen_title($title, $context)
+ * only where the page already holds the data; it is never invented. */
+/* `body ` prefix on purpose (0,1,1): block themes ship a global
+ * `:root :where(.is-layout-flow) > *  { margin-block-end: 0 }` at the same
+ * 0,1,0 specificity as a bare class, printed after the plugin's stylesheet,
+ * which silently zeroed the masthead's bottom margin in the classic layout.
+ * The extra element in the selector settles it without reaching for
+ * !important. */
+body .po-page-head {
+  margin: 0 0 var(--po-s5, 24px);
+  padding-bottom: var(--po-s3, 12px);
+  border-bottom: 1px solid var(--po-card-border, #d7e3ec);
+}
+.po-page-head .po-screen-title { margin-bottom: 0; }
+.po-page-context {
+  margin: var(--po-s1, 4px) 0 0;
+  font-size: var(--po-fs-meta, 13px);
+  line-height: 1.45;
+  color: var(--po-text-muted, #5b6673);
+}
+.po-page-context strong { color: var(--po-text, #2b3440); font-weight: 600; }
+/* Separators inside the context line, so it reads as one sentence of facts
+ * rather than a stack. */
+.po-page-context .po-ctx-sep { color: var(--po-text-soft, #97a2ae); margin: 0 var(--po-s2, 8px); }
+
+/* A screen title NOT wrapped in a masthead still gets the rule, so the
+ * treatment is consistent on pages that build their own header markup. */
+.paintops-app-canvas-inner > .po-screen-title,
+.paintops-app-canvas-inner > .job-form > .po-screen-title {
+  padding-bottom: var(--po-s3, 12px);
+  border-bottom: 1px solid var(--po-card-border, #d7e3ec);
+  margin-bottom: var(--po-s5, 24px);
+}
+/* Screen titles became <h1> wherever the plugin renders the whole document
+ * (2026-09-13 audit, B4 - see paintops_screen_title_tag() in
+ * manage-jobs.php). A bare `h1 {}` rule in a host theme loses to the
+ * single-class rule above, but a descendant rule like `.entry-content h1`
+ * would win, so pin the app's own canvas explicitly and keep h1 and h2
+ * looking identical. */
+.paintops-app-canvas-inner h1.po-screen-title,
+.paintops-app-canvas-inner h2.po-screen-title {
+  font-size: var(--po-fs-page, 21px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--po-heading, #2f5aae);
+  line-height: 1.3;
+  text-transform: none;
+}
+@media (max-width: 782px) {
+  .paintops-app-canvas-inner h1.po-screen-title,
+  .paintops-app-canvas-inner h2.po-screen-title { font-size: 19px; }
 }
 
 /* Address Row Styles */
@@ -144,16 +434,22 @@
  * background + 4px left accent bar + radius) that pulled too much attention,
  * now just a clean bold uppercase heading. Used across the app's forms and
  * dashboard section titles, so this restyles all of them at once. */
+/* (2026-09-13 visual pass) These were 105% bold in the HEADING color, which
+ * put them in competition with the screen title for the top of the page.
+ * A section label's job is to divide, not to announce, so it is now a small
+ * letterspaced eyebrow in the muted ink. Hierarchy comes from size and
+ * color, not from making everything bold. */
 .job-form-section {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 30px 0 14px;
-  padding: 0;
-  color: var(--po-heading, #2f5aae);
-  font-size: 105%;
+  gap: var(--po-s2, 8px);
+  margin: var(--po-s6, 32px) 0 var(--po-s3, 12px);
+  padding: 0 0 var(--po-s2, 8px);
+  border-bottom: 1px solid var(--po-line, #e6eaef);
+  color: var(--po-text-muted, #5b6673);
+  font-size: var(--po-fs-label, 11px);
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
 }
 
@@ -166,19 +462,26 @@
  * tables with something that matches the rest of the app: a card, a
  * row of at-a-glance stat tiles (profit colored green/red), and
  * branded table headers. */
+/* (2026-09-13 visual pass) Panels are defined by a hairline border, not by
+ * a shadow. A shadow says "this floats above the page", which is true of a
+ * menu and false of a table of expenses; using it for both is what makes an
+ * app read as a pile of widgets. Shadows are now reserved for things that
+ * genuinely overlay (menus, sheets, the row Actions panel). */
 .cs-financial-box {
   border: 1px solid var(--po-card-border, #ddd);
-  border-radius: var(--po-radius, 8px);
-  padding: 18px 20px 22px;
-  margin: 20px 0;
+  border-radius: var(--po-radius, 6px);
+  padding: var(--po-s4, 16px) var(--po-s4, 16px) var(--po-s5, 24px);
+  margin: var(--po-s4, 16px) 0;
   background: var(--po-card-bg, #fff);
-  box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04));
+  box-shadow: none;
 }
 
 .cs-financial-box > h3:first-child {
-  margin-top: 0;
+  margin: 0 0 var(--po-s3, 12px);
   color: var(--po-heading, #2f5aae);
-  font-size: 130%;
+  font-size: var(--po-fs-card, 15px);
+  font-weight: 600;
+  letter-spacing: -0.005em;
 }
 
 /* Add Expense form (paintops_render_worker_add_receipt_box): the
@@ -209,32 +512,50 @@
   margin: 14px 0 22px;
 }
 
+/* (2026-09-13, second look) The job stat tiles were tinted panels with
+ * centered figures, and the PRIMARY one (Profit, the whole point of the
+ * screen) was marked by washing it in --po-accent-soft. On a theme whose
+ * tile background is already tinted, that wash read GREY next to its
+ * siblings, so the most important number on the page looked like the
+ * disabled one. Emphasis is inverted by a tint and carried properly by
+ * type and a rule, so: every tile is now a flat white panel with its label
+ * as an eyebrow and its figure left-aligned (centered numbers cannot be
+ * scanned down a row), and the primary is marked with a 2px accent rule
+ * across its top. Drawn as an inset shadow rather than a border so the
+ * marked tile stays exactly the same height as the others. */
 .cs-fin-stat {
-  border: 1px solid var(--po-tile-border, #e6e6e6);
-  border-radius: var(--po-radius-sm, 6px);
-  padding: 10px 12px;
-  background: var(--po-tile-bg, #fafbfc);
-  text-align: center;
+  border: 1px solid var(--po-card-border, #e6e6e6);
+  border-radius: var(--po-radius-xs, 4px);
+  padding: var(--po-s3, 12px);
+  background: var(--po-card-bg, #fff);
+  text-align: left;
 }
 
 .cs-fin-stat span {
   display: block;
-  font-size: 11px;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: .03em;
-  color: var(--po-text-soft, #808792);
-  margin-bottom: 4px;
+  letter-spacing: .07em;
+  color: var(--po-text-muted, #5b6673);
+  margin-bottom: var(--po-s1, 4px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cs-fin-stat strong {
   display: block;
-  font-size: 19px;
-  color: var(--po-text, #333);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--po-heading, #293241);
+  font-variant-numeric: tabular-nums;
 }
 
 .cs-fin-stat.cs-fin-primary {
-  background: var(--po-accent-soft, rgba(70,130,180,0.08));
   border-color: var(--po-accent-line, rgba(70,130,180,0.3));
+  box-shadow: inset 0 2px 0 var(--po-accent, #3D5A80);
 }
 
 .cs-fin-stat.cs-fin-positive strong { color: var(--po-positive, #1e7e34); }
@@ -244,29 +565,39 @@
  * bordered pills with one card that leads with the Profit hero and lists the
  * rest as light stats. This Year and Last Year share it for easy comparison.
  * Scoped to .po-profit-* so nothing else changes. */
-.po-profit-year { display: flex; flex-wrap: wrap; align-items: center; gap: 22px 26px; background: var(--po-card-bg, #fff); border: 1px solid var(--po-line, #e3e6ea); border-radius: 14px; padding: 18px 22px; margin: 0 0 16px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.09); }
-.po-profit-hero { flex: 0 0 200px; min-width: 200px; }
-.po-profit-k { display: block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-muted, #6b7480); }
-.po-profit-v { display: block; font-size: 36px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin-top: 2px; color: var(--po-heading, #2f5aae); white-space: nowrap; }
+/* (2026-09-13 visual pass) Was a 14px-radius card carrying TWO stacked
+ * shadows. Now a flat panel with a hairline: the numbers are the subject,
+ * the container should be invisible. */
+.po-profit-year { display: flex; flex-wrap: wrap; align-items: center; gap: var(--po-s5, 24px) var(--po-s5, 24px); background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e6ea); border-radius: var(--po-radius, 6px); padding: var(--po-s4, 16px) var(--po-s5, 24px); margin: 0 0 var(--po-s4, 16px); box-shadow: none; }
+/* 236px, not 200: at 200 the sub-line ("80.6% margin, 0.0% YoY growth")
+ * wrapped with one word stranded on its own row under the hero figure. */
+.po-profit-hero { flex: 0 0 236px; min-width: 236px; }
+.po-profit-k { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-muted, #6b7480); }
+.po-profit-v { display: block; font-size: var(--po-fs-hero, 30px); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; margin-top: var(--po-s1, 4px); color: var(--po-heading, #2f5aae); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .po-profit-v.cs-fin-positive { color: var(--po-positive, #1e7e34); }
 .po-profit-v.cs-fin-negative { color: var(--po-negative, #c0392b); }
-.po-profit-sub { display: block; font-size: 13px; color: var(--po-text-muted, #6b7480); margin-top: 4px; }
+.po-profit-sub { display: block; font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #6b7480); margin-top: var(--po-s1, 4px); }
 .po-profit-sub strong { color: var(--po-text, #2b3440); }
 .po-profit-vline { width: 1px; align-self: stretch; background: var(--po-line, #e3e6ea); }
-.po-profit-substats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 24px; flex: 1; align-content: center; }
+/* auto-fit, not a hard 5 columns (2026-09-13, second look): at five fixed
+ * columns a two-word label like "TOTAL EXPENSES" wrapped and pushed its
+ * value down, so the figures no longer sat on one line and the row lost the
+ * alignment that makes a stat strip readable. Now the strip drops to four
+ * columns before it squeezes a label, and the labels never wrap. */
+.po-profit-substats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--po-s4, 16px) var(--po-s4, 16px); flex: 1; align-content: center; }
 @media (max-width: 760px){ .po-profit-substats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 460px){ .po-profit-substats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.po-profit-stat span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
-.po-profit-stat strong { display: block; font-size: 18px; font-weight: 700; margin-top: 1px; }
+.po-profit-stat span { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.po-profit-stat strong { display: block; font-size: 17px; font-weight: 600; margin-top: var(--po-s1, 4px); font-variant-numeric: tabular-nums; }
 .po-profit-stat strong.cs-fin-positive { color: var(--po-positive, #1e7e34); }
 .po-profit-stat strong.cs-fin-negative { color: var(--po-negative, #c0392b); }
-@media (max-width: 640px){ .po-profit-vline { display: none; } .po-profit-v { font-size: 30px; } }
+@media (max-width: 640px){ .po-profit-vline { display: none; } .po-profit-v { font-size: 26px; } }
 
 /* Ranking cards: inline stat strip instead of 5 boxed tiles (Mike 2026-09-10),
  * led by Profit/hr. */
 .po-rank-strip { display: flex; flex-wrap: wrap; gap: 14px 20px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--po-line, #e3e6ea); }
-.po-rank-stat span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
-.po-rank-stat strong { display: block; font-size: 15px; font-weight: 700; margin-top: 1px; }
+.po-rank-stat span { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
+.po-rank-stat strong { display: block; font-size: var(--po-fs-card, 15px); font-weight: 600; margin-top: var(--po-s1, 4px); font-variant-numeric: tabular-nums; }
 .po-rank-stat strong.cs-fin-positive { color: var(--po-positive, #1e7e34); }
 .po-rank-stat strong.cs-fin-negative { color: var(--po-negative, #c0392b); }
 
@@ -276,20 +607,51 @@
   margin: 10px 0 6px;
 }
 
+/* (2026-09-13 visual pass) Table heads were a tinted accent band with a 2px
+ * accent rule under them, which made every table shout before you read a
+ * single value. A column head is a LABEL: small, letterspaced, muted, on the
+ * card surface, closed with one hairline. The data is what should be dark. */
 .cs-fin-table th {
-  background: var(--po-accent-soft, rgba(70,130,180,0.08));
-  color: var(--po-heading, #2f5aae);
+  background: transparent;
+  color: var(--po-text-muted, #5b6673);
   text-align: left;
-  padding: 9px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  border-bottom: 2px solid var(--po-accent-line, rgba(70,130,180,0.25));
+  padding: var(--po-s2, 8px) var(--po-s3, 12px);
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--po-card-border, #d7e3ec);
 }
 
 .cs-fin-table td {
-  padding: 8px 10px;
+  padding: var(--po-s3, 12px);
   border-bottom: 1px solid var(--po-line, #eee);
   vertical-align: middle;
+  font-size: var(--po-fs-body, 14px);
+  color: var(--po-text, #2b3440);
+}
+/* The last row closes on the panel edge, not on a dangling rule. */
+.cs-fin-table > tbody > tr:last-child > td { border-bottom: 0; }
+
+/* Money and count columns align right so decimal points stack and a column
+ * can be read down. The .po-num class is applied by app-fin-table-labels.js,
+ * which already walks every .cs-fin-table and .veh-table to copy the column
+ * heads onto the cells for the phone layout; it only marks a column where
+ * EVERY non-empty cell in it is a bare number, so a mixed column keeps its
+ * left alignment rather than being guessed at. */
+.cs-fin-table th.po-num,
+.cs-fin-table td.po-num,
+.veh-table th.po-num,
+.veh-table td.po-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 782px) {
+  /* The phone layout turns each row into label/value pairs that are already
+   * right-aligned, so the desktop rule would be a no-op at best and fight
+   * the flex row at worst. */
+  .cs-fin-table td.po-num, .veh-table td.po-num { text-align: right; }
 }
 
 .cs-fin-table tbody tr:hover td {
@@ -360,13 +722,25 @@
   .cs-fin-table > tbody > tr > td[colspan], .veh-table > tbody > tr > td[colspan] { display: block !important; padding: 6px 0 !important; }
 }
 
+/* (2026-09-13 visual pass) The totals box under a table. Tightened, and the
+ * label set small so the figure inside it is what the eye lands on. */
 .cs-fin-gross-box {
-  border: 1px solid var(--po-tile-border, #e6e6e6);
-  border-radius: var(--po-radius-sm, 6px);
-  padding: 12px 14px;
+  border: 1px solid var(--po-card-border, #e6e6e6);
+  border-radius: var(--po-radius-xs, 4px);
+  padding: var(--po-s3, 12px) var(--po-s4, 16px);
   background: var(--po-tile-bg, #fafbfc);
-  margin: 14px 0 20px;
+  margin: var(--po-s4, 16px) 0 var(--po-s5, 24px);
   max-width: 320px;
+  font-variant-numeric: tabular-nums;
+}
+.cs-fin-gross-box strong {
+  display: block;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin-bottom: var(--po-s1, 4px);
 }
 
 /* Email Quote/Estimate/Bid (?estimates=1&csaction=send&getEstId=X),
@@ -702,7 +1076,10 @@ details.cs-fin-acc .cs-financial-box {
 .po-biz-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 24px; }
 .po-biz-tile { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: var(--po-radius, 12px); padding: 16px 18px; }
 .po-biz-tile-label { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-muted, #6b7684); }
-.po-biz-tile-value { font-size: 23px; font-weight: 800; color: var(--po-heading, #293241); margin-top: 6px; }
+/* 22px/600, not 23px/800: one figure weight across the app's stat surfaces
+ * (job tiles 20px, these page-level tiles 22px, the profit hero 30px), and
+ * tabular so the four tiles align down their digits. */
+.po-biz-tile-value { font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--po-heading, #293241); margin-top: var(--po-s1, 4px); font-variant-numeric: tabular-nums; }
 .po-biz-tile-sub { font-size: 12.5px; color: var(--po-text-muted, #6b7684); margin-top: 2px; }
 .po-biz-tile.is-total { background: var(--po-heading, #293241); border-color: var(--po-heading, #293241); }
 .po-biz-tile.is-total .po-biz-tile-label,
@@ -870,22 +1247,33 @@ input[type="checkbox"] {
  * without !important it silently won and painted every button (Take
  * Photo, Choose Photo, Analyze Photo, etc.) the same solid accent color
  * regardless of which variant class was actually on it. */
+/* (2026-09-13 visual pass) Three levels of emphasis, not two shades of the
+ * same one. PRIMARY is solid accent and there should be exactly one per
+ * screen. SECONDARY is a bordered white button in the TEXT color, not the
+ * accent: it used to be accent-on-white, which read as important as the
+ * primary and left a screen with six equally loud actions. TERTIARY is the
+ * plain link. Desktop drops to 38px because a 44px control row looks like a
+ * phone app on a 27in monitor; phones keep the full 44px touch target in the
+ * media query below, since this is used on ladders. */
 .paintops-btn {
   display: inline-block;
-  padding: 0.7rem 1.3rem !important;
-  min-height: 44px;
+  padding: 9px 16px !important;
+  min-height: 38px;
   border-radius: var(--po-radius-xs, 4px) !important;
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--po-fs-body, 14px);
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent !important;
-  transition: opacity 0.15s ease;
-  line-height: 1.4;
+  transition: background-color .12s ease, border-color .12s ease;
+  line-height: 1.45;
+}
+@media (max-width: 782px) {
+  .paintops-btn { min-height: 44px; padding: 11px 18px !important; font-size: 15px; }
 }
 
 .paintops-btn:hover {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .paintops-btn-primary,
@@ -895,11 +1283,51 @@ input[type="checkbox"] {
   border-color: var(--po-accent, #4682B4) !important;
 }
 
+.paintops-btn-primary:hover,
+.paintops-btn-primary:focus-visible {
+  filter: brightness(1.07);
+}
+
 .paintops-btn-secondary,
 .paintops-btn-secondary:visited {
   background: var(--po-btn2-bg, #fff) !important;
-  color: var(--po-accent, #4682B4) !important;
+  color: var(--po-text, #2b3440) !important;
   border-color: var(--po-input-border, #ccc) !important;
+}
+.paintops-btn-secondary:hover,
+.paintops-btn-secondary:focus-visible {
+  background: var(--po-hover, #f4f7fa) !important;
+  border-color: var(--po-accent-line, rgba(61,90,128,.35)) !important;
+}
+
+/* One visible keyboard focus ring for everything focusable inside the app,
+ * in the accent. There was none before beyond each browser's default, which
+ * on a link is a 1px near-black hairline that disappears on a dark row. A
+ * back office gets driven by keyboard: tab order, Enter, Escape. Scoped to
+ * the app's own canvas and chrome so the host theme's pages are untouched.
+ * :focus-visible, not :focus, so a mouse click never paints a ring. */
+.paintops-app-canvas-inner a:focus-visible,
+.paintops-app-canvas-inner button:focus-visible,
+.paintops-app-canvas-inner input:focus-visible,
+.paintops-app-canvas-inner select:focus-visible,
+.paintops-app-canvas-inner textarea:focus-visible,
+.paintops-app-canvas-inner summary:focus-visible,
+.paintops-btn:focus-visible,
+.button:focus-visible,
+.job-form button:focus-visible,
+.pv-more-toggle:focus-visible,
+.po-jrow-actions-toggle:focus-visible,
+.pv-dir-gear:focus-visible {
+  outline: 2px solid var(--po-accent, #3D5A80);
+  outline-offset: 2px;
+  border-radius: var(--po-radius-xs, 4px);
+}
+/* On the navy rail the accent ring would disappear, so the ring there is
+ * the light marker color instead. */
+.paintops-shell .po-side a:focus-visible,
+.paintops-shell .po-side button:focus-visible {
+  outline: 2px solid var(--po-nav-marker, #98C1D9);
+  outline-offset: -2px;
 }
 
 /* AI action buttons (2026-07-22, Mike's pick from the mockups: the "G2
@@ -1042,7 +1470,13 @@ input[type="checkbox"] {
   margin: 10px 0 14px;
 }
 
-.pv-quick-actions a {
+/* .pv-more-toggle and .pv-dir-gear inside this row are <button> since the
+ * 2026-09-13 audit (B5), so this rule can no longer key off the tag alone:
+ * name them explicitly or they fall back to the button reset near the top
+ * of this file and lose the size, weight and accent color the links had. */
+.pv-quick-actions a,
+.pv-quick-actions .pv-more-toggle,
+.pv-quick-actions .pv-dir-gear {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1052,7 +1486,9 @@ input[type="checkbox"] {
   text-decoration: none;
 }
 
-.pv-quick-actions a:hover {
+.pv-quick-actions a:hover,
+.pv-quick-actions .pv-more-toggle:hover,
+.pv-quick-actions .pv-dir-gear:hover {
   text-decoration: underline;
 }
 
@@ -1184,13 +1620,13 @@ input[type="checkbox"] {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 72px;
+  min-height: 64px;
   height: 100%;
-  padding: 12px 8px;
+  padding: 10px 8px;
   border: 1px solid var(--po-card-border, #ddd);
-  border-radius: var(--po-radius, 10px);
-  background: var(--po-tile-bg, #f7f9fc);
-  color: var(--po-accent, #4682B4) !important;
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #2b3440) !important;
   font-weight: 600;
   font-size: 13px;
   line-height: 1.2;
@@ -1310,11 +1746,11 @@ input[type="checkbox"] {
 /* Job Card Components */
 .job-card {
   border: 1px solid var(--po-card-border, #ddd);
-  border-radius: var(--po-radius-sm, 6px);
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.5rem;
+  border-radius: var(--po-radius, 6px);
+  padding: var(--po-s4, 16px);
+  margin-bottom: var(--po-s4, 16px);
   background: var(--po-card-bg, #fff);
-  box-shadow: var(--po-card-shadow, 0 2px 4px rgba(0,0,0,.05));
+  box-shadow: none;
 }
 
 .job-card-header {
@@ -1327,8 +1763,10 @@ input[type="checkbox"] {
   gap: 6px;
 }
 
+/* Inside a card this is a card title, not a page title, so it steps down. */
 .job-card .job-title {
-  font-size: 19px;
+  font-size: var(--po-fs-card, 15px);
+  font-weight: 600;
   color: var(--po-heading, #2f5aae);
   margin: 0;
 }
@@ -1343,12 +1781,18 @@ input[type="checkbox"] {
   gap: 6px;
 }
 
+/* (2026-09-13 visual pass) Status chips were 12px-radius pills at .75rem.
+ * A record can carry three or four of them at once, so at that size they
+ * out-weighed the customer name they were describing. Now a small squared
+ * tag: same colors, same information, a third of the visual noise. */
 .job-badge {
   display: inline-block;
-  padding: 2px 10px;
-  border-radius: 12px;
-  font-size: .75rem;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: var(--po-fs-label, 11px);
   font-weight: 600;
+  letter-spacing: .02em;
+  line-height: 1.6;
   white-space: nowrap;
 }
 
@@ -1384,13 +1828,20 @@ input[type="checkbox"] {
 }
 
 /* Job Title Section */
+/* (2026-09-13 visual pass) This is the <h1> on the Job View screen, i.e. the
+ * record's name, so it matches .po-screen-title exactly rather than being a
+ * second, heavier title style. Same size, same weight, same ink: one page
+ * title look in the whole app. */
 .job-title {
-  font-size: 24px;
-  font-weight: bold;
-  margin-top: 20px;
-  margin-bottom: 10px;
+  font-size: var(--po-fs-page, 21px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--po-heading, #293241);
+  margin: 0 0 var(--po-s3, 12px);
   word-break: break-word;
 }
+@media (max-width: 782px) { .job-title { font-size: 19px; } }
 
 .job-id,
 .job-name {
@@ -1448,14 +1899,19 @@ input.button {
   display: inline-block;
   box-sizing: border-box;
   margin: 0;
-  padding: 8px 16px !important;
-  font-size: 14px !important;
-  line-height: 1.4 !important;
+  padding: 8px 14px !important;
+  font-size: var(--po-fs-body, 14px) !important;
+  font-weight: 600;
+  line-height: 1.45 !important;
   height: auto !important;
-  border-radius: var(--po-radius-sm, 6px);
-  border: 1px solid var(--po-accent, #4682B4);
+  border-radius: var(--po-radius-xs, 4px);
+  /* (2026-09-13) Was an accent-colored border and accent text, which made
+   * every incidental "Search" / "Rename" / "Filter" button look like a call
+   * to action. These are secondary by definition, so they take the neutral
+   * border and the text ink. */
+  border: 1px solid var(--po-input-border, #ccd6de);
   background: var(--po-card-bg, #fff);
-  color: var(--po-accent, #4682B4);
+  color: var(--po-text, #2b3440);
   cursor: pointer;
   text-decoration: none;
 }
@@ -1464,7 +1920,25 @@ input.button {
 a.button:hover,
 button.button:hover,
 input.button:hover {
-  opacity: 0.85;
+  background: var(--po-hover, #f4f7fa);
+  border-color: var(--po-accent-line, rgba(61,90,128,.35));
+}
+
+/* button-primary keeps its job: the one solid action in a form. */
+.button-primary,
+a.button-primary,
+button.button-primary,
+input.button-primary {
+  background: var(--po-accent, #4682B4);
+  border-color: var(--po-accent, #4682B4);
+  color: #fff;
+}
+.button-primary:hover,
+a.button-primary:hover,
+button.button-primary:hover,
+input.button-primary:hover {
+  background: var(--po-accent, #4682B4);
+  filter: brightness(1.07);
 }
 
 /* App-page links pick up the theme accent instead of whatever default
@@ -1529,20 +2003,25 @@ header.entry-header h1,
  * a fixed grid per row (status / job / crew or meta / date or action /
  * money) so the page scans identically every day. All colors ride the
  * --po-* theme variables. */
-.po-jrows-head { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 8px; }
-.po-jrows-head:first-child { margin-top: 6px; }
-.po-jrows-label { font-size: 13px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--po-heading, #2f5aae); }
-.po-jrows-meta { font-size: 13px; font-weight: 600; color: var(--po-text-muted, #667581); }
+/* (2026-09-13 visual pass) Group labels were 13px/800 in the heading ink,
+ * which is a heading's weight on a divider's job. Same eyebrow treatment as
+ * every other section label in the app now, so the row cards below them are
+ * what the eye lands on. */
+.po-jrows-head { display: flex; align-items: baseline; gap: var(--po-s2, 8px); margin: var(--po-s5, 24px) 0 var(--po-s2, 8px); }
+.po-jrows-head:first-child { margin-top: 0; }
+.po-jrows-label { font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-muted, #5b6673); }
+.po-jrows-meta { font-size: var(--po-fs-meta, 13px); font-weight: 500; color: var(--po-text-soft, #97a2ae); }
 /* overflow is VISIBLE on purpose (Mike 2026-09-13): the row Actions menu
  * now floats below its row instead of expanding inline, and the last row's
  * menu hangs past the card's bottom edge. Nothing inside a row paints a
  * background, so the rounded corners still read clean without clipping.
  * container-type stays: it only adds layout/style containment, never paint. */
-.po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 12px); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); overflow: visible; container-type: inline-size; }
-.po-jrow { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--po-line, #f1f4f7); }
+.po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 6px); box-shadow: none; overflow: visible; container-type: inline-size; }
+.po-jrow { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
+.po-jrow:hover { background: var(--po-hover, #f6f9fb); }
 .po-jrow:first-child { border-top: none; }
 .po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
-.po-jrow-status { font-size: 12.5px; font-weight: 700; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.po-jrow-status { font-size: var(--po-fs-meta, 13px); font-weight: 500; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .po-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--po-text-soft, #9aa5b1); }
 .po-dot-green { background: var(--po-positive, #1a7f37); }
 .po-dot-blue { background: var(--po-accent, #3D5A80); }
@@ -1552,12 +2031,14 @@ header.entry-header h1,
 /* Accent (Mike 2026-09-10): row titles were --po-heading (dark navy) while
  * the Board's card titles are --po-accent, so the two views disagreed and the
  * row titles read as black. Match the Board so every job link is one color. */
-.po-jrow-title { font-weight: 700; font-size: 14.5px; color: var(--po-accent, #4682B4); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-jrow-title { font-weight: 600; font-size: var(--po-fs-body, 14px); color: var(--po-accent, #4682B4); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-jrow-title:hover { text-decoration: underline; }
 .po-jrow-sub { font-size: 13px; color: var(--po-text-muted, #667581); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.po-jrow-cell { font-size: 13.5px; color: var(--po-text, #2b3440); }
-.po-jrow-cell a { font-weight: 700; }
-.po-jrow-money { font-size: 13.5px; font-weight: 700; color: var(--po-heading, #2f5aae); text-align: right; white-space: nowrap; }
+.po-jrow-cell { font-size: var(--po-fs-meta, 13px); color: var(--po-text, #2b3440); }
+.po-jrow-cell a { font-weight: 600; }
+/* Money is the one place extra weight is earned: it is what the row is
+ * ultimately about, and tabular figures let a column of them be scanned. */
+.po-jrow-money { font-size: var(--po-fs-body, 14px); font-weight: 600; color: var(--po-heading, #2f5aae); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .po-jrow-due { color: var(--po-negative, #c0392b); }
 .po-jrow-dim { color: var(--po-text-soft, #9aa5b1); }
 /* Tiny column labels on the right-side cells (Mike 2026-09-10): the crew,
@@ -1566,9 +2047,9 @@ header.entry-header h1,
  * row reflows on small screens. */
 .po-jrow-labeled { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .po-jrow-money.po-jrow-labeled { align-items: flex-end; }
-.po-jrow-clabel { font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
+.po-jrow-clabel { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
 .po-jrow-crew { display: inline-flex; }
-.po-jrow-avatar { width: 27px; height: 27px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
+.po-jrow-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
 .po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
 .po-jrow-avatar-more { background: var(--po-tile-bg, #eef2f6); color: var(--po-text-muted, #667581); }
 

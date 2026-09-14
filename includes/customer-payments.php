@@ -593,7 +593,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
 
         <form method="post">
             <?php 
-        wp_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
+        paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
         ?>
             <?php 
         if ( $exclusions !== '' ) {
@@ -664,7 +664,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             <summary style="cursor:pointer;color:#888;font-size:13px;">Not interested? Let us know</summary>
             <form method="post" style="margin-top:10px;">
                 <?php 
-        wp_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
+        paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
         ?>
                 <textarea name="paintops_decline_reason" rows="2" placeholder="Optional: mind telling us why? (price, timing, went another way...)" style="width:100%;box-sizing:border-box;padding:10px;font-size:14px;border:1px solid #ccc;border-radius:6px;"></textarea>
                 <button type="submit" name="paintops_decline_quote" value="1" style="margin-top:8px;background:#fff;color:#a05252;border:1px solid #d8b4b4;padding:8px 16px;font-size:13px;border-radius:6px;cursor:pointer;">Decline this <?php 

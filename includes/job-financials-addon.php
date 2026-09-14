@@ -729,7 +729,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
 
             <div class="po-expense-grid">
             <p>
-                <label><strong>Vendor</strong></label><br>
+                <label for="workerVendorSelect"><strong>Vendor</strong></label><br>
                 <select name="worker_expense_vendor" id="workerVendorSelect" class="cs-vendor-select">
                     <option value="">Select vendor</option>
                     <?php 
@@ -749,7 +749,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     selected( $sticky_vendor_sel, '__new__' );
     ?>>+ New Vendor</option>
                 </select>
-                <input type="text" name="worker_expense_vendor_other" id="workerVendorOther" placeholder="New vendor name" value="<?php 
+                <input type="text" name="worker_expense_vendor_other" id="workerVendorOther" placeholder="New vendor name" aria-label="New vendor name" value="<?php 
     echo esc_attr( $sticky_vendor_other );
     ?>" style="display:<?php 
     echo esc_attr( ( $sticky_vendor_sel === '__new__' ? '' : 'none' ) );
@@ -759,7 +759,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     ?>;color:#8a5a00;background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;margin-top:6px;font-size:13px;">&#9981; Looks like fuel. Fuel goes in the Vehicle Log, not on jobs; hand the receipt to the office, or tick &ldquo;Not vehicle fuel&rdquo; below if this really is a job expense.</span>
             </p>
             <p>
-                <label><strong>Category</strong></label><br>
+                <label for="workerCategorySelect"><strong>Category</strong></label><br>
                 <select name="worker_expense_category" id="workerCategorySelect">
                     <?php 
     foreach ( $expense_category_options as $option ) {
@@ -777,13 +777,13 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
                 </select>
             </p>
             <p>
-                <label><strong>Amount</strong></label><br>
+                <label for="workerAmountInput"><strong>Amount</strong></label><br>
                 <input type="text" name="worker_expense_amount" id="workerAmountInput" inputmode="decimal" placeholder="0.00" value="<?php 
     echo esc_attr( $sticky_amount );
     ?>">
             </p>
             <p>
-                <label><strong>Date of Receipt</strong></label><br>
+                <label for="workerDateInput"><strong>Date of Receipt</strong></label><br>
                 <input type="date" name="worker_expense_date" id="workerDateInput" value="<?php 
     echo esc_attr( ( $sticky_date !== '' ? $sticky_date : current_time( 'Y-m-d' ) ) );
     ?>">

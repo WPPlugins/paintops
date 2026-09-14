@@ -38,9 +38,9 @@ function paintops_add_meta_boxes() {
 add_action('add_meta_boxes', 'paintops_add_meta_boxes');
 
 function paintops_url_meta_box($post) {
-    wp_nonce_field('paintops_save_resource_url', 'paintops_resource_nonce');
+    paintops_nonce_field('paintops_save_resource_url', 'paintops_resource_nonce');
     $value = get_post_meta($post->ID, '_paintops_resource_url', true);
-    echo '<input type="url" name="rl_url" style="width:100%" value="' . esc_attr($value) . '" required />';
+    echo '<input type="url" name="rl_url" style="width:100%" value="' . esc_attr($value) . '" aria-label="Resource URL" required />';
 }
 
 function paintops_save_meta_box_data($post_id) {
@@ -138,6 +138,68 @@ function paintops_seed_default_resources(): void {
 }
 
 /**
+ * One-time cleanup of the "12 Mistakes That Loose Sales" seed typo
+ * (Mike 2026-09-14).
+ *
+ * The seed array above has said "Lose" for a while, so a NEW install has
+ * only ever had the correct title (verified on a clean install: 10 seeded
+ * resources, correct spelling). But paintops_seed_default_resources() is
+ * gated by the paintops_resources_seeded option and never re-runs, so a
+ * site seeded BEFORE the array was corrected still carries the misspelled
+ * row, and a site that somehow seeded twice carries both.
+ *
+ * This is deliberately narrow. It only ever touches a paintops_resource
+ * whose title is EXACTLY the old misspelling, so a resource the owner
+ * added or renamed themselves is never in scope:
+ *   - if a correctly spelled row already exists, the misspelled one is
+ *     moved to TRASH, not force-deleted, so it is recoverable;
+ *   - otherwise the title is corrected in place, which keeps the post id,
+ *     its URL meta and its position in the list.
+ *
+ * Runs once per site, gated by paintops_resources_typo_fixed, from
+ * paintops_install(), which re-runs on every version bump.
+ */
+function paintops_fix_resource_title_typo(): void {
+    if (get_option('paintops_resources_typo_fixed')) {
+        return;
+    }
+
+    $wrong   = '12 Mistakes That Loose Sales';
+    $correct = '12 Mistakes That Lose Sales';
+
+    $all = get_posts([
+        'post_type'        => 'paintops_resource',
+        'post_status'      => 'any',
+        'numberposts'      => -1,
+        'suppress_filters' => false,
+    ]);
+
+    $bad = [];
+    $has_correct = false;
+    foreach ($all as $post) {
+        $title = trim((string) $post->post_title);
+        if ($title === $wrong) {
+            $bad[] = $post;
+        } elseif ($title === $correct && $post->post_status !== 'trash') {
+            $has_correct = true;
+        }
+    }
+
+    foreach ($bad as $post) {
+        if ($has_correct) {
+            wp_trash_post($post->ID);
+        } else {
+            wp_update_post(['ID' => $post->ID, 'post_title' => $correct]);
+            // Only the FIRST one is promoted to the correct title; if a site
+            // somehow holds several, the rest are duplicates of it.
+            $has_correct = true;
+        }
+    }
+
+    update_option('paintops_resources_typo_fixed', 1);
+}
+
+/**
  * One-time rebrand of existing resource-link titles from "PaintOps" to
  * "PaintClarity" (Mike 2026-09-12). New installs already seed PaintClarity
  * titles (see the defaults above); this catches sites whose resource links
@@ -222,9 +284,9 @@ function paintops_display_resources() {
     if (current_user_can('manage_options')) {
         $output .= '<button type="button" onclick="document.getElementById(\'rl-admin-form\').classList.toggle(\'hidden\');" class="paintops-btn paintops-btn-primary" style="margin-top:20px;margin-bottom:10px;">+ New Resource</button>';
         $output .= '<div id="rl-admin-form" class="hidden rl-admin-form-card"><form method="POST">';
-        $output .= wp_nonce_field('paintops_add_resource', 'paintops_resource_form_nonce', true, false);
-        $output .= '<input type="text" name="rl_title" placeholder="Title" required />';
-        $output .= '<input type="url" name="rl_url" placeholder="https://example.com" required />';
+        $output .= paintops_nonce_field('paintops_add_resource', 'paintops_resource_form_nonce', true, false);
+        $output .= '<input type="text" name="rl_title" placeholder="Title" aria-label="Resource title" required />';
+        $output .= '<input type="url" name="rl_url" placeholder="https://example.com" aria-label="Resource URL" required />';
         $output .= '<button type="submit" class="paintops-btn paintops-btn-primary" name="rl_submit_url" style="margin-top:6px;">Add Resource</button>';
         $output .= '</form></div>';
     }
@@ -321,12 +383,12 @@ genBtn.addEventListener('click',function(){
         $output .= '<input type="hidden" name="resources" value="1" />';
     }
 
-    $output .= '<input type="text" name="rl_search" value="' . esc_attr($search_term) . '" placeholder="Search resources..." />';
-    $output .= '<select name="rl_orderby">';
+    $output .= '<input type="text" name="rl_search" value="' . esc_attr($search_term) . '" placeholder="Search resources..." aria-label="Search resources" />';
+    $output .= '<select name="rl_orderby" aria-label="Sort by">';
     $output .= '<option value="date"' . selected($orderby, 'date', false) . '>Date</option>';
     $output .= '<option value="title"' . selected($orderby, 'title', false) . '>Title</option>';
     $output .= '</select>';
-    $output .= '<select name="rl_order">';
+    $output .= '<select name="rl_order" aria-label="Sort direction">';
     $output .= '<option value="DESC"' . selected($order, 'DESC', false) . '>Descending</option>';
     $output .= '<option value="ASC"' . selected($order, 'ASC', false) . '>Ascending</option>';
     $output .= '</select>';

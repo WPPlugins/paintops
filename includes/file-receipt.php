@@ -61,7 +61,7 @@ $fr_expenses_url = paintops_admin_url(['expenses' => 1]);
                 <p style="color:var(--po-text-muted,#777);margin:0;">No jobs yet. Create one from <strong>New Request</strong> first.</p>
             <?php else : ?>
                 <p style="margin:0 0 8px;">
-                    <input type="text" id="frJobSearch" placeholder="Search jobs by customer or title..." style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--po-line,#e3e6ea);border-radius:8px;">
+                    <input type="text" id="frJobSearch" placeholder="Search jobs by customer or title..." aria-label="Search jobs by customer or title" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--po-line,#e3e6ea);border-radius:8px;">
                 </p>
                 <div id="frJobList" style="border:1px solid var(--po-line,#e3e6ea);border-radius:10px;overflow:hidden;max-height:360px;overflow-y:auto;">
                     <?php foreach ($fr_jobs as $j) :

@@ -170,7 +170,7 @@ function paintops_render_directions_widget(array $item): string {
     ob_start();
     ?>
     <span class="pv-dir-wrap">
-        <a class="pv-dir-main" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_kses(paintops_action_icon('directions'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Directions</a><a href="#" class="pv-dir-gear" title="Choose maps app" aria-label="Choose maps app" onclick="paintopsDirToggle('<?php echo esc_js($dom); ?>');return false;"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></a>
+        <a class="pv-dir-main" href="<?php echo esc_url($item['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo wp_kses(paintops_action_icon('directions'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Directions</a><button type="button" class="pv-dir-gear" title="Choose maps app" aria-label="Choose maps app" aria-haspopup="true" aria-expanded="false" onclick="paintopsDirToggle('<?php echo esc_js($dom); ?>');return false;"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></button>
         <span id="<?php echo esc_attr($dom); ?>" class="pv-dir-menu">
             <?php foreach ($menu as $m):
                 $is_cur = ((string) $m['provider'] === $current); ?>
@@ -433,7 +433,7 @@ function paintops_build_job_actions_group(object $row, array $only_keys, string 
     ob_start();
     ?>
     <?php paintops_enqueue_script('po-toggles'); ?>
-    <a href="#" class="pv-more-toggle<?php echo $active_inside ? ' po-act-active' : ''; ?>" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr('Hide ' . $menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>"><?php echo wp_kses(paintops_action_icon('more'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></a>
+    <button type="button" class="pv-more-toggle<?php echo $active_inside ? ' po-act-active' : ''; ?>" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr('Hide ' . $menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>" aria-expanded="false" aria-controls="<?php echo esc_attr($dom_id); ?>"><?php echo wp_kses(paintops_action_icon('more'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></button>
     <?php
     $toggle = ob_get_clean();
 
@@ -685,7 +685,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         $pvConfirm = $pvCompleteIsOn ? 'Mark this job as NOT complete?' : 'Mark this job complete?';
         $pvTitle = $pvCompleteIsOn ? 'Click to mark as not complete' : 'Click to mark complete';
         $isCompleted = '<form method="post" action="' . esc_url(paintops_admin_url(['viewEid' => (int) $row->id])) . '" style="display:inline;margin:0;" onsubmit="return confirm(' . esc_attr(wp_json_encode($pvConfirm)) . ');">'
-            . wp_nonce_field('paintops_toggle_complete_' . (int) $row->id, 'paintops_toggle_nonce', true, false)
+            . paintops_nonce_field('paintops_toggle_complete_' . (int) $row->id, 'paintops_toggle_nonce', true, false)
             . '<button type="submit" name="paintopsToggleComplete" value="1" class="job-badge ' . $pvCompleteClass . '" style="margin-left:8px;vertical-align:middle;cursor:pointer;border:none;font-family:inherit;" title="' . esc_attr($pvTitle) . '">' . $pvCompleteLabel . '</button>'
             . '</form>';
     } elseif ((int) $row->jobType === 2) {
@@ -909,7 +909,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         // re-checked there via the route's own gate).
     ?>
     <form method="post" style="margin:10px 0 4px;" onsubmit="return confirm('Mark this job complete? The office will be notified.');">
-        <?php wp_nonce_field('paintops_worker_complete_' . (int) $row->id, 'paintops_worker_complete_nonce'); ?>
+        <?php paintops_nonce_field('paintops_worker_complete_' . (int) $row->id, 'paintops_worker_complete_nonce'); ?>
         <input type="hidden" name="job_id" value="<?php echo (int) $row->id; ?>">
         <button type="submit" name="paintops_worker_complete" value="1" class="paintops-btn paintops-btn-primary">&#10003; Mark Job Complete</button>
     </form>
@@ -925,7 +925,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         // (customer-payments.php).
     ?>
     <form method="post" style="margin:10px 0 4px;display:inline-block;">
-        <?php wp_nonce_field('paintops_mark_won_action', 'paintops_mark_won_nonce'); ?>
+        <?php paintops_nonce_field('paintops_mark_won_action', 'paintops_mark_won_nonce'); ?>
         <input type="hidden" name="job_id" value="<?php echo (int) $row->id; ?>">
         <button type="submit" name="paintops_mark_won" value="1" class="paintops-btn paintops-btn-primary">&#10003; Mark as Won, convert to Job</button>
     </form>
@@ -936,7 +936,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
           // win stamp cleared; the record drops into the board's Not Won
           // drawer, where it can be revived later. ?>
     <form method="post" style="margin:10px 0 4px 6px;display:inline-block;" onsubmit="return confirm('Mark this as Not Won? It moves to the Not Won drawer on the Job Board, where it can be revived later.');">
-        <?php wp_nonce_field('paintops_mark_not_won_action', 'paintops_mark_not_won_nonce'); ?>
+        <?php paintops_nonce_field('paintops_mark_not_won_action', 'paintops_mark_not_won_nonce'); ?>
         <input type="hidden" name="job_id" value="<?php echo (int) $row->id; ?>">
         <button type="submit" name="paintops_mark_not_won" value="1" class="paintops-btn paintops-btn-secondary">Mark as Not Won</button>
     </form>
@@ -1073,7 +1073,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         <div class="pv-mn-display"<?php echo wp_kses($hasMasterNotes ? '' : ' style="color:var(--po-text-muted,#888);"', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>><?php echo wp_kses($hasMasterNotes ? nl2br(esc_html($masterNotesRaw)) : ($is_staff ? esc_html($mnEmptyPrompt) : ''), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
         <?php if ($is_staff): ?>
         <div class="pv-mn-editor" style="display:none;margin-top:8px;">
-            <textarea class="pv-mn-textarea" rows="6" style="width:100%;box-sizing:border-box;" placeholder="Materials & supplies, gate/door code, parking, pets, quiet hours, etc."><?php echo esc_textarea($masterNotesRaw); ?></textarea>
+            <textarea class="pv-mn-textarea" rows="6" aria-label="Master notes for this job" style="width:100%;box-sizing:border-box;" placeholder="Materials & supplies, gate/door code, parking, pets, quiet hours, etc."><?php echo esc_textarea($masterNotesRaw); ?></textarea>
             <p style="margin:8px 0 0;"><button type="button" class="paintops-btn paintops-btn-primary pv-mn-save">Save Notes</button> <button type="button" class="paintops-btn paintops-btn-secondary pv-mn-cancel">Cancel</button> <span class="pv-mn-status" style="margin-left:8px;font-size:13px;"></span></p>
         </div>
         <?php endif; ?>
@@ -1405,7 +1405,8 @@ function paintops_render_worker_home(int $user_id): string {
             . 'When the office assigns you to a job, it will show up here (and you\'ll get an email the day before with the details).</p>';
     }
 
-    return '<div class="job-form"><h2 class="po-screen-title" style="margin-top:0;">My Jobs</h2>' . $body . '</div>';
+    $po_t = paintops_screen_title_tag();
+    return '<div class="job-form"><' . $po_t . ' class="po-screen-title" style="margin-top:0;">My Jobs</' . $po_t . '>' . $body . '</div>';
 }
 
 /**
@@ -1434,7 +1435,8 @@ function paintops_render_worker_hours(int $user_id): string {
 
     $currency = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
 
-    $out = '<div class="job-form"><h2 class="po-screen-title" style="margin-top:0;">My Hours</h2>';
+    $po_t = paintops_screen_title_tag();
+    $out = '<div class="job-form"><' . $po_t . ' class="po-screen-title" style="margin-top:0;">My Hours</' . $po_t . '>';
 
     if (!$rows) {
         $out .= '<p style="color:var(--po-text-muted,#667581);">No hours logged in the last 12 weeks. Hours show up here when you check in and out with the Time Clock on a job (or when the office logs them for you).</p></div>';

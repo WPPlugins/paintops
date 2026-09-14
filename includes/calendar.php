@@ -357,7 +357,7 @@ $calendar .= "</div></div></div>";
 // linking anywhere, clicking it just reloaded the current page.
 $paintops_timeoff_url = esc_url(paintops_admin_url(['timeOff' => 1]));
 $calendarFeedUrlEsc = esc_attr(function_exists('paintops_calendar_feed_url') ? paintops_calendar_feed_url() : '');
-$calendarRegenNonce = wp_nonce_field('paintops_regen_calendar_token_action', '_wpnonce', true, false);
+$calendarRegenNonce = paintops_nonce_field('paintops_regen_calendar_token_action', '_wpnonce', true, false);
 // Calendar screen CSS (assets/css/calendar.css) and the mobile
 // scroll-to-today script (assets/js/calendar.js) through the enqueue
 // APIs (wp.org review 2026-07); both were literal <style>/<script>
@@ -382,7 +382,7 @@ echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), pa
   <summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--po-accent, #4682B4);display:inline-flex;align-items:center;gap:6px;"><span class="dashicons dashicons-calendar-alt" aria-hidden="true" style="font-size:18px;width:18px;height:18px;"></span>Subscribe to this calendar (Google, Apple, Outlook)</summary>
   <div style="margin-top:10px;padding:14px;background:#f5f5f5;border-radius:6px;">
     <p style="margin-top:0;">Paste this link into your calendar app's "Subscribe by URL" / "Add calendar from URL" option to see every job and quote on your own phone or computer calendar. It's read-only, and most calendar apps only check for updates every few hours, that's a limit of how subscribed calendars work, not something PaintClarity controls.</p>
-    <input type="text" readonly value="<?php echo esc_attr(function_exists('paintops_calendar_feed_url') ? paintops_calendar_feed_url() : ''); ?>" onclick="this.select();" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:10px;">
+    <input type="text" readonly aria-label="Calendar feed URL" value="<?php echo esc_attr(function_exists('paintops_calendar_feed_url') ? paintops_calendar_feed_url() : ''); ?>" onclick="this.select();" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:10px;">
     <form method="post" onsubmit="return confirm('Regenerating will break this link for anyone already subscribed to it. Continue?');" style="margin:0;">
       <?php echo wp_kses($calendarRegenNonce, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
       <button type="submit" name="paintops_regen_calendar_token" value="1" class="paintops-btn paintops-btn-secondary">Generate a new link</button>

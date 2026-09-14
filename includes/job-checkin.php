@@ -357,13 +357,13 @@ function paintops_render_job_checkin_box(int $job_id): string {
                 (<?php echo esc_html($elapsed_label); ?> so far).
             </p>
             <form method="post" style="margin:10px 0 0;" data-paintops-timeclock="<?php echo esc_attr((string) $job_id); ?>">
-                <?php wp_nonce_field('paintops_job_checkin_' . $job_id, 'paintops_job_checkin_nonce'); ?>
+                <?php paintops_nonce_field('paintops_job_checkin_' . $job_id, 'paintops_job_checkin_nonce'); ?>
                 <button type="submit" name="paintops_job_checkout" value="1" class="paintops-btn paintops-btn-primary" style="min-width:200px;">Check Out</button>
             </form>
         <?php else: ?>
             <p style="color:#777;font-size:13px;margin:6px 0;">Tap Check In when you arrive and Check Out when you leave, your hours are logged to this job automatically.</p>
             <form method="post" style="margin:10px 0 0;" data-paintops-timeclock="<?php echo esc_attr((string) $job_id); ?>">
-                <?php wp_nonce_field('paintops_job_checkin_' . $job_id, 'paintops_job_checkin_nonce'); ?>
+                <?php paintops_nonce_field('paintops_job_checkin_' . $job_id, 'paintops_job_checkin_nonce'); ?>
                 <button type="submit" name="paintops_job_checkin" value="1" class="paintops-btn paintops-btn-primary" style="min-width:200px;">Check In</button>
             </form>
         <?php endif; ?>

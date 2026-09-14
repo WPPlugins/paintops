@@ -252,7 +252,7 @@ elseif ($getAction=='create'){
 	// Generate results to edit
 	if (isset($_GET['editEid'])){
 		$getEditId = intval ($_GET['editEid']);
-		$formAction = "<input type=\"hidden\" name=\"editestId\" value=\"$getEditId\">" . wp_nonce_field('paintops_save_estimate', 'paintops_estimate_nonce', true, false);
+		$formAction = "<input type=\"hidden\" name=\"editestId\" value=\"$getEditId\">" . paintops_nonce_field('paintops_save_estimate', 'paintops_estimate_nonce', true, false);
 		$submitName = "Update Job";
 		$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table('estimates'), $getEditId));
 
@@ -269,7 +269,7 @@ elseif ($getAction=='create'){
 		}
 	}
 	else{
-		$formAction = "<input type=\"hidden\" name=\"csaction\" value=\"addEstimate\">" . wp_nonce_field('paintops_save_estimate', 'paintops_estimate_nonce', true, false);
+		$formAction = "<input type=\"hidden\" name=\"csaction\" value=\"addEstimate\">" . paintops_nonce_field('paintops_save_estimate', 'paintops_estimate_nonce', true, false);
 		$submitName = "Add Quote or Bid";
 	}
 
@@ -785,7 +785,8 @@ This <?php echo esc_html(strtolower($recordWord)); ?> is a firm, binding price o
 <p style="margin:8px 0 20px;color:#555;"><?php echo wp_kses($reqWorkersFormTip, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p>
 <?php endif; ?>
 
-<h2 class="po-screen-title" style="margin-top:0;"><?php echo wp_kses((isset($getEditId) && $getEditId) ? "Edit {$recordWord} #" . (int) $getEditId : "New {$recordWord}", paintops_kses_allowed_html(), paintops_kses_protocols()); ?></h2>
+<?php $po_et = paintops_screen_title_tag(); ?>
+<<?php echo esc_attr($po_et); ?> class="po-screen-title" style="margin-top:0;"><?php echo esc_html((isset($getEditId) && $getEditId) ? "Edit {$recordWord} #" . (int) $getEditId : "New {$recordWord}"); ?></<?php echo esc_attr($po_et); ?>>
 
 <?php
 // Only for the "new quote for this job" case, editing an existing
@@ -1202,7 +1203,7 @@ if (stripos($jobCatN1, 'quote') === false && stripos($jobCatN1, 'estimate') === 
 
 		  
 if (!isset($_POST['send_email'])) {
-	$send_email_nonce_field = wp_nonce_field('paintops_send_quote_email', 'paintops_send_quote_email_nonce', true, false);
+	$send_email_nonce_field = paintops_nonce_field('paintops_send_quote_email', 'paintops_send_quote_email_nonce', true, false);
 	$company = paintops_company_profile();
 	$companyWebsiteHost = preg_replace('#^https?://#', '', rtrim($company['website'], '/'));
 
@@ -1675,7 +1676,18 @@ if (!empty($d_jobID)){
 			<?php else : ?>
 				<a href="<?php echo paintops_href(['viewEid' => (int) $d_jobID]); ?>" class="paintops-back-link"><span class="dashicons dashicons-arrow-left-alt2" aria-hidden="true"></span>View <?php echo esc_html($d_recordLabel); ?></a>
 			<?php endif; ?>
-			<div class="paintops-quote-toolbar" style="max-width:700px;margin:24px auto 0;">
+			<?php
+			// 2026-09-13 audit, B3/B4: this screen had no standardized title
+			// and no top-level heading. It sits ABOVE #printableArea, and the
+			// print rules in estimates-quote-view.css hide everything outside
+			// that container, so it never prints.
+			// It is deliberately OUTSIDE .paintops-quote-toolbar (which is a
+			// centered 700px column matching the paper below it) so the page
+			// title lines up with every other screen's title instead of
+			// floating in the middle of the page.
+			echo wp_kses(paintops_screen_title($d_docWord . ' #' . (int) $viewID), paintops_kses_allowed_html(), paintops_kses_protocols());
+			?>
+			<div class="paintops-quote-toolbar" style="max-width:700px;margin:0 auto;">
 				<?php if ($statusBadgesHtml !== '') : ?>
 					<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;"><?php echo wp_kses($statusBadgesHtml, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
 				<?php endif; ?>
@@ -1713,7 +1725,7 @@ if (!empty($d_jobID)){
 					<a href="#" onclick="printQuoteWithFilename();return false;"><span class="dashicons dashicons-printer" aria-hidden="true"></span>Print / PDF</a>
 					<?php if (count($moreItems) > 1) : ?>
 						<?php paintops_enqueue_script('po-toggles'); ?>
-						<a href="#" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="Hide More Actions" data-closed-label="More Actions"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></a>
+						<button type="button" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="Hide More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php echo esc_attr($quoteMoreId); ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></button>
 					<?php else : ?>
 						<?php // Only one action left (Replace Quote): no dropdown, show
 						// it right in the quick-actions row (Mike 2026-09-10). ?>
@@ -1740,8 +1752,29 @@ if (!empty($d_jobID)){
 			  <?php $company = paintops_company_profile(); ?>
 			  <div class="po-quote-header" style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #333; margin-bottom: 20px;">
 				<!-- Logo + Company Info -->
-				<div><a href="<?php echo esc_url($company['website']); ?>"><img style="max-width: 150px;" src="<?php echo esc_url($company['logo']); ?>" alt="<?php echo esc_attr($company['name']); ?>" style="float: left;"></a>
+				<div>
+				  <?php
+				  // Guard the logo the same way the other six company-logo outputs
+				  // do (job-invoices, job-financials-addon, customer-payments x2,
+				  // pro-expense-reports x2). Without a logo set in Company Profile
+				  // this used to emit <a href=""><img src="">, and an empty src makes
+				  // the browser re-request the current page and can print a broken
+				  // image box on the sheet the customer signs. This view is also the
+				  // Print / PDF source, so it is the one that matters most.
+				  // The tag also used to carry TWO style attributes; browsers honor
+				  // the first and ignore the second, so the float:left never applied.
+				  // It is dropped rather than merged, to keep this sheet rendering
+				  // exactly as it does today.
+				  if (!empty($company['logo'])) :
+					  $po_logo_img = '<img style="max-width: 150px;" src="' . esc_url((string) $company['logo']) . '" alt="' . esc_attr((string) $company['name']) . '">';
+					  if (!empty($company['website'])) {
+						  echo wp_kses('<a href="' . esc_url((string) $company['website']) . '">' . $po_logo_img . '</a>', paintops_kses_allowed_html(), paintops_kses_protocols());
+					  } else {
+						  echo wp_kses($po_logo_img, paintops_kses_allowed_html(), paintops_kses_protocols());
+					  }
+				  ?>
 				  <br>
+				  <?php endif; ?>
 				  <strong><?php echo esc_html($company['name']); ?></strong><br>
 				  <?php echo esc_html($company['address1']); ?><br>
 				  <?php echo esc_html($company['address2']); ?><br>

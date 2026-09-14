@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.0.301
+ * Version: 1.1.000
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.0.301' );
+    define( 'PAINTOPS_VERSION', '1.1.000' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -3770,6 +3770,9 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( function_exists( 'paintops_rebrand_resource_titles' ) ) {
             paintops_rebrand_resource_titles();
         }
+        if ( function_exists( 'paintops_fix_resource_title_typo' ) ) {
+            paintops_fix_resource_title_typo();
+        }
         update_option( 'paintops_db_version', PAINTOPS_VERSION );
     }
 
@@ -4636,12 +4639,17 @@ if ( function_exists( 'paintops_fs' ) ) {
      * classes not on that list would still print it, and (via the
      * section-label filters above) it would exactly duplicate the app's own
      * screen heading. This script hides any H1 whose text is exactly the
-     * current section label. That can only be the theme's injected title:
-     * the app's own headings are H2s, or H1s with different text (the
-     * calendar's "July 2026", job view's "Job #12 ...", the financials
-     * coversheet). Keep it that way, never add an app H1 whose text equals
-     * paintops_current_section_label() for its route. The document <title>
-     * is unaffected.
+     * current section label.
+     *
+     * IMPORTANT (2026-09-13 audit, B4): the app's screen titles are now H1
+     * in shell / chrome-hidden mode (see paintops_screen_title_tag() in
+     * manage-jobs.php), and their text IS the section label, so a plain
+     * text match would hide the app's own heading, which is exactly what
+     * happened the first time this was changed. The match therefore SKIPS
+     * anything the app renders itself, identified by class. Any future app
+     * heading must carry .po-screen-title (or be added to the skip list
+     * below) or it will disappear on every route whose label it matches.
+     * The document <title> is unaffected.
      */
     function paintops_hide_theme_title_dup() : void {
         if ( is_admin() || !function_exists( 'paintops_is_app_page_request' ) || !paintops_is_app_page_request() ) {
@@ -4657,9 +4665,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         var lbl = <?php 
         echo wp_json_encode( $label );
         ?>;
+        var mine = '.po-screen-title, .job-title, .paintops-app-title';
         function run(){
             var h1s = document.querySelectorAll('h1');
             for (var i = 0; i < h1s.length; i++) {
+                if (h1s[i].matches && h1s[i].matches(mine)) { continue; }
                 if (h1s[i].textContent.trim() === lbl) {
                     h1s[i].style.display = 'none';
                 }
@@ -5208,7 +5218,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         echo '</table>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_recreate_page_action' );
+        paintops_nonce_field( 'paintops_recreate_page_action' );
         echo '<p><button type="submit" name="paintops_recreate_page" value="1" class="button">Check / Recreate App Page</button></p>';
         echo '</form>';
         $close_entry();
@@ -5253,7 +5263,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $open_entry( $st_maps, 'Google Maps key', ( $maps_set ? 'Configured' : 'Optional, not set' ) );
         echo '<p class="description">Powers address autocomplete, embedded maps, and geocoding. Directions work without it. <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener noreferrer">Get / manage a key</a> and restrict it to your site\'s domain.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_maps_key_action' );
+        paintops_nonce_field( 'paintops_save_maps_key_action' );
         echo '<table class="form-table" role="presentation"><tr><th scope="row"><label for="paintops_maps_api_key">API Key</label></th><td>';
         echo '<input type="text" id="paintops_maps_api_key" name="paintops_maps_api_key" class="regular-text" value="' . esc_attr( paintops_maps_api_key() ) . '">';
         echo '</td></tr></table>';
@@ -5264,7 +5274,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $open_entry( $st_notif, 'Job notifications', ( $notif_on ? 'On' : 'Off' ) );
         echo '<p class="description">Sends each assigned Painter/Helper a "job starts tomorrow" reminder email the day before, with the job address, customer, and time.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_notifications_enabled_action' );
+        paintops_nonce_field( 'paintops_save_notifications_enabled_action' );
         echo '<p><label><input type="checkbox" name="notifications_enabled" value="1"' . checked( $notif_on, true, false ) . '> Send job reminder notifications</label></p>';
         echo '<p><button type="submit" name="paintops_save_notifications_enabled" value="1" class="button button-primary">Save</button></p>';
         echo '</form>';
@@ -5275,7 +5285,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<p class="description">Notifications also run once a day via WP-Cron (when the setting above is on). On a low-traffic site WP-Cron can be unreliable, so you can optionally point an external uptime/cron service at this URL as a backup trigger. Keep it private: anyone with this exact URL (including the token) can trigger it.</p>';
         echo wp_kses( '<p><code>' . esc_html( $notif_url ) . '</code></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_regen_token_action' );
+        paintops_nonce_field( 'paintops_regen_token_action' );
         echo '<p><button type="submit" name="paintops_regen_token" value="1" class="button" onclick="return confirm(\'This invalidates the current URL. Continue?\');">Regenerate Token</button></p>';
         echo '</form>';
         $close_entry();
@@ -5300,7 +5310,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             }
         }
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_send_test_email_action' );
+        paintops_nonce_field( 'paintops_send_test_email_action' );
         echo '<p><button type="submit" name="paintops_send_test_email" value="1" class="button">Send Test Email</button></p>';
         echo '</form>';
         $close_entry();
@@ -5511,7 +5521,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Appearance' . paintops_settings_summary_right( esc_html( implode( ', ', $appearance_meta ) ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">How the app looks for everyone on the team: color theme, menu style, and whether your site\'s header and footer wrap the app page. Customer-facing quote pages keep their own clean look and are not affected.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_appearance_action' );
+        paintops_nonce_field( 'paintops_save_appearance_action' );
         if ( $app_themes ) {
             echo '<h3 style="margin:18px 0 4px;">Theme</h3>';
             echo '<p class="description">The app\'s color scheme and styling, applies to the whole PaintClarity app (nav, cards, forms, Job Board).</p>';
@@ -5620,7 +5630,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                     echo '<tr><th scope="row" style="font-weight:400;">' . esc_html( $h['label'] ) . '</th><td>';
                     echo wp_kses( '<span style="display:inline-block;min-width:190px;color:#50575e;">' . $when . $yearNote . '</span> ', paintops_kses_allowed_html(), paintops_kses_protocols() );
                     echo '<form method="post" style="display:inline;">';
-                    wp_nonce_field( 'paintops_save_holidays_action' );
+                    paintops_nonce_field( 'paintops_save_holidays_action' );
                     echo '<input type="hidden" name="paintops_holiday_action" value="remove">';
                     echo '<input type="hidden" name="holiday_index" value="' . esc_attr( (string) $i ) . '">';
                     echo '<button type="submit" class="button-link" style="color:#b32d2e;">Remove</button>';
@@ -5633,7 +5643,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // One-click US presets (Thanksgiving, Memorial Day, etc.).
             echo '<h4 style="margin:16px 0 6px;">Quick add (US holidays)</h4>';
             echo '<form method="post" style="margin-bottom:6px;">';
-            wp_nonce_field( 'paintops_save_holidays_action' );
+            paintops_nonce_field( 'paintops_save_holidays_action' );
             echo '<input type="hidden" name="paintops_holiday_action" value="preset">';
             echo '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
             foreach ( paintops_us_holiday_presets() as $pkey => $pdef ) {
@@ -5644,7 +5654,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // Add your own, fixed date OR a floating "Nth weekday of month" rule.
             echo '<h4 style="margin:16px 0 6px;">Add your own</h4>';
             echo '<form method="post" id="paintops-add-holiday">';
-            wp_nonce_field( 'paintops_save_holidays_action' );
+            paintops_nonce_field( 'paintops_save_holidays_action' );
             echo '<input type="hidden" name="paintops_holiday_action" value="add">';
             echo '<table class="form-table" role="presentation">';
             echo '<tr><th scope="row"><label for="holiday_label">Label</label></th><td><input type="text" id="holiday_label" name="holiday_label" class="regular-text" placeholder="e.g. Independence Day" required></td></tr>';
@@ -6197,7 +6207,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // Company profile form.
         echo wp_kses( '<details class="paintops-settings-section"><summary>Company Profile' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_company_profile_action' );
+        paintops_nonce_field( 'paintops_save_company_profile_action' );
         echo '<table class="form-table" role="presentation">';
         echo '<tr><th scope="row"><label for="company_name">Company Name</label></th><td><input type="text" id="company_name" name="company_name" class="regular-text" placeholder="Your Company Name, LLC" value="' . esc_attr( $profile['name'] ) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page customers open to accept/pay.</p></td></tr>';
         echo '<tr><th scope="row"><label for="company_address1">Address Line 1</label></th><td><input type="text" id="company_address1" name="company_address1" class="regular-text" placeholder="123 Main St, Ste 100" value="' . esc_attr( $profile['address1'] ) . '"><p class="description">Shown with Address Line 2 below it on the PDF quote header and the public quote page.</p></td></tr>';
@@ -6247,7 +6257,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Quote &amp; Invoice Branding' . paintops_settings_summary_right( esc_html( $branding_meta ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">If you\'d like to support PaintClarity, you can show a small <strong>' . esc_html( paintops_powered_by_label() ) . ' &middot; paintclarity.com</strong> credit at the bottom of your customer quotes and invoices (the printable/PDF documents, the public quote and invoice pages, and the quote/invoice emails). It stays off unless you turn it on here.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_branding_action' );
+        paintops_nonce_field( 'paintops_save_branding_action' );
         echo '<p><label><input type="checkbox" name="paintops_show_powered_by" value="1"' . checked( $branding_shown, true, false ) . '> Show the &ldquo;' . esc_html( paintops_powered_by_label() ) . '&rdquo; credit on customer quotes and invoices</label></p>';
         echo '<p class="description">Your Company Profile branding (logo, name, address) is unaffected either way.</p>';
         echo '<p><button type="submit" name="paintops_save_branding" value="1" class="button button-primary">Save</button></p>';
@@ -6256,7 +6266,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Pricing Rules' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">These drive the auto-filled ' . esc_html( strtolower( paintops_spelling( 'Labor', 'Labour' ) ) ) . ' cost suggestion, the itemized quote markup, and the deposit terms shown on quotes.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_pricing_action' );
+        paintops_nonce_field( 'paintops_save_pricing_action' );
         echo '<table class="form-table" role="presentation">';
         echo '<tr><th scope="row"><label for="labor_rate_per_day">' . esc_html( paintops_spelling( 'Labor', 'Labour' ) ) . ' rate (' . esc_html( paintops_currency_symbol() ) . ' / worker / day)</label></th><td><input type="number" step="1" min="0" id="labor_rate_per_day" name="labor_rate_per_day" value="' . esc_attr( (string) $rules['labor_rate_per_day'] ) . '"><p class="description">Used to pre-fill the suggested ' . esc_html( strtolower( paintops_spelling( 'Labor', 'Labour' ) ) ) . ' cost line on a new estimate (days &times; workers &times; this rate). You can still edit that line by hand before sending.</p></td></tr>';
         echo '<tr><th scope="row"><label for="markup_percent">Itemized quote markup (%)</label></th><td><input type="number" step="1" min="0" id="markup_percent" name="markup_percent" value="' . esc_attr( (string) $rules['markup_percent'] ) . '"><p class="description">Applied on top of the itemized subtotal to suggest a quote total on the New/Edit Quote screen\'s calculator.</p></td></tr>';
@@ -6289,7 +6299,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // every card in a row to match the tallest one, so the button
             // lines up horizontally across cards too, not just within one.
             echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;background:#fff;width:220px;display:flex;flex-direction:column;">';
-            wp_nonce_field( 'paintops_add_category_template_action' );
+            paintops_nonce_field( 'paintops_add_category_template_action' );
             echo '<input type="hidden" name="template_key" value="' . esc_attr( $template_key ) . '">';
             echo '<strong>' . esc_html( $template['name'] ) . '</strong>';
             echo '<p class="description" style="margin:4px 0 8px;flex:1 0 auto;">' . esc_html( wp_trim_words( wp_strip_all_tags( $template['standards'] ), 14 ) ) . '</p>';
@@ -6299,7 +6309,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '</div>';
         echo '<h3>Your Categories</h3>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_categories_action' );
+        paintops_nonce_field( 'paintops_save_categories_action' );
         $row_index = 0;
         foreach ( $categories as $id => $cat ) {
             $cat = paintops_normalize_job_category( $cat );
@@ -6422,7 +6432,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Job Classifications' . paintops_settings_summary_right( esc_html( (string) count( $classifications ) ) . ' classifications' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">A second, independent label from Job Category above, this describes the nature of how the job came about (routine repaint, new construction, a referral channel, storm/insurance work, etc.), used to break down profit by classification on the Profits page.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_job_classifications_action' );
+        paintops_nonce_field( 'paintops_save_job_classifications_action' );
         echo '<div class="paintops-settings-info"><strong>Where this shows up:</strong> as the "Job Classification" dropdown on the New Job/Quote form, and as the row label on the Profit By Job Classification report (Profits page) once a job with that classification has financials.</div>';
         foreach ( $classifications as $id => $label ) {
             echo '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">';
@@ -6448,7 +6458,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<h3>Scanned Terms</h3>';
         echo '<p class="description">While typing the quote wording, any of these words/phrases found will show a one-click suggestion to add its disclaimer to Exclusions.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_scope_terms_action' );
+        paintops_nonce_field( 'paintops_save_scope_terms_action' );
         foreach ( $scope_terms as $id => $term ) {
             $term_display = ( ($term['term'] ?? '') !== '' ? $term['term'] : '(untitled term)' );
             echo '<details class="paintops-settings-entry"><summary>' . esc_html( $term_display ) . '</summary><div class="paintops-settings-entry-body">';
@@ -6470,7 +6480,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<h3>Situational Clauses</h3>';
         echo '<p class="description">Shown as a checklist on the New/Edit Quote screen regardless of what\'s typed - check "Default on" for any clause you always want pre-filled into Exclusions on new quotes.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_scope_situational_action' );
+        paintops_nonce_field( 'paintops_save_scope_situational_action' );
         foreach ( $situational_clauses as $id => $clause ) {
             $clause_display = ( ($clause['label'] ?? '') !== '' ? $clause['label'] : '(untitled clause)' );
             $default_meta = ( !empty( $clause['default_on'] ) ? ' <span class="paintops-settings-entry-meta">Default on</span>' : '' );
@@ -6499,7 +6509,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Price List' . paintops_settings_summary_right( esc_html( (string) count( $price_list ) ) . ' items' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">A quick reference sheet, not a calculator - seeded with rough US national-average painting costs so there\'s something useful here on day one. These are pulled from the middle of a wide published range, and every market\'s labor rates differ, so treat them as a starting point and adjust to match your own pricing. Available as a quick popup on the New/Edit Quote screen.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_price_list_action' );
+        paintops_nonce_field( 'paintops_save_price_list_action' );
         foreach ( $price_list as $id => $item ) {
             echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:12px 16px;margin-bottom:10px;background:#fff;">';
             echo '<input type="hidden" name="price_id[]" value="' . esc_attr( (string) $id ) . '">';
@@ -6539,7 +6549,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<p class="description">Upload standing paperwork once (insurance certificate, standard contract terms, W-9, etc.) and it shows up as a one-click checkbox to attach on the Email This Quote form - no more digging up and re-attaching the same file by hand every time.</p>';
         if ( !empty( $documents ) ) {
             echo '<form method="post">';
-            wp_nonce_field( 'paintops_save_documents_action' );
+            paintops_nonce_field( 'paintops_save_documents_action' );
             foreach ( $documents as $id => $doc ) {
                 $doc_label = ( ($doc['label'] ?? '') !== '' ? $doc['label'] : '(untitled document)' );
                 echo '<div style="display:flex;align-items:center;gap:10px;border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;margin-bottom:8px;background:#fff;">';
@@ -6558,7 +6568,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         echo '<h4>Upload a Document</h4>';
         echo '<form method="post" enctype="multipart/form-data">';
-        wp_nonce_field( 'paintops_upload_document_action' );
+        paintops_nonce_field( 'paintops_upload_document_action' );
         echo '<table class="form-table" role="presentation">';
         echo '<tr><th scope="row" style="width:140px;"><label for="new_doc_label">Label</label></th><td><input type="text" id="new_doc_label" name="new_doc_label" class="regular-text" placeholder="e.g. Certificate of Insurance"></td></tr>';
         echo '<tr><th scope="row"><label for="new_doc_file">File</label></th><td><input type="file" id="new_doc_file" name="new_doc_file"></td></tr>';
@@ -6573,7 +6583,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"><summary>Follow-Up Templates' . paintops_settings_summary_right( '' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description">Used by the &ldquo;Send Follow-Up&rdquo; email and text actions on stale quotes. Placeholders: <code>{customer_name}</code>, <code>{business_name}</code>, <code>{quote_link}</code>.</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_followup_template_action' );
+        paintops_nonce_field( 'paintops_save_followup_template_action' );
         echo '<table class="form-table" role="presentation">';
         echo '<tr><th scope="row"><label for="followup_email_subject">Email subject</label></th><td><input type="text" id="followup_email_subject" name="followup_email_subject" class="regular-text" value="' . esc_attr( $followup['email_subject'] ) . '"></td></tr>';
         echo '<tr><th scope="row"><label for="followup_email_body">Email body</label></th><td><textarea id="followup_email_body" name="followup_email_body" rows="8" class="large-text">' . esc_textarea( $followup['email_body'] ) . '</textarea></td></tr>';
@@ -7061,7 +7071,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             echo wp_kses( '<p class="description">' . $result_note . '</p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
         }
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_workers_action' );
+        paintops_nonce_field( 'paintops_save_workers_action' );
         // Mobile scroll wrapper (2026-07-26).
         echo '<div style="overflow-x:auto;">';
         echo '<table class="widefat striped">';
@@ -7135,7 +7145,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<h3 style="margin:0 0 4px;">Option A: Add a New Painter/Helper</h3>';
         echo '<p class="description" style="margin:0 0 10px;">Creates their account with the Painter/Helper role and sends the app invite in one step, they get a single email with a set-password link that lands them in the app. (Adding people on the WordPress Users screen instead? Untick &ldquo;Send the new user an email&rdquo; there, then use Send app invite in the table above, so they are not asked to set a password twice.)</p>';
         echo '<form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">';
-        wp_nonce_field( 'paintops_add_worker_action' );
+        paintops_nonce_field( 'paintops_add_worker_action' );
         echo '<label style="display:block;font-size:12px;">Name<br><input type="text" name="new_worker_name" placeholder="e.g. Chris Ramirez" required style="width:180px;"></label>';
         echo '<label style="display:block;font-size:12px;">Email<br><input type="email" name="new_worker_email" placeholder="chris@example.com" required style="width:220px;"></label>';
         echo '<label style="display:block;font-size:12px;">Phone (optional)<br><input type="tel" name="new_worker_phone" placeholder="(555) 555-5555" style="width:150px;"></label>';
@@ -7174,7 +7184,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             $cid = ( $crew ? (int) $crew->id : 0 );
             $members = ( $crew ? paintops_crew_member_ids( $crew ) : [] );
             echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:8px;padding:14px 16px;margin:0 0 12px;background:#fff;max-width:720px;">';
-            wp_nonce_field( 'paintops_crew_action' );
+            paintops_nonce_field( 'paintops_crew_action' );
             echo '<input type="hidden" name="crew_id" value="' . (int) $cid . '">';
             echo '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">';
             echo '<input type="text" name="crew_name" value="' . esc_attr( $crew->name ?? '' ) . '" placeholder="Crew name" required style="flex:1 1 200px;">';
@@ -7210,7 +7220,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_tc_open ? ' open' : '' )) . '><summary>Time Clock' . paintops_settings_summary_right( ( $timeclock_on ? 'On' : 'Off' ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description" style="margin:0 0 10px;">The Time Clock lets staff and assigned Painters/Helpers Check In when they arrive at a job and Check Out when they leave, logging hours to the job automatically (it also works offline and syncs when back online).</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_timeclock_action' );
+        paintops_nonce_field( 'paintops_save_timeclock_action' );
         echo '<p style="margin:0 0 8px;"><label><input type="checkbox" name="paintops_timeclock_enabled" value="1"' . checked( $timeclock_on, true, false ) . '> Enable the per-job Time Clock (Check In / Check Out)</label></p>';
         echo '<p class="description" style="margin:0 0 10px;">When off, the Time Clock box is hidden from every job and no new check-ins can be recorded. Hours already logged stay put, and staff can still enter or correct hours by hand in Financials &amp; Profitability.</p>';
         echo '<p style="margin:0;"><button type="submit" name="paintops_save_timeclock" value="1" class="button button-primary">Save</button></p>';
@@ -7220,7 +7230,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_login_open ? ' open' : '' )) . '><summary>Team Login Duration' . paintops_settings_summary_right( ( $login_days > 0 ? esc_html( $login_days . ' days' ) : 'WP default' ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '<p class="description" style="margin:0 0 10px;">How long staff and Painter/Helpers stay logged in before WordPress asks them to sign in again. WordPress normally logs people out after 2 days (14 with "Remember Me"), which is a nuisance for a crew pulling up job details on their phones. This applies to each person the next time they log in - it doesn\'t extend sessions that already exist. Customer-facing quote links are unaffected (those never require a login).</p>';
         echo '<form method="post">';
-        wp_nonce_field( 'paintops_save_login_duration_action' );
+        paintops_nonce_field( 'paintops_save_login_duration_action' );
         echo '<p style="margin:0 0 8px;"><label for="paintops_login_duration_days"><strong>Stay logged in for</strong></label> ';
         echo '<select id="paintops_login_duration_days" name="paintops_login_duration_days">';
         foreach ( paintops_login_duration_choices() as $choice ) {

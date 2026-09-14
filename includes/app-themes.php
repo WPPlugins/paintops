@@ -456,11 +456,20 @@ body, body.paintops-app-canvas { background: #ededed; }
                 '--po-btn2-bg'         => '#ffffff',
                 '--po-positive'        => '#1e7e34',
                 '--po-negative'        => '#c0392b',
-                '--po-radius'          => '12px',
-                '--po-radius-sm'       => '10px',
-                '--po-radius-xs'       => '8px',
+                // (2026-09-13 visual pass) Were 12/10/8/20. A 12px card
+                // corner reads consumer; business software sits at 4-6px,
+                // which is what makes a panel look like a record rather
+                // than a widget. The pill radius stays for status chips,
+                // where a full round IS the convention.
+                '--po-radius'          => '6px',
+                '--po-radius-sm'       => '5px',
+                '--po-radius-xs'       => '4px',
                 '--po-radius-pill'     => '20px',
-                '--po-nav-bg'          => '#3D5A80',
+                // Structural navy. The rail, the phone bar and the classic
+                // app bar all read this. #293241 is the palette's deep
+                // charcoal navy; the steel blue #3D5A80 stays as --po-accent,
+                // i.e. reserved for things you can act on.
+                '--po-nav-bg'          => '#293241',
                 // Coral (#EE6C4D) active pill, the signature coastal pop.
                 // The nav normally puts WHITE text on the active pill, but
                 // white-on-coral is only 3.05:1; the css block below flips
@@ -483,8 +492,9 @@ body, body.paintops-app-canvas { background: #ededed; }
             // body-prefixed selector outguns the bar's own
             // 3-class !important rule, which prints later in the document.
             'css'         => '
-body, body.paintops-app-canvas { background: #f4f6f9; }
+body, body.paintops-app-canvas { background: #eef1f5; }
 body .paintops-appbar .pab-item.is-active { background: #f2fbfd !important; color: #293241 !important; }
+:root { --po-app-bg: #eef1f5; }
 ',
         ],
 

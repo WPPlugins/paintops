@@ -1,5 +1,5 @@
 /* Shared show/hide toggle for the "More Actions" style drawers.
-   An anchor carrying data-po-toggle="<panel id>" toggles that panel's
+   A button carrying data-po-toggle="<panel id>" toggles that panel's
    .show class, swaps its .po-toggle-label between data-closed-label /
    data-open-label, and flips the .pv-more-chevron arrow. Replaces the
    old inline onclick handlers that rebuilt innerHTML.
@@ -25,6 +25,12 @@
     }
     var chev = t.querySelector('.pv-more-chevron');
     if (chev) { chev.innerHTML = open ? '&#9652;' : '&#9662;'; }
+    // These toggles are <button aria-expanded> since the 2026-09-13 audit
+    // (B5), and aria-expanded now actually survives wp_kses (A2), so keep
+    // it in step with the panel instead of leaving it stuck at "false".
+    if (t.hasAttribute('aria-expanded')) {
+      t.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
   }
 
   function closePanel(panel) {

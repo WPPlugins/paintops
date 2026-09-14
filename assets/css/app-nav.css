@@ -187,6 +187,12 @@
 			.paintops-bottomnav .pbn-item .dashicons { font-size: 24px; width: 24px; height: 24px; }
 			.paintops-bottomnav .pbn-item.is-active { color: var(--po-accent, #4682B4) !important; }
 			.paintops-bottomnav .pbn-center {
+				/* Renders as an <a> for workers and as a <button> for staff,
+				 * where it opens the + New chooser sheet (Mike 2026-09-13), so
+				 * the button chrome has to be reset here the way .pbn-item
+				 * already does for the More button. */
+				border: 0; background: transparent; padding: 0; cursor: pointer;
+				font-family: inherit; line-height: 1;
 				flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px;
 				/* Muted label like its siblings (2026-07-19, was permanent
 				 * accent = looked active on every page); the raised accent

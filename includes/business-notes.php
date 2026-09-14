@@ -92,15 +92,15 @@ $po_note_date = function ($row) {
         <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">New Note</span></summary>
         <div class="cs-fin-acc-body">
             <form method="post" style="margin:0;">
-                <?php wp_nonce_field('paintops_note_add', 'paintops_note_nonce'); ?>
+                <?php paintops_nonce_field('paintops_note_add', 'paintops_note_nonce'); ?>
                 <?php echo wp_kses(function_exists('paintops_once_field') ? paintops_once_field() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
                 <p style="margin:0 0 10px;">
-                    <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
-                    <input type="text" name="note_title" placeholder="Short title" style="width:100%;max-width:520px;box-sizing:border-box;">
+                    <label for="poNoteTitleNew" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
+                    <input type="text" name="note_title" id="poNoteTitleNew" placeholder="Short title" style="width:100%;max-width:520px;box-sizing:border-box;">
                 </p>
                 <p style="margin:0 0 12px;">
-                    <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
-                    <textarea name="note_body" rows="4" placeholder="Write your note here" style="width:100%;max-width:640px;box-sizing:border-box;"></textarea>
+                    <label for="poNoteBodyNew" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
+                    <textarea name="note_body" id="poNoteBodyNew" rows="4" placeholder="Write your note here" style="width:100%;max-width:640px;box-sizing:border-box;"></textarea>
                 </p>
                 <p style="margin:0;"><button type="submit" name="paintops_add_note" value="1" class="paintops-btn paintops-btn-primary">Save Note</button></p>
             </form>
@@ -121,14 +121,14 @@ $po_note_date = function ($row) {
                 <div class="cs-fin-section" style="padding:14px 16px;">
                     <?php if ($is_editing) : ?>
                         <form method="post" action="<?php echo esc_url(remove_query_arg('editNote')); ?>" style="margin:0;">
-                            <?php wp_nonce_field('paintops_note_edit_' . $r_id, 'paintops_note_edit_nonce'); ?>
+                            <?php paintops_nonce_field('paintops_note_edit_' . $r_id, 'paintops_note_edit_nonce'); ?>
                             <p style="margin:0 0 10px;">
-                                <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
-                                <input type="text" name="note_title" value="<?php echo esc_attr((string) $r->title); ?>" style="width:100%;max-width:520px;box-sizing:border-box;">
+                                <label for="<?php echo esc_attr('poNoteTitle' . $r_id); ?>" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Title</label>
+                                <input type="text" name="note_title" id="<?php echo esc_attr('poNoteTitle' . $r_id); ?>" value="<?php echo esc_attr((string) $r->title); ?>" style="width:100%;max-width:520px;box-sizing:border-box;">
                             </p>
                             <p style="margin:0 0 12px;">
-                                <label style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
-                                <textarea name="note_body" rows="5" style="width:100%;max-width:640px;box-sizing:border-box;"><?php echo esc_textarea((string) $r->body); ?></textarea>
+                                <label for="<?php echo esc_attr('poNoteBody' . $r_id); ?>" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
+                                <textarea name="note_body" id="<?php echo esc_attr('poNoteBody' . $r_id); ?>" rows="5" style="width:100%;max-width:640px;box-sizing:border-box;"><?php echo esc_textarea((string) $r->body); ?></textarea>
                             </p>
                             <p style="margin:0;">
                                 <button type="submit" name="paintops_update_note" value="<?php echo esc_attr((string) $r_id); ?>" class="paintops-btn paintops-btn-primary">Save changes</button>

@@ -289,7 +289,7 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
             <div class="paintops-pipeline-card-actions">
                 <?php foreach (paintops_pipeline_move_targets($current_stage) as $target => $label) : ?>
                     <form method="post" style="display:inline;">
-                        <?php wp_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
+                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
                         <input type="hidden" name="job_id" value="<?php echo esc_attr((string) $row->id); ?>">
                         <input type="hidden" name="target_stage" value="<?php echo esc_attr($target); ?>">
                         <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-secondary"><?php echo esc_html($label); ?></button>
@@ -436,7 +436,7 @@ function paintops_render_job_pipeline(): string {
     <!-- Search in its own box above the board, like the Customers page. -->
     <form method="get" class="paintops-jobsearch-box">
         <input type="hidden" name="jobSearch" value="1">
-        <input type="text" name="q" placeholder="Search jobs by name, email, phone, address, or job #">
+        <input type="text" name="q" placeholder="Search jobs by name, email, phone, address, or job #" aria-label="Search jobs by name, email, phone, address, or job number">
         <button type="submit" class="paintops-btn paintops-btn-primary">Search</button>
     </form>
     <div class="cs-financial-box">
@@ -656,7 +656,7 @@ function paintops_render_job_pipeline(): string {
                     </span>
                     <span style="display:inline-flex;gap:8px;">
                     <form method="post" style="margin:0;">
-                        <?php wp_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
+                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
                         <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
                         <input type="hidden" name="target_stage" value="quote">
                         <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-secondary" style="padding:4px 12px;font-size:13px;">Back to Request</button>
@@ -668,7 +668,7 @@ function paintops_render_job_pipeline(): string {
                           // clears not_won, and stamps the estimate accepted so
                           // Request Performance counts it. ?>
                     <form method="post" style="margin:0;">
-                        <?php wp_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
+                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
                         <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
                         <input type="hidden" name="target_stage" value="active">
                         <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-primary" style="padding:4px 12px;font-size:13px;">Mark as Job</button>

@@ -41,26 +41,42 @@
 			// lifted to sit ABOVE it (see .paintops-sticky-save in
 			// job-style.php), so the two stack instead of overlapping.
 			document.body.classList.add('paintops-nav-bottom-active');
-			var moreBtn  = bar.querySelector('.pbn-more-btn');
-			var sheet    = document.querySelector('.pbn-sheet');
+
+			// TWO bottom sheets now (Mike 2026-09-13): "More", and the "+ New"
+			// chooser that replaced the raised +'s direct link to New Request.
+			// They share ONE backdrop and only one is ever open, so opening
+			// either closes the other. Each pair is [trigger, sheet]; a pair
+			// whose sheet is absent (a worker gets a plain + link, not the
+			// chooser) is simply skipped.
 			var backdrop = document.querySelector('.pbn-sheet-backdrop');
-			function openSheet() {
-				if (sheet) { sheet.hidden = false; }
-				if (backdrop) { backdrop.hidden = false; }
-				if (moreBtn) { moreBtn.setAttribute('aria-expanded', 'true'); }
-			}
-			function closeSheet() {
-				if (sheet) { sheet.hidden = true; }
-				if (backdrop) { backdrop.hidden = true; }
-				if (moreBtn) { moreBtn.setAttribute('aria-expanded', 'false'); }
-			}
-			if (moreBtn) {
-				moreBtn.addEventListener('click', function() {
-					if (sheet && sheet.hidden === false) { closeSheet(); } else { openSheet(); }
+			var pairs = [
+				[bar.querySelector('.pbn-more-btn'), document.querySelector('.pbn-sheet-more')],
+				[bar.querySelector('.pbn-new-btn'),  document.querySelector('.pbn-sheet-new')]
+			].filter(function(p) { return p[0] && p[1]; });
+
+			function closeAll() {
+				pairs.forEach(function(p) {
+					p[1].hidden = true;
+					p[0].setAttribute('aria-expanded', 'false');
 				});
+				if (backdrop) { backdrop.hidden = true; }
 			}
-			if (backdrop) { backdrop.addEventListener('click', closeSheet); }
-			document.addEventListener('keydown', function(e) { if (e.key === 'Escape') { closeSheet(); } });
+			function open(pair) {
+				closeAll();
+				pair[1].hidden = false;
+				pair[0].setAttribute('aria-expanded', 'true');
+				if (backdrop) { backdrop.hidden = false; }
+			}
+
+			pairs.forEach(function(pair) {
+				pair[0].addEventListener('click', function() {
+					if (pair[1].hidden === false) { closeAll(); } else { open(pair); }
+				});
+			});
+			if (backdrop) { backdrop.addEventListener('click', closeAll); }
+			document.addEventListener('keydown', function(e) {
+				if (e.key === 'Escape' || e.key === 'Esc') { closeAll(); }
+			});
 		})();
 
 		(function() {

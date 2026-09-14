@@ -22,19 +22,15 @@
          * strip that still reads as one line on large screens (the
          * inputs are sized to fit the cell and only wrap when the
          * viewport forces it). */
+        /* (Mike 2026-09-14) The inline row editor is gone; the pencil is now a
+           link straight to the full Edit Customer form. What is left is the
+           address line and that one link, so everything the editor needed
+           (the hidden form, its four sized inputs, the is-editing state) went
+           with it. Sized as a 28px target so it is comfortable on a phone. */
         .po-cust-addr { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-        .po-cust-addr-edit { background:none; border:none; padding:2px; cursor:pointer; color:var(--po-text-muted,#999); line-height:1; border-radius:4px; }
-        .po-cust-addr-edit:hover { color:var(--po-accent,#4682B4); background:var(--po-hover,#f0f4f8); }
+        .po-cust-addr-edit { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; color:var(--po-text-muted,#999); line-height:1; border-radius:var(--po-radius-xs,4px); text-decoration:none; flex:none; }
+        .po-cust-addr-edit:hover, .po-cust-addr-edit:focus-visible { color:var(--po-accent,#4682B4); background:var(--po-hover,#f0f4f8); }
         .po-cust-addr-edit .dashicons { font-size:16px; width:16px; height:16px; }
-        .po-cust-addr-form { display:none; align-items:center; gap:6px; flex-wrap:wrap; }
-        .po-cust-addr-form input[type="text"] { padding:6px 8px; border:1px solid var(--po-input-border,#ccc); border-radius:4px; font-size:13px; }
-        .po-cust-addr-form .po-ca-street { flex:1 1 150px; min-width:130px; }
-        .po-cust-addr-form .po-ca-city { width:100px; }
-        .po-cust-addr-form .po-ca-state { width:48px; }
-        .po-cust-addr-form .po-ca-zip { width:74px; }
-        .po-cust-addr-form .paintops-btn { padding:6px 10px; font-size:13px; }
-        .po-cust-addr.is-editing .po-cust-addr-line, .po-cust-addr.is-editing .po-cust-addr-edit { display:none; }
-        .po-cust-addr.is-editing .po-cust-addr-form { display:flex; }
 
         /* Below 768px, this is a list of records (one row per customer),
          * not a single record's key/value details, the generic
