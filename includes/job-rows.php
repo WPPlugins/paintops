@@ -157,7 +157,7 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
     $dom = 'po-jrow-act-' . $job_id;
     $moves = function_exists('paintops_pipeline_move_targets') ? paintops_pipeline_move_targets($stage) : [];
     $items = function_exists('paintops_filter_job_action_items')
-        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'])
+        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'call', 'text'])
         : [];
 
     if (empty($moves) && empty($items)) {

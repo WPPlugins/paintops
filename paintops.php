@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.005
+ * Version: 1.2.007
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.005' );
+    define( 'PAINTOPS_VERSION', '1.2.007' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**

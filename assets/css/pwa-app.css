@@ -21,3 +21,16 @@
 @media (min-width: 783px) {
   #paintops-install-chip, #paintops-install-chip.is-visible { display: none !important; }
 }
+
+/* NEITHER OF THESE BELONGS ON PAPER. Both are position:fixed app chrome, so
+ * they land on top of whatever is being printed: the install chip turned up
+ * in the corner of a Color Proposal sheet going out to a customer, and the
+ * offline banner would do the same. Not scoped to any one screen on purpose,
+ * because it is wrong on every document the app prints. The chip's own
+ * is-visible rule is !important, so this has to be too. */
+@media print {
+  #paintops-install-chip,
+  #paintops-install-chip.is-visible,
+  #paintops-offline-banner,
+  #paintops-offline-banner.is-visible { display: none !important; }
+}

@@ -143,6 +143,9 @@ function paintops_action_icon(string $key): string {
         // and 'financials' (bare dollar sign), which sit beside it.
         'invoices'   => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M14 12.5h-3.25a1.75 1.75 0 0 0 0 3.5h1.5a1.75 1.75 0 0 1 0 3.5H9"/><line x1="11.5" y1="11" x2="11.5" y2="21"/>',
         'quote'      => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M8 13h8M8 17h8"/>',
+        // The same droplet the Visualizer's nav item uses, so the two ways in
+        // read as one feature rather than two.
+        'visualizer' => '<path d="M12 2.7 6.8 9.1a7 7 0 1 0 10.4 0Z"/><path d="M8.6 14.4h6.8"/>',
         'edit'       => '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
         'callback'   => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M12 14v4M10 16h4"/>',
         'call'       => '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z"/>',
@@ -328,6 +331,20 @@ function paintops_job_action_items(object $row): array {
             'url' => $quoteUrl, 'show' => $quoteShow,
         ],
         [
+            // Under the quote on purpose: the render is a sales document that
+            // goes out beside it, and the sheet it prints is headed "Color
+            // Proposal". Carrying job_id is the whole point of the link, it is
+            // what fills the customer name and service address into the
+            // printed sheet (paintops_visualizer_sheet_subject()).
+            //
+            // GATED $is_staff, MATCHING THE PAGE. paintops_render_color_visualizer()
+            // turns away anyone who fails paintops_user_can_manage(), so a
+            // looser gate here would only offer workers a menu item that dead
+            // ends in a sentence.
+            'key' => 'visualizer', 'icon' => 'dashicons-art', 'label' => 'Color Visualizer',
+            'url' => paintops_admin_url(['visualizer' => 1, 'job' => $job_id]), 'show' => $is_staff,
+        ],
+        [
             'key' => 'edit', 'icon' => 'dashicons-edit', 'label' => $editLabel,
             'url' => paintops_admin_url(['editEid' => $job_id]), 'show' => $is_staff,
         ],
@@ -489,7 +506,7 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
     $quick = paintops_render_job_actions_inline($row, ['directions', 'expense', 'photos'], $active_key);
     $group = paintops_build_job_actions_group(
         $row,
-        ['quote', 'edit', 'callback', 'invoices', 'financials', 'call', 'text'],
+        ['quote', 'visualizer', 'edit', 'callback', 'invoices', 'financials', 'call', 'text'],
         'pv-actions-more-' . $job_id,
         'More Actions',
         $active_key
@@ -514,7 +531,7 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
  * rather than two separate submenus.
  */
 function paintops_render_job_actions_menu(object $row, string $dom_id): string {
-    $all_keys = ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'edit', 'callback', 'call', 'text'];
+    $all_keys = ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'call', 'text'];
     $group = paintops_build_job_actions_group($row, $all_keys, $dom_id, 'Actions');
 
     if ($group['toggle'] === '') {

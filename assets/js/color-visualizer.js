@@ -23,6 +23,11 @@
 	var baseData = null;              // Uint8ClampedArray, original pixels
 	var surfaces = [];                // [{ id, type, hex, product, mask }]
 	var activeId = null;
+	/* The ids of the list row the painter last clicked. The list groups
+	   identical surfaces into one row, so an edit has to reach every
+	   member of that row or the row silently splits under them. Cleared
+	   whenever a fresh click makes a new surface. */
+	var pickedIds = [];
 	var nextId = 1;
 	var showingOriginal = false;
 	var hideOutline = false;   // true while printing, see the beforeprint hook
@@ -55,7 +60,12 @@
 		btnUndo: $('poVisUndo'),
 		stage: $('poVisStage'),
 		band: $('poVisBand'),
-		tolRow: $('poVisTolRow')
+		tolRow: $('poVisTolRow'),
+		sheetFor: $('poVisSheetFor'),
+		sheetForWrap: $('poVisSheetForWrap'),
+		forInput: $('poVisFor'),
+		wheelToggle: $('poVisWheelToggle'),
+		wheelBox: $('poVisWheelBox')
 	};
 
 	/* current color, kept as HSL so the wheel and the sliders agree */
@@ -173,7 +183,23 @@
 		placeDot();
 		if (!fromWheel) { drawWheel(); }
 		var a = active();
-		if (a) { a.hex = hx; a.product = els.product.value; renderList(); render(); }
+		if (a) {
+			edited().forEach(function (q) { q.hex = hx; q.product = els.product.value; });
+			renderList(); render();
+		}
+	}
+
+	/* One surface normally, or the whole grouped row when the painter
+	   picked one. Falls back to the active surface if the group has been
+	   emptied out from under it. */
+	function edited() {
+		var a = active();
+		if (!a) { return []; }
+		if (pickedIds.length > 1) {
+			var live = surfaces.filter(function (q) { return pickedIds.indexOf(q.id) >= 0; });
+			if (live.length) { return live; }
+		}
+		return [a];
 	}
 
 	/* ================= selection ================= */
@@ -311,9 +337,17 @@
 	}
 
 	/* One place that moves the slider and its readout together. */
-	function showTol(v) {
+	/* bumped: the guard moved this, the painter did not. Flash it once so the
+	   number and the hint explaining it are visibly the same event. */
+	function showTol(v, bumped) {
 		els.tol.value = v;
 		els.tolVal.textContent = String(v);
+		if (!bumped) { return; }
+		els.tolVal.classList.remove('is-bumped');
+		/* reading offsetWidth restarts the animation when the guard fires
+		   twice in a row, which it does on a washed-out photo */
+		void els.tolVal.offsetWidth;
+		els.tolVal.classList.add('is-bumped');
 	}
 
 	/* Every pixel in the photo close to the one clicked, connected or not.
@@ -599,6 +633,16 @@
 		return null;
 	}
 
+	/* Rows are GROUPED by surface type, color and paint code. Five plain
+	   clicks across one stucco elevation are five surfaces in the data and
+	   ONE surface to the customer, and the ungrouped list put five identical
+	   lines on the sheet the painter hands over. The data model is untouched:
+	   this is a display grouping plus pickedIds, which keeps an edit applying
+	   to the whole group the painter clicked instead of one patch of it. */
+	function groupKey(s) {
+		return s.type + '\u0000' + s.hex + '\u0000' + (s.product || '');
+	}
+
 	function renderList() {
 		var box = els.surfList;
 		box.innerHTML = '';
@@ -609,9 +653,24 @@
 			box.appendChild(p);
 			return;
 		}
+
+		var groups = [], byKey = {};
 		surfaces.forEach(function (s) {
+			var k = groupKey(s);
+			if (!byKey[k]) { byKey[k] = { items: [] }; groups.push(byKey[k]); }
+			byKey[k].items.push(s);
+		});
+
+		groups.forEach(function (g) {
+			/* the inspector follows the NEWEST member, which is the patch the
+			   painter just put down and therefore the one they mean */
+			var s = g.items[g.items.length - 1];
+			var n = g.items.length;
+			var ids = g.items.map(function (q) { return q.id; });
+			var isActive = ids.indexOf(activeId) >= 0;
+
 			var row = document.createElement('div');
-			row.className = 'po-vis-surf' + (s.id === activeId ? ' is-active' : '');
+			row.className = 'po-vis-surf' + (isActive ? ' is-active' : '');
 			row.setAttribute('role', 'button');
 			row.tabIndex = 0;
 
@@ -624,26 +683,53 @@
 			var nm = document.createElement('span');
 			nm.className = 'po-vis-nm';
 			nm.textContent = s.type;
+			/* Three spans rather than one string: on paper these become the
+			   columns of the color table, and the PAINT CODE leads, because
+			   that is the only part of the line a customer or a paint desk
+			   can act on. A hex is for the screen. */
 			var sub = document.createElement('span');
 			sub.className = 'po-vis-sub';
-			sub.textContent = s.hex + (s.product ? '  ·  ' + s.product : '');
+			if (s.product) {
+				var code = document.createElement('span');
+				code.className = 'po-vis-code';
+				code.textContent = s.product;
+				sub.appendChild(code);
+			}
+			var hx = document.createElement('span');
+			hx.className = 'po-vis-hexval';
+			hx.textContent = s.hex;
+			sub.appendChild(hx);
+			if (n > 1) {
+				var ar = document.createElement('span');
+				ar.className = 'po-vis-areas';
+				ar.textContent = n + ' areas';
+				sub.appendChild(ar);
+			}
 			meta.appendChild(nm);
 			meta.appendChild(sub);
 
 			var kill = document.createElement('button');
 			kill.className = 'po-vis-kill';
 			kill.type = 'button';
-			kill.textContent = '×';
-			kill.setAttribute('aria-label', 'Remove ' + s.type);
+			kill.textContent = '\u00d7';
+			/* the row IS the group, so the x clears the group. Said out loud
+			   on the control rather than left to be discovered. */
+			var killLab = n > 1 ? 'Remove ' + s.type + ', all ' + n + ' areas' : 'Remove ' + s.type;
+			kill.setAttribute('aria-label', killLab);
+			kill.title = killLab;
 			kill.addEventListener('click', function (e) {
 				e.stopPropagation();
-				surfaces = surfaces.filter(function (q) { return q.id !== s.id; });
-				if (activeId === s.id) { activeId = surfaces.length ? surfaces[surfaces.length - 1].id : null; }
+				surfaces = surfaces.filter(function (q) { return ids.indexOf(q.id) < 0; });
+				pickedIds = [];
+				if (ids.indexOf(activeId) >= 0) {
+					activeId = surfaces.length ? surfaces[surfaces.length - 1].id : null;
+				}
 				renderList(); render(); updateUndo();
 			});
 
 			function pick() {
 				activeId = s.id;
+				pickedIds = ids;
 				els.surfType.value = s.type;
 				els.product.value = s.product || '';
 				/* the slider follows the surface, so it always reads as the
@@ -722,7 +808,7 @@
 		view.classList.add('is-busy');
 		var found = selectGuarded(x, y, parseInt(els.tol.value, 10));
 		var mask = found.mask;
-		if (found.tightened) { showTol(found.tol); }
+		if (found.tightened) { showTol(found.tol, true); }
 
 		var a = active();
 		if (ev.shiftKey && a) {
@@ -743,6 +829,7 @@
 			};
 			surfaces.push(s);
 			activeId = s.id;
+			pickedIds = [];
 		}
 		view.classList.remove('is-busy');
 		if (found.tightened) {
@@ -834,6 +921,7 @@
 			};
 			surfaces.push(s);
 			activeId = s.id;
+			pickedIds = [];
 			els.hint.innerHTML = '<b>Boxed.</b> Turn the wheel to color it. Shift-drag adds another box to ' +
 				'the same surface, and holding Alt while you drag cuts one back out, which is how you ' +
 				'take the windows and the doors off a wall.';
@@ -868,12 +956,77 @@
 
 	els.product.addEventListener('input', function () {
 		var a = active();
-		if (a) { a.product = els.product.value; renderList(); }
+		if (a) {
+			edited().forEach(function (q) { q.product = els.product.value; });
+			renderList();
+		}
 	});
 
+	/* "What is this" is not a label field. Each surface type carries the
+	   selection mode it needs, on the option's data-mode: brick, block and
+	   cabinets want "similar" because a flood fill from one brick face stops
+	   dead at the mortar, and everything else wants "connected".
+
+	   THIS WAS DEAD FOR THREE RELEASES. The map lived in PHP, the list was
+	   built with array_keys(), and the modes never reached the browser, so
+	   the dropdown changed nothing but the row label. (Mike spotted it:
+	   "I am not seeing changes in tolerance or texture".) Texture is a
+	   separate control and has never been tied to type in any version. */
 	els.surfType.addEventListener('change', function () {
-		var a = active();
-		if (a) { a.type = els.surfType.value; renderList(); }
+		var type = els.surfType.value;
+		var opt  = els.surfType.options[els.surfType.selectedIndex];
+		var mode = opt ? (opt.getAttribute('data-mode') || '') : '';
+		var a    = active();
+
+		if (a) { edited().forEach(function (q) { q.type = type; }); }
+
+		/* The type wins, Box included: this field is the plain-language way
+		   to say what you are painting, so it has to be the one that decides
+		   how it gets picked. Box is one click away if that is wanted. */
+		if (!mode) { renderList(); return; }
+
+		if (!a || !baseData) {
+			/* Nothing selected: the type is setting up the NEXT click, so it
+			   brings that mode's starting tolerance with it. */
+			setModeFromUser(mode);
+			renderList();
+			return;
+		}
+
+		/* A surface IS selected, so this re-cuts it. CHANGE ONE VARIABLE:
+		   the mode moves, the tolerance does NOT. setModeFromUser would pull
+		   the slider to the new mode's default, and re-cutting at a different
+		   mode AND a different tolerance is why switching the type back did
+		   not put the old selection back. Measured: connected perimeter 5380,
+		   Brick 6316, back to stucco 3242 instead of 5380. Keeping each
+		   surface's own tolerance makes the round trip exact.
+
+		   Picking Brick after a connected click that caught one brick should
+		   FIX that click, not just rename it. Only the seeds' mode is
+		   rewritten, so the painter's actual clicks are never lost. Rect
+		   seeds are left alone: a dragged box ignores mode and the painter
+		   meant that box. */
+		setMode(mode);
+
+		var group = edited();
+		var recut = false;
+		group.forEach(function (q) {
+			(q.seeds || []).forEach(function (sd) {
+				if (sd.kind !== 'rect' && sd.mode !== mode) { sd.mode = mode; recut = true; }
+			});
+		});
+		if (recut) {
+			view.classList.add('is-busy');
+			group.forEach(function (q) {
+				rebuildSurface(q, q.tol || parseInt(els.tol.value, 10));
+			});
+			render();
+			view.classList.remove('is-busy');
+			/* keep the slider honest about the surface it is now pointing at */
+			var act = active();
+			if (act && act.tol) { showTol(act.tol); }
+		}
+		renderList();
 	});
 
 	els.tol.addEventListener('input', function () {
@@ -948,6 +1101,7 @@
 
 	els.btnUndo.addEventListener('click', function () {
 		surfaces.pop();
+		pickedIds = [];
 		activeId = surfaces.length ? surfaces[surfaces.length - 1].id : null;
 		renderList(); render(); updateUndo();
 	});
@@ -959,12 +1113,78 @@
 	   carries a dashed pink line around the wall, which is the one thing on
 	   the page that is for the painter and not for them. Repainting on
 	   beforeprint is synchronous, so the clean frame is what gets captured. */
-	window.addEventListener('beforeprint', function () { hideOutline = true; render(); });
-	window.addEventListener('afterprint', function () { hideOutline = false; render(); });
+	/* po-vis-printing is what lets the print stylesheet strip the sidebar,
+	   the top bar and the page heading. It goes on for a print STARTED FROM
+	   THIS SCREEN and comes straight back off, so no other page's printout
+	   is touched. beforeprint fires for Ctrl+P too, not just our button. */
+	window.addEventListener('beforeprint', function () {
+		document.body.classList.add('po-vis-printing');
+		hideOutline = true;
+		render();
+	});
+	window.addEventListener('afterprint', function () {
+		document.body.classList.remove('po-vis-printing');
+		hideOutline = false;
+		render();
+	});
+
+	/* The caveat the customer needs is in the page markup, which the print
+	   sheet carries but a downloaded PNG does not: that file gets texted or
+	   emailed on its own with no page around it. So the export composites
+	   the note onto the image. It also hides the selection outline for the
+	   same reason beforeprint does above, which that handler never covered:
+	   the painter's dashed pink line is not for the customer. */
+	var PNG_NOTE = 'Screen approximation, not a color match. ' +
+		'Confirm with a physical sample or a test patch before ordering paint.';
+
+	function exportCanvas() {
+		var pad  = Math.max(10, Math.round(view.width * 0.018));
+		var fs   = Math.max(11, Math.round(view.width * 0.019));
+		var lh   = Math.round(fs * 1.35);
+		var font = fs + 'px system-ui, -apple-system, \'Segoe UI\', Roboto, sans-serif';
+
+		/* measure on a scratch context: setting width or height on the real
+		   one resets its state, font included, and the strip height is not
+		   known until the wrap is. */
+		var meas = document.createElement('canvas').getContext('2d');
+		meas.font = font;
+		var maxw  = view.width - pad * 2;
+		var words = PNG_NOTE.split(' ');
+		var lines = [];
+		var line  = '';
+		for (var i = 0; i < words.length; i++) {
+			var test = line ? line + ' ' + words[i] : words[i];
+			if (line && meas.measureText(test).width > maxw) { lines.push(line); line = words[i]; }
+			else { line = test; }
+		}
+		if (line) { lines.push(line); }
+
+		var out = document.createElement('canvas');
+		out.width  = view.width;
+		out.height = view.height + pad * 2 + lines.length * lh;
+
+		var octx = out.getContext('2d');
+		octx.fillStyle = '#ffffff';
+		octx.fillRect(0, 0, out.width, out.height);
+		octx.drawImage(view, 0, 0);
+		octx.fillStyle = '#5b646d';
+		octx.font = font;
+		octx.textBaseline = 'top';
+		for (var j = 0; j < lines.length; j++) {
+			octx.fillText(lines[j], pad, view.height + pad + j * lh);
+		}
+		return out;
+	}
 
 	els.btnPng.addEventListener('click', function () {
 		if (!baseData) { return; }
-		view.toBlob(function (blob) {
+		var wasHidden = hideOutline;
+		hideOutline = true;
+		render();
+		var out = exportCanvas();
+		hideOutline = wasHidden;
+		render();
+		out.toBlob(function (blob) {
 			if (!blob) { return; }
 			var a = active();
 			var name = 'paintclarity-' +
@@ -980,6 +1200,47 @@
 			setTimeout(function () { URL.revokeObjectURL(url); }, 20000);
 		}, 'image/png');
 	});
+
+	/* The field is a screen control and the sheet line is what prints, so
+	   one has to follow the other. An empty value hides the whole line
+	   rather than printing a label with nothing after it. */
+	function syncSheetFor() {
+		if (!els.forInput || !els.sheetFor || !els.sheetForWrap) { return; }
+		var v = els.forInput.value.replace(/\s+/g, ' ').trim();
+		els.sheetFor.textContent = v;
+		els.sheetForWrap.hidden = v === '';
+	}
+	if (els.forInput) {
+		els.forInput.addEventListener('input', syncSheetFor);
+		syncSheetFor();
+	}
+
+	/* The wheel disclosure. Its open state is remembered, because a painter
+	   who wants the wheel out wants it out every time; wrapped in try/catch
+	   since storage throws in a private window and a thrown error here would
+	   take the whole tool down for a preference. */
+	var WHEEL_KEY = 'paintops_vis_wheel_open';
+
+	function setWheelOpen(open, remember) {
+		if (!els.wheelToggle || !els.wheelBox) { return; }
+		els.wheelBox.hidden = !open;
+		els.wheelToggle.setAttribute('aria-expanded', String(open));
+		/* placeDot measures the wheel's RENDERED width. While the box is
+		   hidden that is 0, so the dot has to be placed after it is shown or
+		   it lands in the corner. */
+		if (open) { placeDot(); }
+		if (!remember) { return; }
+		try { window.localStorage.setItem(WHEEL_KEY, open ? '1' : '0'); } catch (e) {}
+	}
+
+	if (els.wheelToggle) {
+		els.wheelToggle.addEventListener('click', function () {
+			setWheelOpen(els.wheelBox.hidden, true);
+		});
+		var saved = null;
+		try { saved = window.localStorage.getItem(WHEEL_KEY); } catch (e) {}
+		if (saved === '1') { setWheelOpen(true, false); }
+	}
 
 	/* ================= boot ================= */
 	els.tolVal.textContent = els.tol.value;

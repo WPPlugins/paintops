@@ -2461,26 +2461,33 @@ header.entry-header h1,
 }
 .po-vis-stage.is-empty .po-vis-placeholder { display: flex; }
 
-/* THE PHOTO STAYS PUT WHILE THE CONTROLS SCROLL (Mike 2026-09-15).
- * Once the layout is two columns, the controls are off to the right and
- * the painter is dragging a tolerance while watching the wall. Reaching a
- * control lower down the rail used to scroll the picture off the top,
- * which is the one thing that must not happen while you are editing it.
+/* THE PHOTO USED TO BE STICKY HERE, AND IT IS NOT ANY MORE (Mike 2026-09-15,
+ * same day, both directions). It was added because the tolerance slider sat
+ * at y963, below the fold, so reaching the control you drag most scrolled the
+ * picture off the top.
  *
- * Two things this needs. The grid must STRETCH rather than align to start,
- * or the left column ends at its own content and the photo unsticks the
- * moment the taller right column carries on past it. And the offset has to
- * clear the app's own sticky top bar, which is why the shell layout gets a
- * larger one; the classic layout has no bar and only wants a little air. */
+ * REORDERING THE RAIL REMOVED THE REASON. With Surface above Color and the
+ * wheel collapsed behind its swatch, the photo, tolerance, texture, mode
+ * buttons, type, hex and paint code are ALL above the fold at 1920x1080,
+ * 1512x820, 1400x900, 1366x768 and 1280x800. The only thing below it is the
+ * surfaces list. So sticky never engaged during the actual work; it engaged
+ * only while scrolling the list, which is a large image held still with
+ * content sliding past it, and that is what makes people queasy. Measured
+ * the cost of dropping it too: with the list scrolled to the top of the
+ * screen, 55 to 65 per cent of the photo is still visible anyway, because
+ * the list sits directly under it.
+ *
+ * DO NOT PUT IT BACK WITHOUT MEASURING FIRST. If a future change pushes a
+ * frequently used control below the fold again, fix THAT, because that is
+ * the actual problem sticky was papering over. Two traps if it ever does
+ * come back: the grid must align-items: stretch, or the left column ends at
+ * its own content and the photo unsticks as soon as the taller right column
+ * carries on past it; and print media satisfies a min-width query, so any
+ * sticky rule here has to be cancelled for print or it splits the photo
+ * across the sheet. */
 @media (min-width: 901px) {
-  .po-vis-grid { align-items: stretch; }
+  .po-vis-grid { align-items: start; }
   .po-vis-side { align-content: start; }
-  .po-vis-stage {
-    position: sticky;
-    top: var(--po-s3);
-    z-index: 1;
-  }
-  .paintops-shell .po-vis-stage { top: 62px; }
 }
 
 .po-vis-stagenote {
@@ -2569,11 +2576,16 @@ header.entry-header h1,
 
 /* Segmented control for the two selection modes. */
 .po-vis-seg {
-  display: flex; margin-top: var(--po-s3);
+  display: flex; margin-top: var(--po-s3); margin-bottom: var(--po-s3);
   border: 1px solid var(--po-card-border, #dfe3e8); border-radius: 6px; overflow: hidden;
 }
 .po-vis-segbtn {
-  flex: 1 1 0; padding: 7px 6px;
+  /* flex-basis is AUTO, not 0. With a 0 basis the three buttons take an
+   * equal third each regardless of their labels, so "Similar color" was
+   * squeezed into the same width as "Box" and the row read as one cramped
+   * blob. Sizing from the label and sharing only the leftover space fits
+   * all three at normal padding. */
+  flex: 1 1 auto; padding: 7px 10px;
   border: 0; background: var(--po-card-bg, #fff); cursor: pointer;
   font-size: var(--po-fs-meta); font-weight: 600; color: var(--po-text-soft, #5b646d);
   /* "Similar color" wrapped onto two lines inside its own button in the
@@ -2582,9 +2594,27 @@ header.entry-header h1,
 }
 .po-vis-segbtn + .po-vis-segbtn { border-left: 1px solid var(--po-card-border, #dfe3e8); }
 .po-vis-segbtn.is-on { background: var(--po-accent, #437bab); color: var(--po-on-accent, #fff); }
-/* three across in a 300px rail is tight, so these lose the side padding
- * rather than wrapping their labels onto two lines */
-.po-vis-seg-3 .po-vis-segbtn { padding-left: 2px; padding-right: 2px; }
+/* Three across in a 300px rail is tight. The auto basis above does most of
+ * the work; this just trims the padding a little further so the widest
+ * label still never wraps. */
+.po-vis-seg-3 .po-vis-segbtn { padding-left: 6px; padding-right: 6px; }
+
+/* When the runaway guard tightens the selection it moves the tolerance the
+ * painter did not touch. The hint says so in words, but the NUMBER changing
+ * with nothing connecting it to the message is what unsettles people, so it
+ * flashes once. Animation only, no layout shift, and it is decorative: the
+ * hint remains the actual explanation for anyone who cannot see this. */
+@keyframes po-vis-bump {
+  0%   { background: var(--po-accent, #437bab); color: var(--po-on-accent, #fff); }
+  100% { background: transparent; }
+}
+.po-vis-val.is-bumped {
+  border-radius: 4px; padding: 0 4px; margin: 0 -4px;
+  animation: po-vis-bump 1.1s ease-out 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-vis-val.is-bumped { animation: none; }
+}
 
 /* A tolerance means nothing to a dragged box, so the row says so instead
  * of sitting there looking live. */
@@ -2642,6 +2672,72 @@ header.entry-header h1,
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
 }
 
+/* Sits under the color list and PRINTS. The render goes to the customer
+ * next to a quote and a screen color is not a color match, so this line
+ * has to survive onto the sheet. Never give it .no-print. */
+.po-vis-disclaimer {
+  margin: var(--po-s3) 0 0;
+  font-size: var(--po-fs-label);
+  line-height: 1.45;
+  color: var(--po-text-soft, #5b646d);
+  border-top: 1px solid var(--po-card-border, #dfe3e8);
+  padding-top: var(--po-s2);
+}
+
+/* The collapsed colour control: swatch button plus hex on one line. The
+ * button is the disclosure for the wheel below it. */
+.po-vis-colorbar { display: flex; align-items: flex-end; gap: var(--po-s2); }
+.po-vis-swatchbtn {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+  padding: 5px 9px 5px 5px;
+  border: 1px solid var(--po-card-border, #dfe3e8); border-radius: 6px;
+  background: var(--po-card-bg, #fff); cursor: pointer;
+  font-size: var(--po-fs-meta); font-weight: 600; color: var(--po-text-soft, #5b646d);
+}
+.po-vis-swatchbtn:hover { background: var(--po-hover, #f0f2f4); }
+.po-vis-swatchbtn:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 1px; }
+.po-vis-colorbar .po-vis-swatch { width: 24px; height: 24px; border-radius: 4px; }
+.po-vis-caret {
+  width: 0; height: 0; margin-left: 1px;
+  border-left: 4px solid transparent; border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform .15s ease;
+}
+.po-vis-swatchbtn[aria-expanded="true"] .po-vis-caret { transform: rotate(180deg); }
+.po-vis-colorbar .po-vis-hexfield { flex: 1 1 auto; min-width: 0; }
+.po-vis-wheelbox { margin-top: var(--po-s3); }
+
+/* The sheet header is a DOCUMENT header: the painter is already looking at
+ * their own app and does not need their letterhead on it, so it exists in
+ * the markup only to be printed. Kept out of the flow rather than removed,
+ * because the script writes the Prepared for line into it as it is typed. */
+.po-vis-sheet { display: none; }
+
+/* The panel heading is working language for the painter and document
+ * language for the customer. Two real strings rather than a CSS content
+ * swap, so both are readable text to a screen reader and to search. */
+.po-vis-h-sheet { display: none; }
+
+/* The Prepared for field is a normal app field on screen; on paper only its
+ * value survives, up in the header. */
+.po-vis-forrow { margin: 0 0 var(--po-s3); }
+.po-vis-forrow label {
+  display: block; margin-bottom: 4px;
+  font-size: var(--po-fs-label); font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--po-text-soft, #5b646d);
+}
+.po-vis-forrow input {
+  width: 100%; box-sizing: border-box; padding: 7px 9px;
+  border: 1px solid var(--po-input-border, #dfe3e8); border-radius: 6px;
+  background: var(--po-input-bg, #fff); color: var(--po-text, #1f2429);
+  font-size: var(--po-fs-body, 14px);
+}
+
+/* The three parts of a surface line. On screen they run together as one
+ * muted line, exactly as the single string used to read; the print sheet
+ * pulls them apart into columns. */
+.po-vis-sub > span + span::before { content: '  \00b7  '; }
+
 /* Printing the render is how this reaches the customer, so the print
  * sheet is the photo and the color list and nothing else. */
 @media print {
@@ -2652,4 +2748,132 @@ header.entry-header h1,
   .po-vis-side { display: block; margin-top: 12pt; }
   .po-vis-panel { border: 0; box-shadow: none; padding: 0; }
   .po-vis-surf { break-inside: avoid; }
+  .po-vis-disclaimer { color: #000; border-top: 1pt solid #999; break-inside: avoid; }
+
+  /* THE APP IS NOT PART OF THE SHEET. Everything below is scoped to
+   * .po-vis-printing, a class the visualizer's own beforeprint hook puts on
+   * <body> and takes off again on afterprint. The scope matters: unscoped,
+   * these would strip the chrome off every other page's printout too, and
+   * invoices, quotes and the expense and profit reports already carry their
+   * own print treatment. Ctrl+P fires beforeprint as well, so this covers a
+   * browser print, not only the Print / PDF button. */
+  .po-vis-printing .po-side,
+  .po-vis-printing .po-topbar,
+  .po-vis-printing .paintops-appbar,
+  .po-vis-printing .paintops-bottomnav,
+  .po-vis-printing .po-page-head,
+  .po-vis-printing .po-vis-stagenote,
+  .po-vis-printing .po-vis-kill { display: none !important; }
+
+  /* The sidebar's GRID COLUMN has to go with the sidebar. Hiding .po-side
+   * alone leaves a 240px empty track and the photo keeps printing into
+   * about 70 per cent of the page, which is the clipping in the PDF. */
+  .po-vis-printing .po-shell {
+    display: block !important;
+    min-height: 0 !important;
+    background: none !important;
+  }
+  .po-vis-printing .po-shell-main { display: block !important; }
+  .po-vis-printing .paintops-app-canvas-inner { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+
+  /* The app sits on a tinted canvas on screen. On paper that is a full-page
+   * flood of pale blue, so everything behind the sheet goes white. */
+  .po-vis-printing,
+  .po-vis-printing .po-shell,
+  .po-vis-printing .po-shell-main,
+  .po-vis-printing .paintops-app-canvas-inner,
+  .po-vis-printing .po-vis-panel-list { background: #fff !important; }
+
+  /* Zeroing the app gutters above puts the render hard against the paper
+   * edge when the print dialog is set to no margins, which is how a PDF
+   * export usually comes out. This is the sheet's own margin and it does
+   * not depend on the dialog. */
+  .po-vis-printing .po-vis { padding: 0.25in !important; }
+
+  /* Paper does not scroll, so the stage is pinned to nothing here. This is
+   * belt and braces now: the sticky rule it was written to beat has been
+   * removed. IT IS KEPT ON PURPOSE. Print media satisfies a min-width query,
+   * so anyone reintroducing a sticky stage would silently split the photo
+   * across the sheet again, and this catches that before the customer does. */
+  .po-vis-stage { position: static !important; top: auto !important; }
+
+  /* The render gets the full width of the sheet. */
+  .po-vis-printing .po-vis-stage canvas { width: 100% !important; height: auto !important; }
+
+  /* Which surface is selected is the painter's business, not the customer's. */
+  .po-vis-printing .po-vis-surf.is-active {
+    border-color: var(--po-card-border, #dfe3e8) !important;
+    box-shadow: none !important;
+  }
+
+  /* ---- the sheet as a document ---------------------------------------- */
+
+  /* Letterhead, then the title and date, then who it is for. */
+  .po-vis-printing .po-vis-sheet {
+    display: flex !important;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24pt;
+    padding-bottom: 8pt;
+    margin-bottom: 12pt;
+    border-bottom: 1pt solid #999;
+    color: #000;
+  }
+  .po-vis-printing .po-vis-sheet-logo { max-height: 48pt; max-width: 180pt; display: block; margin-bottom: 4pt; }
+  .po-vis-printing .po-vis-sheet-name { font-size: 13pt; font-weight: 700; line-height: 1.2; }
+  .po-vis-printing .po-vis-sheet-contact { font-size: 8pt; color: #444; margin-top: 2pt; }
+  .po-vis-printing .po-vis-sheet-meta { text-align: right; flex: 0 0 auto; }
+  .po-vis-printing .po-vis-sheet-title { font-size: 12pt; font-weight: 700; letter-spacing: .02em; }
+  .po-vis-printing .po-vis-sheet-date { font-size: 8pt; color: #444; margin-top: 2pt; }
+  .po-vis-printing .po-vis-sheet-forwrap { margin-top: 6pt; font-size: 9pt; }
+  .po-vis-printing .po-vis-sheet-lab {
+    display: block; font-size: 7pt; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; color: #666;
+  }
+  .po-vis-printing .po-vis-sheet-for { font-weight: 600; }
+  .po-vis-printing .po-vis-sheet-addr { display: block; color: #444; }
+
+  /* The color list becomes a table: one surface per full-width line, the
+   * paint code leading, because the hex is a screen artifact and the code
+   * is the thing a customer or a paint desk can act on. The screen layout
+   * is a responsive grid of cards, which is wrong on paper. */
+  .po-vis-printing .po-vis-h {
+    font-size: 9pt; letter-spacing: .08em; color: #000; margin: 0 0 4pt;
+  }
+  .po-vis-printing .po-vis-h-screen { display: none; }
+  .po-vis-printing .po-vis-h-sheet { display: inline; }
+  .po-vis-printing .po-vis-list {
+    display: block !important;
+    border-top: 1pt solid #999;
+  }
+  .po-vis-printing .po-vis-surf {
+    display: flex !important;
+    align-items: baseline;
+    gap: 10pt;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 5pt 0 !important;
+    border: 0 !important;
+    border-bottom: 0.5pt solid #ccc !important;
+    border-radius: 0 !important;
+    background: none !important;
+  }
+  .po-vis-printing .po-vis-chip {
+    flex: 0 0 auto; width: 16pt; height: 16pt;
+    border: 0.5pt solid #999 !important; border-radius: 2pt;
+    align-self: center;
+  }
+  .po-vis-printing .po-vis-meta { display: flex !important; align-items: baseline; gap: 10pt; flex: 1 1 auto; min-width: 0; }
+  .po-vis-printing .po-vis-nm { flex: 0 0 34%; font-size: 10pt; font-weight: 600; color: #000; white-space: normal; }
+  .po-vis-printing .po-vis-sub {
+    flex: 1 1 auto; display: flex !important; align-items: baseline; gap: 10pt;
+    font-size: 9pt; color: #000; overflow: visible !important; white-space: normal !important;
+  }
+  /* the screen runs these together with a middot; on paper they are columns */
+  .po-vis-printing .po-vis-sub > span + span::before { content: '' !important; }
+  .po-vis-printing .po-vis-code { flex: 1 1 auto; font-weight: 600; }
+  .po-vis-printing .po-vis-hexval { flex: 0 0 auto; color: #555; font-variant-numeric: tabular-nums; }
+  .po-vis-printing .po-vis-areas { flex: 0 0 auto; color: #555; }
+
+  .po-vis-printing .po-vis-disclaimer { font-size: 8pt; margin-top: 10pt; }
 }

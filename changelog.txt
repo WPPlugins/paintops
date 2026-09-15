@@ -4,6 +4,17 @@ Complete release history. The most recent releases also appear in the Changelog 
 
 == Changelog ==
 
+= 1.2.007 =
+* Includes everything from the 1.2.006 build, which was an internal step and never released.
+* The Color Visualizer is now on the job menu, so you can open it from a job instead of from the main menu and start over. Going in that way fills the customer name and service address onto the printed sheet for you. It is on the job's own page, on the job cards, and on the Search Jobs list.
+* The Color Visualizer print is a proper document now. Your business name, logo and contact line sit at the top with the date and who it is prepared for, then the render, then the color list. The app's sidebar, search bar and menu no longer print with it, and the photo gets the full width of the page. Open the Visualizer from a job with the job link and the customer name and service address fill themselves in, or type whatever should appear.
+* Every render now carries a short note that a color on a screen is an approximation and not a color match, and that a physical sample or a test patch should settle it before paint is ordered. It prints on the sheet and it is written onto the downloaded PNG as well, since that is the file that usually gets texted to the customer on its own. That PNG also no longer carries your selection outline.
+* Picking the same surface several times now reads as one line. Working across a stucco elevation takes several clicks, and each one used to print as its own identical row on the customer's sheet. They group into a single entry that says how many areas it covers, and changing the color or the paint code moves all of them together.
+* "What is this" now decides how the surface gets picked, which it was supposed to do all along. Brick, Concrete block and Cabinets switch to Similar color, because a plain fill from one brick face stops at the mortar and gets you one brick. Everything else uses Connected. If you have already selected something, changing the type re-cuts it, and changing it back puts it exactly as it was.
+* The controls are reordered so the tolerance slider is on screen with the photo instead of below the fold. The color wheel folds away behind its swatch and opens when you want it, which puts the whole panel in view at once. The photo scrolls with the page again rather than staying fixed.
+* Fixed: the floating Install PaintClarity button and the offline banner were printing on top of documents. Neither appears on paper now, on any page the app prints.
+* Smaller things: the three selection mode buttons no longer read as one cramped block, the paint code box now shows a hint instead of what looked like a real paint already entered, and the tolerance number flashes when the tool tightens it for you so you can see what moved.
+
 = 1.2.005 =
 * On a wide screen the photo now stays put while you scroll. Reaching a control further down the panel used to take the picture off the top of the screen, which is the one thing that should not happen while you are editing it.
 * Two explanation paragraphs are now hover tooltips instead: the note about what to put in Paint color code, and the note about how each selection mode spreads. The panel is shorter and the wording is still one hover away.

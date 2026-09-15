@@ -57,6 +57,54 @@ function paintops_visualizer_surface_types(): array {
     ];
 }
 
+/**
+ * Who the printed sheet is for.
+ *
+ * The Visualizer is a standalone tool: a painter can open it with no job in
+ * sight and drop a photo on it. So the job is OPTIONAL. Arriving with
+ * ?visualizer=1&job=12 prefills the line from the real record; otherwise the
+ * painter types whatever the customer should see, and an empty value simply
+ * leaves the line off the sheet rather than printing a blank label.
+ *
+ * Returns ['for' => string, 'addr' => string].
+ */
+function paintops_visualizer_sheet_subject(): array {
+    $out = ['for' => '', 'addr' => ''];
+
+    $job_id = isset($_GET['job']) ? absint(wp_unslash($_GET['job'])) : 0;
+    if ($job_id <= 0) {
+        return $out;
+    }
+    // The route is a query arg anyone can type, so the job is only read
+    // after the same permission check the job view itself applies.
+    //
+    // FAIL CLOSED. The usual function_exists() guard in this codebase reads
+    // "if the helper is there, use it", which on a missing helper lets the
+    // read through UNCHECKED. That is the wrong direction for a check whose
+    // whole job is to stop one. No helper, no job.
+    if (!function_exists('paintops_user_can_view_job') || !function_exists('paintops_table')) {
+        return $out;
+    }
+    if (!paintops_user_can_view_job($job_id)) {
+        return $out;
+    }
+
+    global $wpdb;
+    $job = $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $job_id));
+    if (!$job) {
+        return $out;
+    }
+
+    $out['for'] = trim((string) ($job->custFirst ?? '') . ' ' . (string) ($job->custLast ?? ''));
+    $addr = trim((string) ($job->custServiceAddress ?? '') . ', ' .
+                 (string) ($job->custServiceCity ?? '') . ' ' .
+                 (string) ($job->custServiceState ?? '') . ' ' .
+                 (string) ($job->custServiceZip ?? ''));
+    $out['addr'] = (string) preg_replace('/\s+/', ' ', trim($addr, ', '));
+    return $out;
+}
+
 function paintops_render_color_visualizer(): void {
     // The nav only offers this to staff, but the route is a plain query
     // arg anyone can type, so the check belongs here rather than at the
@@ -69,8 +117,48 @@ function paintops_render_color_visualizer(): void {
 
     paintops_enqueue_app_style();
     paintops_enqueue_script('color-visualizer');
+    $company  = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
+    $biz_name = trim((string) ($company['name'] ?? '')) !== ''
+        ? (string) $company['name']
+        : (string) get_bloginfo('name');
+    $biz_line = implode("  \u{00b7}  ", array_filter([
+        trim((string) ($company['address1'] ?? '')),
+        trim((string) ($company['address2'] ?? '')),
+        trim((string) ($company['phone'] ?? '')),
+    ], static function ($v) { return $v !== ''; }));
+    $subject  = paintops_visualizer_sheet_subject();
     ?>
     <div class="po-vis" id="poVis">
+
+        <?php // THE SHEET HEADER. Hidden on screen, shown only in print: the
+              // painter is looking at the app and does not need their own
+              // letterhead on it, but the customer's copy is a document and
+              // needs to say whose it is. Same company profile the quotes and
+              // invoices read, so a logo change reaches all of them at once. ?>
+        <div class="po-vis-sheet" aria-hidden="true">
+            <div class="po-vis-sheet-biz">
+                <?php if (!empty($company['logo'])) : ?>
+                    <img class="po-vis-sheet-logo" src="<?php echo esc_url((string) $company['logo']); ?>" alt="">
+                <?php endif; ?>
+                <div class="po-vis-sheet-name"><?php echo esc_html($biz_name); ?></div>
+                <?php if ($biz_line !== '') : ?>
+                    <div class="po-vis-sheet-contact"><?php echo esc_html($biz_line); ?></div>
+                <?php endif; ?>
+            </div>
+            <div class="po-vis-sheet-meta">
+                <div class="po-vis-sheet-title">Color Proposal</div>
+                <div class="po-vis-sheet-date"><?php echo esc_html(wp_date((string) get_option('date_format'))); ?></div>
+                <?php // filled from the job when there is one, and kept in step
+                      // with the painter's own field by the script ?>
+                <div class="po-vis-sheet-forwrap"<?php echo $subject['for'] === '' ? ' hidden' : ''; ?> id="poVisSheetForWrap">
+                    <span class="po-vis-sheet-lab">Prepared for</span>
+                    <span class="po-vis-sheet-for" id="poVisSheetFor"><?php echo esc_html($subject['for']); ?></span>
+                    <?php if ($subject['addr'] !== '') : ?>
+                        <span class="po-vis-sheet-addr"><?php echo esc_html($subject['addr']); ?></span>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
 
         <div class="po-vis-bar no-print">
             <button id="poVisLoad" class="paintops-btn paintops-btn-primary" type="button">Load a photo</button>
@@ -99,10 +187,26 @@ function paintops_render_color_visualizer(): void {
                       // color list the customer reads next to the render, and it
                       // is the only panel the print sheet carries. ?>
                 <div class="po-vis-panel po-vis-panel-list">
-                    <h3 class="po-vis-h">Surfaces in this render</h3>
+                    <h3 class="po-vis-h"><span class="po-vis-h-screen">Surfaces in this render</span><span class="po-vis-h-sheet">Proposed colors</span></h3>
+
+                    <?php // Lives with the panel it affects rather than in the
+                          // right rail, because this panel IS what prints. The
+                          // field itself never prints; its value is echoed into
+                          // the sheet header above. ?>
+                    <div class="po-vis-forrow no-print">
+                        <label for="poVisFor">Prepared for</label>
+                        <input id="poVisFor" type="text" maxlength="120"
+                               value="<?php echo esc_attr($subject['for']); ?>"
+                               placeholder="Customer or job name, prints on the sheet">
+                    </div>
                     <div class="po-vis-list" id="poVisList">
                         <p class="po-vis-empty">Nothing selected yet.</p>
                     </div>
+                    <?php // PRINTS on purpose. The render leaves here next to a quote
+                          // and a screen color is not a color match, so the caveat has
+                          // to be on the sheet the customer keeps. Never add no-print. ?>
+                    <p class="po-vis-disclaimer">Colors shown are a screen approximation, not a color match. Screens, photo lighting, sheen and the surface itself all change how a color reads, so confirm with a physical sample or a test patch before the paint is ordered.</p>
+
                     <div class="po-vis-actions no-print">
                         <button id="poVisPrint" class="paintops-btn" type="button">Print / PDF</button>
                         <button id="poVisPng" class="paintops-btn" type="button">Download PNG</button>
@@ -112,40 +216,29 @@ function paintops_render_color_visualizer(): void {
 
             <div class="po-vis-side">
 
-                <div class="po-vis-panel no-print">
-                    <h3 class="po-vis-h">Color</h3>
-                    <div class="po-vis-wheelwrap">
-                        <canvas id="poVisWheel" width="236" height="236"
-                                aria-label="Color wheel. Hue around the edge, saturation toward the center."></canvas>
-                        <div id="poVisWheelDot"></div>
-                    </div>
-
-                    <div class="po-vis-row">
-                        <span class="po-vis-lab">Lightness</span>
-                        <span class="po-vis-val" id="poVisLightVal">62%</span>
-                    </div>
-                    <input id="poVisLight" type="range" min="4" max="96" value="62" aria-label="Lightness">
-
-                    <div class="po-vis-hexrow">
-                        <div class="po-vis-swatch" id="poVisSwatch"></div>
-                        <div class="po-vis-hexfield">
-                            <label for="poVisHex">Hex</label>
-                            <input id="poVisHex" type="text" value="#B8A88F" spellcheck="false" autocomplete="off">
-                        </div>
-                    </div>
-
-                    <label for="poVisProduct">Paint color code <?php echo wp_kses(paintops_tooltip('Whatever the customer should see on the quote: a Sherwin-Williams or Benjamin Moore number, a name, or your own shorthand. It prints with the render.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
-                    <input id="poVisProduct" type="text" placeholder="SW 7008 Alabaster" autocomplete="off">
-                </div>
-
+                <?php // SURFACE SITS ABOVE COLOR ON PURPOSE (Mike 2026-09-15).
+                      // Tolerance is dragged over and over while picking out
+                      // areas; the wheel is touched once per surface. With
+                      // Color first its 525px panel, 236px of that the wheel,
+                      // pushed the tolerance row to y963, BELOW THE FOLD on
+                      // 1400x900, 1512x820 and 1280x800 alike. If these are
+                      // ever reordered again, measure the tolerance row
+                      // against the viewport before deciding. ?>
                 <?php // Back in the rail (Mike 2026-09-15). These sat under the
                       // photo for one release and he preferred them here. ?>
                 <div class="po-vis-panel no-print">
                     <h3 class="po-vis-h">Surface</h3>
                     <label for="poVisType">What is this</label>
+                    <?php // data-mode is how the surface map reaches the browser.
+                          // It USED TO NOT: this list was built with array_keys()
+                          // and the mode each type needs was thrown away, so
+                          // picking Brick changed nothing but the label. Carrying
+                          // it on the option keeps the script free of an inline
+                          // config blob, which is the shape this file is meant
+                          // to have. (2026-09-15) ?>
                     <select id="poVisType">
-                        <?php foreach (array_keys(paintops_visualizer_surface_types()) as $type) : ?>
-                            <option value="<?php echo esc_attr($type); ?>"><?php echo esc_html($type); ?></option>
+                        <?php foreach (paintops_visualizer_surface_types() as $type => $mode) : ?>
+                            <option value="<?php echo esc_attr($type); ?>" data-mode="<?php echo esc_attr($mode); ?>"><?php echo esc_html($type); ?></option>
                         <?php endforeach; ?>
                     </select>
 
@@ -171,6 +264,49 @@ function paintops_render_color_visualizer(): void {
                     </div>
                     <input id="poVisTex" type="range" min="0" max="160" value="100"
                            aria-label="How much of the original shading and texture carries through">
+                </div>
+
+                <div class="po-vis-panel no-print">
+                    <h3 class="po-vis-h">Color</h3>
+
+                    <?php // THE WHEEL IS A DISCLOSURE, NOT A PANEL (Mike 2026-09-15).
+                          // It is 236px of the tallest thing in the rail and it is
+                          // touched once per surface, while the tolerance right
+                          // above it gets dragged over and over. Collapsed, both
+                          // panels fit above the fold together. A disclosure and
+                          // not a floating popover on purpose: nothing to position,
+                          // nothing to dismiss, and it behaves the same at 400px.
+                          // Surface sits above Color, so opening this pushes
+                          // nothing the painter is using out of the way. ?>
+                    <div class="po-vis-colorbar">
+                        <button type="button" class="po-vis-swatchbtn" id="poVisWheelToggle"
+                                aria-expanded="false" aria-controls="poVisWheelBox">
+                            <span class="po-vis-swatch" id="poVisSwatch"></span>
+                            <span class="po-vis-swatchcap">Wheel</span>
+                            <span class="po-vis-caret" aria-hidden="true"></span>
+                        </button>
+                        <div class="po-vis-hexfield">
+                            <label for="poVisHex">Hex</label>
+                            <input id="poVisHex" type="text" value="#B8A88F" spellcheck="false" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="po-vis-wheelbox" id="poVisWheelBox" hidden>
+                        <div class="po-vis-wheelwrap">
+                            <canvas id="poVisWheel" width="236" height="236"
+                                    aria-label="Color wheel. Hue around the edge, saturation toward the center."></canvas>
+                            <div id="poVisWheelDot"></div>
+                        </div>
+
+                        <div class="po-vis-row">
+                            <span class="po-vis-lab">Lightness</span>
+                            <span class="po-vis-val" id="poVisLightVal">62%</span>
+                        </div>
+                        <input id="poVisLight" type="range" min="4" max="96" value="62" aria-label="Lightness">
+                    </div>
+
+                    <label for="poVisProduct">Paint color code <?php echo wp_kses(paintops_tooltip('Whatever the customer should see on the quote: a Sherwin-Williams or Benjamin Moore number, a name, or your own shorthand. It prints with the render.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
+                    <input id="poVisProduct" type="text" placeholder="Paint code or name, e.g. SW 6244" autocomplete="off">
                 </div>
 
             </div>
