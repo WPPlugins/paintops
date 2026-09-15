@@ -791,7 +791,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
             </div>
             <p id="workerFuelOkRow" style="display:<?php 
     echo esc_attr( ( $fuel_bounced ? '' : 'none' ) );
-    ?>;background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;">
+    ?>;background:#fff8ec;color:#5c4a1a;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;">
                 <label><input type="checkbox" name="worker_expense_fuel_ok" value="1"> <strong>Not vehicle fuel, save to this job anyway</strong></label><br>
                 <span style="color:#8a5a00;font-size:12px;">Only for a genuine job purchase from a gas station (propane, supplies). Vehicle fuel goes to the office.</span>
             </p>
@@ -959,9 +959,12 @@ if ( !function_exists( 'paintops_render_yearly_financial_dashboard' ) ) {
     function paintops_render_yearly_financial_dashboard(  $current_year = null  ) {
         $current_year = ( $current_year ? intval( $current_year ) : intval( gmdate( 'Y', current_time( 'timestamp' ) ) ) );
         if ( !function_exists( 'paintops_pro_code_present' ) ) {
-            // The dashboard exists only in the premium build; the free
-            // build's nav never links here.
-            if ( function_exists( 'paintops_render_pro_pointer' ) ) {
+            // The dashboard exists only in the premium build. As of
+            // 1.1.002 the free build's nav DOES link here, badged Pro,
+            // so this is a real landing and has to say what it does.
+            if ( function_exists( 'paintops_render_upgrade_notice' ) ) {
+                paintops_render_upgrade_notice( 'Profits', 'Gross revenue, profit, margin and profit-per-hour across the whole business, by year, so you can see which work actually pays and which only looks busy.' );
+            } elseif ( function_exists( 'paintops_render_pro_pointer' ) ) {
                 paintops_render_pro_pointer( 'Profits' );
             }
             return;

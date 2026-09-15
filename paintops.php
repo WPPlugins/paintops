@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.1.001
+ * Version: 1.2.005
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.1.001' );
+    define( 'PAINTOPS_VERSION', '1.2.005' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -236,12 +236,78 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * Where someone goes to paste a license key they already hold.
+     *
+     * Freemius puts its "Activate License" link in exactly ONE place: the row
+     * for this plugin on wp-admin > Plugins. Its own pricing page
+     * (admin.php?page=paintops-pricing) offers checkout and nothing else, and
+     * the Account page does not exist until the site has connected. So a
+     * customer who BOUGHT FIRST and INSTALLED SECOND lands on a checkout
+     * screen with no visible way to say "I already paid," which is a common
+     * enough order of events to be worth a door of our own.
+     *
+     * Verified in the SDK (class-freemius.php, _add_license_activation): the
+     * link is added only when self::is_plugins_page(), and requires an admin,
+     * a paid plan, and a premium build. The paintopsActivate flag is read by
+     * paintops_render_license_activation_helper() below, which opens
+     * Freemius's own dialog rather than reimplementing it.
+     */
+    function paintops_license_activation_url() : string {
+        return admin_url( 'plugins.php?paintopsActivate=1' );
+    }
+
+    /**
+     * On wp-admin > Plugins, when arriving from one of our "Activate a
+     * license" links, scroll to the PaintClarity row and open Freemius's
+     * license dialog.
+     *
+     * Deliberately forgiving: Freemius's dialog script is printed in the same
+     * footer, so the link may not be bound the instant this runs, hence the
+     * short poll. If the link never appears (free build, or a license is
+     * already active, both of which remove it) nothing happens except the row
+     * highlight, which is the correct outcome rather than an error.
+     */
+    function paintops_render_license_activation_helper() : void {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.NonceVerification.Recommended -- presence flag only: the value is never read, echoed or stored, and nothing here changes state.
+        if ( empty( $_GET['paintopsActivate'] ) || !current_user_can( 'activate_plugins' ) ) {
+            return;
+        }
+        // Nothing to activate on a build with no premium code, or on one that
+        // already holds a license, so the script never loads there. Checked
+        // inside the callback rather than around add_action(), because
+        // Freemius is not necessarily initialised at hook-registration time.
+        if ( !function_exists( 'paintops_updates_blocked_by_license' ) || !paintops_updates_blocked_by_license() ) {
+            return;
+        }
+        ?>
+    <style>
+      tr[data-plugin="paintops/paintops.php"] { box-shadow: inset 4px 0 0 #437bab; }
+    </style>
+    <script>
+    (function () {
+      var row = document.querySelector('tr[data-plugin="paintops/paintops.php"]');
+      if (row && row.scrollIntoView) { row.scrollIntoView({ block: 'center' }); }
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries++;
+        var link = (row && row.querySelector('.activate-license a'))
+                || document.querySelector('.activate-license.paintops a');
+        if (link) { clearInterval(timer); link.click(); }
+        else if (tries > 30) { clearInterval(timer); }
+      }, 100);
+    })();
+    </script>
+    <?php 
+    }
+
+    add_action( 'admin_footer-plugins.php', 'paintops_render_license_activation_helper', 100 );
+    /**
      * Standard "this is a Pro feature" teaser box, used anywhere a
      * free-tier user hits a paid-only feature or the usage cap.
      */
     function paintops_render_upgrade_notice(  string $feature, string $description = ''  ) : void {
         $upgrade_url = esc_url( paintops_upgrade_url() );
-        echo '<div class="paintops-upgrade-notice" style="border:1px solid #e0c36a;background:#fff8e5;border-radius:8px;padding:20px;margin:16px 0;">';
+        echo '<div class="paintops-upgrade-notice" style="border:1px solid #e0c36a;background:#fff8e5;color:#5c4a1a;border-radius:8px;padding:20px;margin:16px 0;">';
         echo '<h3 style="margin-top:0;">🔒 ' . esc_html( $feature ) . ' is a PaintClarity Pro feature</h3>';
         if ( $description !== '' ) {
             echo '<p>' . esc_html( $description ) . '</p>';
@@ -2568,12 +2634,108 @@ if ( function_exists( 'paintops_fs' ) ) {
      * Read the company profile, merging in defaults for any missing keys
      * (keeps this safe even if the option is only partially saved).
      */
-    function paintops_company_profile() : array {
+    /**
+     * The stock logos a business can use until it has one of its own.
+     *
+     * Plenty of one-person painting outfits have no logo at all, and a quote
+     * with a blank space where the letterhead should be reads as unfinished.
+     * These ship with the plugin so there is something to put there on day
+     * one. They are SHARED, so two businesses can end up with the same mark:
+     * the picker says so, and a real logo always wins.
+     *
+     * Keyed by a stable slug, which is what gets STORED (as "builtin:<slug>")
+     * rather than a URL. Storing the marker instead of a resolved URL is what
+     * keeps a picked logo working after a domain change, a move to https, or
+     * a WordPress relocation, any of which would break a saved absolute URL.
+     * The file name can therefore change without orphaning anyone's choice.
+     */
+    function paintops_builtin_logos() : array {
+        return [
+            'house-brush-color' => [
+                'label' => 'House and brush, full color',
+                'file'  => 'house-brush-color.png',
+            ],
+            'house-strokes'     => [
+                'label' => 'House with brush strokes',
+                'file'  => 'house-strokes.png',
+            ],
+            'house-brush-blue'  => [
+                'label' => 'House and brush, blue',
+                'file'  => 'house-brush-blue.png',
+            ],
+            'paint-swirl'       => [
+                'label' => 'Paint swirl',
+                'file'  => 'paint-swirl.png',
+            ],
+        ];
+    }
+
+    /**
+     * URL for one stock logo, or '' if the slug is not one of ours.
+     */
+    function paintops_builtin_logo_url(  string $slug  ) : string {
+        $logos = paintops_builtin_logos();
+        if ( !isset( $logos[$slug] ) || !defined( 'PAINTOPS_PLUGIN_FILE' ) ) {
+            return '';
+        }
+        return plugins_url( 'assets/img/logos/' . $logos[$slug]['file'], PAINTOPS_PLUGIN_FILE );
+    }
+
+    /**
+     * Which stock logo the stored value names, or '' when it is a plain URL.
+     */
+    function paintops_company_logo_builtin_slug(  string $stored = ''  ) : string {
+        if ( $stored === '' ) {
+            $stored = (string) (paintops_company_profile_raw()['logo'] ?? '');
+        }
+        if ( strncmp( $stored, 'builtin:', 8 ) !== 0 ) {
+            return '';
+        }
+        $slug = substr( $stored, 8 );
+        return ( isset( paintops_builtin_logos()[$slug] ) ? $slug : '' );
+    }
+
+    /**
+     * The company profile EXACTLY as stored, with the logo left as whatever
+     * was saved (a URL, or a "builtin:<slug>" marker).
+     *
+     * Only the Business Settings form wants this: it has to know which radio
+     * to tick, and it must not write a resolved URL back over the marker.
+     * Everything else wants paintops_company_profile() below.
+     */
+    function paintops_company_profile_raw() : array {
         $saved = get_option( 'paintops_company_profile', [] );
         if ( !is_array( $saved ) ) {
             $saved = [];
         }
         return array_merge( paintops_default_company_profile(), $saved );
+    }
+
+    /**
+     * The company profile with the logo resolved to a usable URL.
+     *
+     * This is the single choke point every logo consumer already goes through
+     * (quotes, invoices, expense reports, the customer payment pages), which
+     * is why the stock-logo marker is resolved HERE: all of them keep reading
+     * $company['logo'] as a plain URL and none of them had to change.
+     */
+    function paintops_company_profile() : array {
+        $profile = paintops_company_profile_raw();
+        $stored = (string) ($profile['logo'] ?? '');
+        if ( strncmp( $stored, 'builtin:', 8 ) === 0 ) {
+            // A marker that no longer resolves must blank, not fall through.
+            // Falling through handed the literal string "builtin:paint-swirl"
+            // to every document renderer; esc_url() strips the unknown scheme
+            // and yields '', so quotes, invoices and the customer payment
+            // pages emitted <img src="">, which most browsers answer by
+            // re-requesting the current page. Reachable two ways: a slug
+            // retired from the registry, and a rollback to 1.1.001, which is
+            // a path this very release documents under "switch to the free
+            // version". (2026-09-15 audit.)
+            $slug = paintops_company_logo_builtin_slug( $stored );
+            $profile['logo'] = ( $slug !== '' ? paintops_builtin_logo_url( $slug ) : '' );
+        }
+        return $profile;
     }
 
     /**
@@ -4327,7 +4489,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             $paintops_back = add_query_arg( 'viewEid', $paintops_view_id, $paintops_back );
         }
         $paintops_login_url = wp_login_url( $paintops_back );
-        return '<div class="paintops-login-required" style="max-width:420px;margin:48px auto;padding:28px 24px;border:1px solid #dfe5ec;border-radius:12px;background:#fff;text-align:center;box-shadow:0 2px 10px rgba(20,40,70,0.06);">' . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#1f2d3d;">Please log in to access PaintClarity</p>' . '<p style="margin:0 0 18px;font-size:14px;color:#556677;">Sign in with your team username and password. You will land right back where you were headed.</p>' . '<p style="margin:0;"><a href="' . esc_url( $paintops_login_url ) . '" style="display:inline-block;background:#2f5aae;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 28px;border-radius:8px;">Log In</a></p>' . '</div>';
+        return '<div class="paintops-login-required" style="max-width:420px;margin:48px auto;padding:28px 24px;border:1px solid #dfe5ec;border-radius:12px;background:#fff;color:#1f2d3d;text-align:center;box-shadow:0 2px 10px rgba(20,40,70,0.06);">' . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#1f2d3d;">Please log in to access PaintClarity</p>' . '<p style="margin:0 0 18px;font-size:14px;color:#556677;">Sign in with your team username and password. You will land right back where you were headed.</p>' . '<p style="margin:0;"><a href="' . esc_url( $paintops_login_url ) . '" style="display:inline-block;background:#2f5aae;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 28px;border-radius:8px;">Log In</a></p>' . '</div>';
     }
 
     /* -------------------------------------------------------------------------
@@ -4646,7 +4808,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !paintops_updates_blocked_by_license() || paintops_update_blocked_dismissed_recently() ) {
             return;
         }
-        $license_url = self_admin_url( 'plugins.php' );
+        $license_url = paintops_license_activation_url();
         $settings_url = admin_url( 'admin.php?page=paintops-settings' );
         $dismiss_url = wp_nonce_url( add_query_arg( 'poDismissBlocked', 1 ), 'paintops_dismiss_blocked' );
         echo '<div class="po-update-banner is-blocked" role="status">';
@@ -4686,6 +4848,17 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         $fs = paintops_fs();
         if ( !$fs || !method_exists( $fs, 'is_premium' ) || !$fs->is_premium() ) {
+            return false;
+        }
+        // A premium build that has never connected is NOT a blocked channel,
+        // it is an install that has not been set up yet. Freemius's own opt-in
+        // screen is the right call to action during that window, and our notice
+        // competes with it while pointing at plugins.php, which is not where
+        // the key gets entered at that moment. Verified 2026-09-14 in the
+        // harness: a fresh premium install reports is_premium true and
+        // has_any_active_valid_license false, so without this guard the
+        // "updates are paused" notice fires on the very first page load.
+        if ( paintops_fs_needs_connect() ) {
             return false;
         }
         if ( method_exists( $fs, 'has_any_active_valid_license' ) && $fs->has_any_active_valid_license() ) {
@@ -5689,9 +5862,28 @@ if ( function_exists( 'paintops_fs' ) ) {
             echo '</div>';
             echo '<p>Two ways to fix it, whichever suits this site:</p>';
             echo '<ul style="margin:0 0 12px 18px;list-style:disc;">';
-            echo '<li style="margin:4px 0;"><strong>Activate a license</strong> using the Activate License link beside PaintClarity on the Plugins screen. Updates resume straight away.</li>';
-            echo '<li style="margin:4px 0;"><strong>Switch to the free version</strong> from WordPress.org, if this site does not need the Pro features. Your jobs, quotes, customers and photos are not touched by the switch.</li>';
+            echo wp_kses( '<li style="margin:4px 0;"><strong><a href="' . esc_url( paintops_license_activation_url() ) . '">Activate a license</a></strong> if you already have a key. That opens the license box on the Plugins screen, which is the only place WordPress lets a key be entered: the Upgrade screen is a checkout and has no key field. Updates resume straight away.</li>', paintops_kses_allowed_html(), paintops_kses_protocols() );
+            echo '<li style="margin:4px 0;"><strong>Switch to the free version</strong> from WordPress.org, if this site does not need the Pro features. Your jobs, quotes, customers and photos are not touched by the switch: they live in your database and media library, not in the plugin folder, and PaintClarity has no uninstall routine that removes them.</li>';
             echo '</ul>';
+            // The plugin search screen is a dead end here and people get stuck on
+            // it: the free and Pro builds share the folder paintops/ and the
+            // wordpress.org slug on purpose (that shared identity is what lets a
+            // site move between channels without reinstalling), so Add Plugin
+            // matches by slug, reports "Installed" and offers no button. The
+            // upload route is the one that works. WordPress 6.9 allows the
+            // overwrite whether the uploaded zip is newer, older or the SAME
+            // version, it only blocks on a PHP or WordPress requirement mismatch,
+            // and both builds carry identical requirements. Verified in core:
+            // wp-admin/includes/class-plugin-installer-skin.php.
+            echo '<div class="paintops-settings-info" style="border-left-color:#3a6a94;background:#f3f9fd;color:#1f4f66;">';
+            echo '<strong>How to switch.</strong> The plugin search screen will show PaintClarity as <em>Installed</em> with no button. That is expected: the free and Pro builds share one plugin folder, so WordPress already sees it there. Use the upload route instead.';
+            echo '</div>';
+            echo '<ol style="margin:0 0 12px 18px;list-style:decimal;">';
+            echo wp_kses( '<li style="margin:4px 0;">Download the zip from <a href="https://wordpress.org/plugins/paintops/" target="_blank" rel="noopener noreferrer">wordpress.org/plugins/paintops</a>.</li>', paintops_kses_allowed_html(), paintops_kses_protocols() );
+            echo '<li style="margin:4px 0;">Go to <strong>Plugins &rarr; Add Plugin</strong>, click <strong>Upload Plugin</strong> at the top, choose that zip, and click <strong>Install Now</strong>.</li>';
+            echo '<li style="margin:4px 0;">WordPress shows the installed copy beside the uploaded one. Click <strong>Replace current with uploaded</strong>.</li>';
+            echo '</ol>';
+            echo '<p class="description" style="margin:0 0 12px;">Do not delete PaintClarity first. Deleting and reinstalling also keeps your data, but between the two steps your app page shows unprocessed shortcode text to anyone who visits it.</p>';
         } elseif ( $po_pending_update !== '' ) {
             echo '<div class="paintops-settings-info" style="border-left-color:#d68000;background:#fff8ec;color:#8a5a00;">';
             echo '<strong>Version ' . esc_html( $po_pending_update ) . ' is waiting to install.</strong> Updating takes a few seconds and does not touch your jobs, quotes, customers, or photos.';
@@ -6052,7 +6244,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 }
                 $checked = ( $theme_key === $active_theme ? ' checked' : '' );
                 $border = ( $theme_key === $active_theme ? '2px solid #4682B4' : '1px solid #ccd0d4' );
-                echo wp_kses( '<label style="border:' . esc_attr( $border ) . ';border-radius:8px;padding:12px 14px;cursor:pointer;min-width:220px;max-width:280px;background:#fff;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
+                echo wp_kses( '<label style="border:' . esc_attr( $border ) . ';border-radius:8px;padding:12px 14px;cursor:pointer;min-width:220px;max-width:280px;background:#fff;color:#3c434a;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
                 echo wp_kses( '<input type="radio" name="paintops_app_theme" value="' . esc_attr( $theme_key ) . '"' . $checked . ' style="margin-right:6px;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
                 echo '<strong>' . esc_html( $theme_def['label'] ?? ucfirst( $theme_key ) ) . '</strong>';
                 echo '<span style="display:flex;gap:4px;margin:8px 0 6px;">';
@@ -6273,7 +6465,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'phone'    => sanitize_text_field( wp_unslash( $_POST['company_phone'] ?? '' ) ),
                 'email'    => sanitize_email( wp_unslash( $_POST['company_email'] ?? '' ) ),
                 'website'  => $po_norm_url( $_POST['company_website'] ?? '' ),
-                'logo'     => $po_norm_url( $_POST['company_logo'] ?? '' ),
+                'logo'     => ( ($po_logo_builtin = ( isset( $_POST['company_logo_builtin'] ) ? sanitize_key( (string) wp_unslash( $_POST['company_logo_builtin'] ) ) : '' )) !== '' && isset( paintops_builtin_logos()[$po_logo_builtin] ) ? 'builtin:' . $po_logo_builtin : $po_norm_url( $_POST['company_logo'] ?? '' ) ),
                 'country'  => ( array_key_exists( $po_country_in, paintops_address_format_options() ) ? $po_country_in : 'US' ),
                 'currency' => ( array_key_exists( $po_currency_in, paintops_supported_currencies() ) ? $po_currency_in : 'USD' ),
                 'units'    => ( array_key_exists( $po_units_in, paintops_measurement_units_options() ) ? $po_units_in : 'imperial' ),
@@ -6737,7 +6929,52 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<tr><th scope="row"><label for="company_phone">Phone</label></th><td><input type="text" id="company_phone" name="company_phone" class="regular-text" placeholder="(555) 555-5555" value="' . esc_attr( $profile['phone'] ) . '"><p class="description">Shown in the signature line of the quote email sent to customers.</p></td></tr>';
         echo '<tr><th scope="row"><label for="company_email">Email</label></th><td><input type="email" id="company_email" name="company_email" class="regular-text" placeholder="you@yourcompany.com" value="' . esc_attr( $profile['email'] ) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page.</p></td></tr>';
         echo '<tr><th scope="row"><label for="company_website">Website</label></th><td><input type="text" inputmode="url" id="company_website" name="company_website" class="regular-text" placeholder="yourcompany.com" value="' . esc_attr( $profile['website'] ) . '"><p class="description">Used as the logo\'s click-through link on quotes, and shown (without "https://") in the quote email signature. You can type just the domain (like yourcompany.com); we\'ll add https:// for you.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_logo">Logo URL</label></th><td><input type="text" inputmode="url" id="company_logo" name="company_logo" class="regular-text" placeholder="yourcompany.com/logo.png" value="' . esc_attr( $profile['logo'] ) . '"><p class="description">Shown on the PDF quote header.</p></td></tr>';
+        // The logo field reads from the RAW profile, not the resolved one: if a
+        // stock logo is picked, $profile['logo'] is already a plugins_url() and
+        // putting that in the text box would save it back as a hardcoded URL on
+        // the next save, quietly discarding the marker that makes it portable.
+        $po_logo_raw = (string) (paintops_company_profile_raw()['logo'] ?? '');
+        $po_logo_builtin = paintops_company_logo_builtin_slug( $po_logo_raw );
+        $po_logo_typed = ( $po_logo_builtin === '' ? $po_logo_raw : '' );
+        echo '<tr><th scope="row"><label for="company_logo">Logo URL</label></th><td>';
+        echo '<input type="text" inputmode="url" id="company_logo" name="company_logo" class="regular-text" placeholder="yourcompany.com/logo.png" value="' . esc_attr( $po_logo_typed ) . '">';
+        echo '<p class="description">Shown at the top of quotes, invoices, and the customer pages.</p>';
+        // "Need a logo?" picker. Collapsed by default so it stays out of the way
+        // of anyone who already has one, which is the common case for an
+        // established business.
+        echo '<style>
+      .po-logo-picker summary { cursor:pointer; font-weight:600; color:#2271b1; }
+      .po-logo-picker .po-logo-opt { display:block; flex:0 0 148px; border:2px solid #dcdcde; border-radius:8px; padding:10px; background:#fff; color:#3c434a; cursor:pointer; text-align:center; }
+      .po-logo-picker .po-logo-opt.is-picked { border-color:#2271b1; }
+      .po-logo-picker .po-logo-opt:has(input:checked) { border-color:#2271b1; }
+      .po-logo-picker .po-logo-opt img { display:block; width:100%; height:78px; object-fit:contain; margin:0 auto 6px; }
+      .po-logo-picker .po-logo-name { font-size:12px; font-weight:600; line-height:1.3; }
+      .po-logo-picker .po-logo-own { flex:1 1 100%; display:flex; align-items:center; gap:8px; text-align:left; padding:10px 12px; }
+      .po-logo-picker .po-logo-own .po-logo-name { font-size:13px; }
+    </style>';
+        echo '<details class="po-logo-picker" style="margin-top:10px;"' . (( $po_logo_builtin !== '' ? ' open' : '' )) . '>';
+        echo '<summary>Need a logo?</summary>';
+        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin-top:8px;max-width:760px;">';
+        echo '<p class="description" style="margin:0 0 12px;">Pick one to use on your quotes, invoices and customer pages until you have a logo of your own. The artwork is AI-generated and ships with PaintClarity, so it is free for you to use but is shared with other businesses using it, and two companies can end up with the same mark. Your own logo is always the better answer once you have one.</p>';
+        echo '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;">';
+        // First option: keep whatever is typed in the box above (including nothing).
+        $po_own_picked = ( $po_logo_builtin === '' ? ' is-picked' : '' );
+        echo '<label class="po-logo-opt po-logo-own' . esc_attr( $po_own_picked ) . '">';
+        echo '<input type="radio" name="company_logo_builtin" value=""' . (( $po_logo_builtin === '' ? ' checked' : '' )) . ' style="margin:0;">';
+        echo '<span class="po-logo-name">Use my own logo, from the URL box above</span>';
+        echo '</label>';
+        foreach ( paintops_builtin_logos() as $po_slug => $po_logo ) {
+            $po_picked = ( $po_logo_builtin === $po_slug ? ' is-picked' : '' );
+            echo '<label class="po-logo-opt' . esc_attr( $po_picked ) . '">';
+            echo '<input type="radio" name="company_logo_builtin" value="' . esc_attr( $po_slug ) . '"' . (( $po_logo_builtin === $po_slug ? ' checked' : '' )) . ' style="margin-bottom:8px;">';
+            echo '<img src="' . esc_url( paintops_builtin_logo_url( $po_slug ) ) . '" alt="' . esc_attr( $po_logo['label'] ) . '">';
+            echo '<span class="po-logo-name">' . esc_html( $po_logo['label'] ) . '</span>';
+            echo '</label>';
+        }
+        echo '</div>';
+        echo '<p class="description" style="margin:12px 0 0;">Choosing one clears the Logo URL box, and switching back to <strong>Use my own logo</strong> puts whatever you type there back in charge. Save the form to apply.</p>';
+        echo '</div></details>';
+        echo '</td></tr>';
         echo '<tr><th scope="row"><label for="job_photo_limit">Job Photo Limit</label></th><td><input type="number" id="job_photo_limit" name="job_photo_limit" class="small-text" min="1" step="1" value="' . esc_attr( (string) paintops_job_photo_limit() ) . '"><p class="description">Max number of photos allowed on a single job\'s Photos section. Defaults to 15 - raise it if your jobs need more documentation than that.</p></td></tr>';
         // Quote Terms & Conditions (2026-07-19, v1.0.105, Mike's pick:
         // business-level, written once). Shown collapsed-but-expandable on the
@@ -6805,7 +7042,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // be, the parent row above is also flex/wrap, which stretches
             // every card in a row to match the tallest one, so the button
             // lines up horizontally across cards too, not just within one.
-            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;background:#fff;width:220px;display:flex;flex-direction:column;">';
+            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;background:#fff;color:#3c434a;width:220px;display:flex;flex-direction:column;">';
             paintops_nonce_field( 'paintops_add_category_template_action' );
             echo '<input type="hidden" name="template_key" value="' . esc_attr( $template_key ) . '">';
             echo '<strong>' . esc_html( $template['name'] ) . '</strong>';
@@ -6821,7 +7058,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         foreach ( $categories as $id => $cat ) {
             $cat = paintops_normalize_job_category( $cat );
             $hints = $cat['supply_hints'];
-            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:15px 20px 20px;margin-bottom:15px;background:#fff;">';
+            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:15px 20px 20px;margin-bottom:15px;background:#fff;color:#3c434a;">';
             echo '<legend style="padding:0 8px;"><strong>Category #' . esc_html( (string) $id ) . '</strong></legend>';
             echo '<input type="hidden" name="cat_id[]" value="' . esc_attr( (string) $id ) . '">';
             echo '<table class="form-table" role="presentation" style="margin-top:0;">';
@@ -7018,7 +7255,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<form method="post">';
         paintops_nonce_field( 'paintops_save_price_list_action' );
         foreach ( $price_list as $id => $item ) {
-            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:12px 16px;margin-bottom:10px;background:#fff;">';
+            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:12px 16px;margin-bottom:10px;background:#fff;color:#3c434a;">';
             echo '<input type="hidden" name="price_id[]" value="' . esc_attr( (string) $id ) . '">';
             echo '<table class="form-table" role="presentation" style="margin:0;">';
             echo '<tr><th scope="row" style="width:140px;">Label</th><td><input type="text" name="price_label[]" class="regular-text" value="' . esc_attr( $item['label'] ?? '' ) . '"><p class="description">The row name shown in the Price List popup on the New/Edit Quote screen.</p></td></tr>';
@@ -7059,7 +7296,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             paintops_nonce_field( 'paintops_save_documents_action' );
             foreach ( $documents as $id => $doc ) {
                 $doc_label = ( ($doc['label'] ?? '') !== '' ? $doc['label'] : '(untitled document)' );
-                echo '<div style="display:flex;align-items:center;gap:10px;border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;margin-bottom:8px;background:#fff;">';
+                echo '<div style="display:flex;align-items:center;gap:10px;border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;margin-bottom:8px;background:#fff;color:#3c434a;">';
                 echo '<input type="hidden" name="doc_id[]" value="' . esc_attr( (string) $id ) . '">';
                 echo '<input type="text" name="doc_label[]" class="regular-text" value="' . esc_attr( $doc_label ) . '" style="flex:1;">';
                 if ( !empty( $doc['url'] ) ) {
@@ -7154,6 +7391,22 @@ if ( function_exists( 'paintops_fs' ) ) {
             'paintops-settings',
             'paintops_render_settings_page'
         );
+        // "Activate License" sits beside Freemius's green Upgrade item, because
+        // that is where someone who already bought a key goes looking, and the
+        // Upgrade item leads to a checkout with no key field. Shown only while
+        // there is actually a license to activate: a premium build with no
+        // active license, and past the first-connect window, where Freemius's
+        // own opt-in screen already offers a key field. A slug containing .php
+        // makes WordPress link straight out instead of registering a page.
+        if ( function_exists( 'paintops_updates_blocked_by_license' ) && paintops_updates_blocked_by_license() ) {
+            add_submenu_page(
+                'paintops',
+                'Activate License',
+                'Activate License',
+                'activate_plugins',
+                'plugins.php?paintopsActivate=1'
+            );
+        }
     }
 
     /**
@@ -7648,7 +7901,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // is now the accordion summary itself.
         echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_add_open ? ' open' : '' )) . '><summary>Add Someone to the Team' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
         // One step, one email: account + role + app invite together.
-        echo '<div style="border:1px solid #c3c4c7;background:#fff;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
+        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
         echo '<h3 style="margin:0 0 4px;">Option A: Add a New Painter/Helper</h3>';
         echo '<p class="description" style="margin:0 0 10px;">Creates their account with the Painter/Helper role and sends the app invite in one step, they get a single email with a set-password link that lands them in the app. (Adding people on the WordPress Users screen instead? Untick &ldquo;Send the new user an email&rdquo; there, then use Send app invite in the table above, so they are not asked to set a password twice.)</p>';
         echo '<form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">';
@@ -7659,7 +7912,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<button type="submit" name="paintops_add_worker" value="1" class="button button-primary">Create &amp; Send App Invite</button>';
         echo '</form>';
         echo '</div>';
-        echo '<div style="border:1px solid #c3c4c7;background:#fff;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
+        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
         echo '<h3 style="margin:0 0 4px;">Option B: Find an Existing User</h3>';
         echo '<p class="description" style="margin:0 0 10px;">Already have a WordPress account for them? Find it here, then tick <strong>Painter/Helper</strong> on their row in the table above and Save (search results replace the table).</p>';
         echo '<form method="get" style="margin:0;">';
@@ -7690,7 +7943,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $render_crew_form = function ( $crew ) use($crew_people) {
             $cid = ( $crew ? (int) $crew->id : 0 );
             $members = ( $crew ? paintops_crew_member_ids( $crew ) : [] );
-            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:8px;padding:14px 16px;margin:0 0 12px;background:#fff;max-width:720px;">';
+            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:8px;padding:14px 16px;margin:0 0 12px;background:#fff;color:#3c434a;max-width:720px;">';
             paintops_nonce_field( 'paintops_crew_action' );
             echo '<input type="hidden" name="crew_id" value="' . (int) $cid . '">';
             echo '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">';
@@ -7828,6 +8081,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/manage-jobs.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-manager-notifications.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/resource-links.php';
+        // Loaded here rather than from the router, unlike the other page
+        // files: it defines nothing but functions, and the AI surface finder
+        // in ai-features.php reads its surface-type table on an AJAX request,
+        // where the router never runs.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/color-visualizer.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/ai-features.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/pwa.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/pwa-timeclock.php';

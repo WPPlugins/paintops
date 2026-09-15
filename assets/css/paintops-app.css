@@ -189,6 +189,27 @@
   /* PaintClarity sky blue: the one interactive accent that reads on navy.
    * Used ONLY as the 3px active marker, nowhere else on the rail. */
   --po-nav-marker:      #98C1D9;
+
+  /* ------------------------------------------------------------------
+   * THE ACCENT PAIR, declared here so the ~51 var(--po-accent, #4682B4)
+   * fallbacks scattered through the stylesheets are never the thing that
+   * decides a color. #4682B4 is the historic steel blue and it measures
+   * 4.11:1 against white in BOTH of its roles: as a filled button under
+   * white text, and as link text on a white card. The primary button is
+   * 14px/600, which is not WCAG "large text", so 4.11 was a real AA miss
+   * on every surface that emits no theme variables: wp-admin, and a dark
+   * theme on the classic layout, which are exactly the surfaces the
+   * shape-only rule leaves untokenized.
+   *
+   * #437bab is a barely deeper version of the same blue and puts both
+   * roles at 4.51:1. It is the value classic's --po-accent already
+   * carries, so this makes the untokenized case agree with classic
+   * instead of diverging from it. Theme CSS is injected AFTER this
+   * stylesheet, so any theme that sets --po-accent still wins.
+   * Do not lighten it back. Measured 2026-09-14.
+   * ------------------------------------------------------------------ */
+  --po-accent:          #437bab;
+  --po-on-accent:       #ffffff;
 }
 
 /* Tabular figures everywhere a number is compared against another number.
@@ -862,7 +883,11 @@ body .po-page-head {
   margin-left: 4px;
   border-radius: 50%;
   background: var(--po-tooltip-bg, #ccd6e4);
-  color: #fff;
+  /* The circle's background is a theme token, so its ink has to be one too.
+     #fff measured 1.47:1 on the classic circle (2026-09-14). The fallback
+     pair below is internally consistent (9.53:1) for the shape-only case,
+     where no theme variables are emitted. */
+  color: var(--po-on-tooltip, #1f2d3d);
   font-size: 11px;
   font-weight: 700;
   font-style: normal;
@@ -1283,9 +1308,16 @@ input[type="checkbox"] {
  * "readable behind white text". The theme flips the ink instead. */
 .paintops-btn-primary,
 .paintops-btn-primary:visited {
-  background: var(--po-accent, #4682B4) !important;
+  /* Fallbacks corrected from #4682B4 to #437bab (2026-09-14). The fallback
+     governs on every shape-only surface (wp-admin, and a dark theme on the
+     classic layout), and white on #4682B4 measures 4.11:1 while this button
+     is 14px/600, which is NOT WCAG "large text", so 4.11 was a real AA miss.
+     #437bab is the same value classic's --po-accent already carries and puts
+     both halves at 4.51:1: white on the filled button, and the accent as text
+     on a white card. Do not lighten it back. */
+  background: var(--po-accent, #437bab) !important;
   color: var(--po-on-accent, #fff) !important;
-  border-color: var(--po-accent, #4682B4) !important;
+  border-color: var(--po-accent, #437bab) !important;
 }
 
 .paintops-btn-primary:hover,
@@ -1361,7 +1393,34 @@ input[type="checkbox"] {
   background: var(--po-ai-bg-hover, #e5eff7) !important;
   color: var(--po-ai-text, #3a6a94) !important;
 }
-.paintops-btn-ai:disabled { opacity: .55; }
+/* An AI button is disabled ONLY while a request is in flight: not one of
+ * them starts disabled in markup, and all four handlers disable on click
+ * and re-enable on the response. So :disabled here means "working", and
+ * it should look busy rather than dead.
+ *
+ * .55 was the bug Mike hit (2026-09-15): the whole button greyed out, the
+ * label change to "Thinking..." was easy to miss on a long quote screen,
+ * and there was no way to tell a click had registered from a click that
+ * had not. Now the button stays legible and the sparkle twinkles, which
+ * is motion the eye catches without being asked to read anything.
+ *
+ * .is-busy is here for any future handler that keeps its button clickable
+ * while it works. */
+.paintops-btn-ai:disabled { opacity: .9; cursor: progress; }
+.paintops-btn-ai:disabled::before,
+.paintops-btn-ai.is-busy::before {
+  animation: po-ai-twinkle 1.15s ease-in-out infinite;
+}
+@keyframes po-ai-twinkle {
+  0%, 100% { opacity: 1;   transform: scale(1)    rotate(0deg); }
+  50%      { opacity: .42; transform: scale(.78) rotate(-14deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No pulse, but the state still has to be visible: hold the icon at a
+     steady dimmed value so it differs from the resting button. */
+  .paintops-btn-ai:disabled::before,
+  .paintops-btn-ai.is-busy::before { animation: none; opacity: .5; }
+}
 .paintops-btn-ai::before {
   content: "";
   flex: 0 0 15px;
@@ -1387,7 +1446,9 @@ input[type="checkbox"] {
   background: var(--po-btn2-bg, #fff) !important;
   border: 1px solid var(--po-input-border, #ccc) !important;
   border-radius: var(--po-radius-xs, 4px) !important;
-  color: var(--po-accent, #4682B4) !important;
+  /* Fallback corrected from #4682B4 (4.11:1 on the white button face) to
+     the same #437bab classic's --po-accent uses. 2026-09-14. */
+  color: var(--po-accent, #437bab) !important;
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
@@ -1801,13 +1862,16 @@ input[type="checkbox"] {
   white-space: nowrap;
 }
 
-.job-badge-quote     { background: #eef1f4; color: var(--po-text-muted, #666); }
-.job-badge-estimate  { background: #e8f0fe; color: var(--po-heading, #2f5aae); }
-.job-badge-bid       { background: #fdf3e0; color: #a5680a; }
-.job-badge-job       { background: #e6f4ea; color: var(--po-positive, #1e7e34); }
-.job-badge-complete-yes { background: #e6f4ea; color: var(--po-positive, #1e7e34); }
-.job-badge-complete-no  { background: #fdecea; color: var(--po-negative, #c0392b); }
-.job-badge-muted     { background: #f1f1f1; color: var(--po-text-muted, #777); }
+/* Each badge fixes its own background, so it fixes its own ink: a themed
+ * token here puts a dark theme's light text on a light pill. Measured
+ * 2026-09-14, every pair at or above 4.5:1. */
+.job-badge-quote     { background: #eef1f4; color: #5c6672; }
+.job-badge-estimate  { background: #e8f0fe; color: #2f5aae; }
+.job-badge-bid       { background: #fdf3e0; color: #7d5100; }
+.job-badge-job       { background: #e6f4ea; color: #1b6e2e; }
+.job-badge-complete-yes { background: #e6f4ea; color: #1b6e2e; }
+.job-badge-complete-no  { background: #fdecea; color: #b3261e; }
+.job-badge-muted     { background: #f1f1f1; color: #6b6b6b; }
 
 .job-meta {
   font-size: .9rem;
@@ -2124,9 +2188,23 @@ header.entry-header h1,
   stroke: var(--po-text-muted, #6b7480); fill: none; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round;
 }
-.po-jobs-search-input {
-  width: 100%; box-sizing: border-box; height: 40px;
-  padding: 0 12px 0 34px;
+/* The left padding is what keeps the magnifier off the placeholder, and it
+ * is the one declaration a host theme reliably clobbers: a single class is
+ * specificity (0,1,0), so any theme rule shaped like
+ * `.site input[type="search"]` (0,1,1) wins and the icon lands on top of
+ * "Search jobs...". Reported twice now, both times on the free build, which
+ * is not a build difference at all: the free and premium stylesheets are
+ * byte-identical here (verified 2026-09-14), it is whichever theme the site
+ * runs. So this is scoped to the wrapper for specificity AND marked
+ * important, the same treatment .paintops-btn already uses for the same
+ * reason. box-sizing and height are pinned alongside it because a theme
+ * that resets one usually resets all three. */
+.po-jobs-search-input,
+.po-jobs-search .po-jobs-search-input {
+  width: 100%;
+  box-sizing: border-box !important;
+  height: 40px;
+  padding: 0 12px 0 34px !important;
   border: 1px solid var(--po-input-border, #ccc); border-radius: 8px;
   font-size: 14px; background: var(--po-card-bg, #fff); color: var(--po-text, #333);
 }
@@ -2305,4 +2383,273 @@ header.entry-header h1,
      bottom bar, so it needs no extra clearance. */
   .po-classic-search { justify-content: stretch; }
   .po-classic-search .po-jobs-search { flex: 1 1 auto; min-width: 0; }
+}
+
+/* =====================================================================
+ * COLOR VISUALIZER (includes/color-visualizer.php)
+ *
+ * A two-column working surface: the photo on the left at whatever size
+ * the viewport allows, the controls on the right in three stacked
+ * panels. Below 900px the controls drop under the photo, because on a
+ * phone the painter is showing the customer the render, not tuning it.
+ *
+ * Every ink and surface here reads an app token with a light fallback,
+ * the same shape-only convention the rest of this stylesheet uses, so
+ * the themes recolor it and wp-admin still gets a readable panel. The
+ * one literal color is the marker pink the JS draws the selection edge
+ * in (#E6007E, a color no wall is ever painted, so the outline is never
+ * mistaken for part of the render), and it lives in the JS, not here.
+ * ===================================================================== */
+.po-vis { margin: 0 0 var(--po-s5); }
+
+.po-vis-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.po-vis-bar {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--po-s2); margin-bottom: var(--po-s4);
+}
+.po-vis-gap { flex: 1 1 auto; }
+
+.po-vis-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--po-s5);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .po-vis-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.po-vis-stagewrap { min-width: 0; }
+.po-vis-stage {
+  position: relative;
+  border: 1px solid var(--po-card-border, #dfe3e8);
+  border-radius: 10px;
+  background: var(--po-tile-bg, #f2f4f6);
+  overflow: hidden;
+  line-height: 0;
+}
+/* width:auto with a max on BOTH axes, not width:100%: a portrait phone
+ * photo otherwise grows the stage to something like 1.3x the viewport and
+ * pushes the whole panel column off the screen. object-fit would letterbox
+ * it in place, but then the element's box no longer matches the drawn
+ * image and every click lands on the wrong pixel, since the click math
+ * reads getBoundingClientRect(). Sizing the element itself keeps the box
+ * and the picture the same rectangle. */
+.po-vis-stage canvas {
+  display: block;
+  margin: 0 auto;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 72vh;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.po-vis-stage.is-empty canvas { visibility: hidden; }
+.po-vis-stage canvas.is-busy { cursor: progress; }
+.po-vis-stage canvas:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: -2px; }
+
+.po-vis-placeholder {
+  position: absolute; inset: 0;
+  display: none;
+  align-items: center; justify-content: center;
+  margin: 0; padding: var(--po-s5);
+  text-align: center; line-height: 1.5;
+  font-size: var(--po-fs-body);
+  color: var(--po-text-soft, #5b646d);
+}
+.po-vis-stage.is-empty .po-vis-placeholder { display: flex; }
+
+/* THE PHOTO STAYS PUT WHILE THE CONTROLS SCROLL (Mike 2026-09-15).
+ * Once the layout is two columns, the controls are off to the right and
+ * the painter is dragging a tolerance while watching the wall. Reaching a
+ * control lower down the rail used to scroll the picture off the top,
+ * which is the one thing that must not happen while you are editing it.
+ *
+ * Two things this needs. The grid must STRETCH rather than align to start,
+ * or the left column ends at its own content and the photo unsticks the
+ * moment the taller right column carries on past it. And the offset has to
+ * clear the app's own sticky top bar, which is why the shell layout gets a
+ * larger one; the classic layout has no bar and only wants a little air. */
+@media (min-width: 901px) {
+  .po-vis-grid { align-items: stretch; }
+  .po-vis-side { align-content: start; }
+  .po-vis-stage {
+    position: sticky;
+    top: var(--po-s3);
+    z-index: 1;
+  }
+  .paintops-shell .po-vis-stage { top: 62px; }
+}
+
+.po-vis-stagenote {
+  margin-top: var(--po-s2);
+  font-size: var(--po-fs-meta);
+  color: var(--po-text-soft, #5b646d);
+  word-break: break-word;
+}
+
+.po-vis-hint {
+  margin-top: var(--po-s3);
+  padding: var(--po-s3) var(--po-s4);
+  border-left: 3px solid var(--po-accent, #437bab);
+  border-radius: 0 6px 6px 0;
+  background: var(--po-tile-bg, #f6f8fa);
+  font-size: var(--po-fs-body);
+  line-height: 1.55;
+  color: var(--po-text, #2f363d);
+}
+
+.po-vis-side { display: grid; gap: var(--po-s4); min-width: 0; }
+
+.po-vis-panel {
+  padding: var(--po-s4);
+  border: 1px solid var(--po-card-border, #dfe3e8);
+  border-radius: 10px;
+  background: var(--po-card-bg, #fff);
+  box-shadow: var(--po-card-shadow, 0 1px 2px rgba(16, 24, 40, .05));
+}
+.po-vis-h {
+  margin: 0 0 var(--po-s3);
+  font-size: var(--po-fs-label);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--po-text-soft, #5b646d);
+}
+.po-vis-panel label {
+  display: block;
+  margin: var(--po-s3) 0 var(--po-s1);
+  font-size: var(--po-fs-meta);
+  font-weight: 600;
+  color: var(--po-text, #2f363d);
+}
+.po-vis-panel input[type="text"],
+.po-vis-panel select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid var(--po-input-border, #dfe3e8);
+  border-radius: 6px;
+  font-size: var(--po-fs-body);
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #1f2429);
+}
+.po-vis-panel input[type="range"] { width: 100%; margin: 0; accent-color: var(--po-accent, #437bab); }
+
+.po-vis-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--po-s2); margin-bottom: var(--po-s1);
+}
+.po-vis-row-gap { margin-top: var(--po-s4); }
+.po-vis-lab { font-size: var(--po-fs-meta); font-weight: 600; color: var(--po-text-soft, #5b646d); }
+.po-vis-val { font-size: var(--po-fs-meta); font-variant-numeric: tabular-nums; color: var(--po-text, #2f363d); }
+
+/* The wheel. The dot is absolutely positioned by the JS in CSS pixels
+ * against the wrapper, so the wrapper must be exactly the wheel's box. */
+.po-vis-wheelwrap { position: relative; width: 100%; max-width: 236px; margin: 0 auto var(--po-s3); }
+.po-vis-wheelwrap canvas { display: block; width: 100%; height: auto; border-radius: 50%; cursor: crosshair; touch-action: none; }
+#poVisWheelDot {
+  position: absolute; width: 16px; height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 2px solid #fff; border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(16, 24, 40, .35);
+  pointer-events: none;
+}
+
+.po-vis-hexrow { display: flex; align-items: flex-end; gap: var(--po-s3); margin-top: var(--po-s3); }
+.po-vis-swatch {
+  flex: 0 0 auto; width: 44px; height: 44px;
+  border: 1px solid var(--po-card-border, #dfe3e8); border-radius: 6px;
+}
+.po-vis-hexfield { flex: 1 1 auto; min-width: 0; }
+.po-vis-hexfield label { margin-top: 0; }
+#poVisHex { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* Segmented control for the two selection modes. */
+.po-vis-seg {
+  display: flex; margin-top: var(--po-s3);
+  border: 1px solid var(--po-card-border, #dfe3e8); border-radius: 6px; overflow: hidden;
+}
+.po-vis-segbtn {
+  flex: 1 1 0; padding: 7px 6px;
+  border: 0; background: var(--po-card-bg, #fff); cursor: pointer;
+  font-size: var(--po-fs-meta); font-weight: 600; color: var(--po-text-soft, #5b646d);
+  /* "Similar color" wrapped onto two lines inside its own button in the
+   * control bar and made the whole row look broken */
+  white-space: nowrap;
+}
+.po-vis-segbtn + .po-vis-segbtn { border-left: 1px solid var(--po-card-border, #dfe3e8); }
+.po-vis-segbtn.is-on { background: var(--po-accent, #437bab); color: var(--po-on-accent, #fff); }
+/* three across in a 300px rail is tight, so these lose the side padding
+ * rather than wrapping their labels onto two lines */
+.po-vis-seg-3 .po-vis-segbtn { padding-left: 2px; padding-right: 2px; }
+
+/* A tolerance means nothing to a dragged box, so the row says so instead
+ * of sitting there looking live. */
+.po-vis-row.is-off, .po-vis-row.is-off + input[type="range"] { opacity: .45; }
+.po-vis-panel input[type="range"]:disabled { cursor: not-allowed; }
+
+/* The box tool's rubber band. A plain div over the stage: drawing it onto
+ * the canvas would mean re-running the recolor on every pointermove just
+ * to clear the previous frame. */
+.po-vis-band {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 1.5px dashed #E6007E;
+  background: rgba(230, 0, 126, .10);
+}
+.po-vis-band.is-cut {
+  border-color: #ffffff;
+  background: rgba(16, 24, 40, .28);
+  box-shadow: 0 0 0 1px rgba(16, 24, 40, .45);
+}
+.po-vis-stage canvas.is-boxing { cursor: crosshair; touch-action: none; }
+
+/* The list of selected surfaces. */
+.po-vis-list { display: grid; gap: var(--po-s2); }
+.po-vis-empty { margin: 0; font-size: var(--po-fs-meta); color: var(--po-text-soft, #5b646d); }
+.po-vis-surf {
+  display: flex; align-items: center; gap: var(--po-s2);
+  padding: var(--po-s2);
+  border: 1px solid var(--po-card-border, #dfe3e8); border-radius: 8px;
+  cursor: pointer;
+}
+.po-vis-surf.is-active { border-color: var(--po-accent, #437bab); box-shadow: inset 0 0 0 1px var(--po-accent, #437bab); }
+.po-vis-surf:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 1px; }
+.po-vis-chip { flex: 0 0 auto; width: 26px; height: 26px; border: 1px solid rgba(16, 24, 40, .18); border-radius: 5px; }
+.po-vis-meta { flex: 1 1 auto; min-width: 0; display: grid; }
+.po-vis-nm { font-size: var(--po-fs-meta); font-weight: 600; color: var(--po-text, #2f363d); }
+.po-vis-sub {
+  font-size: var(--po-fs-label); color: var(--po-text-soft, #5b646d);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.po-vis-kill {
+  flex: 0 0 auto; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; cursor: pointer;
+  font-size: 17px; line-height: 1; color: var(--po-text-soft, #5b646d);
+}
+.po-vis-kill:hover { background: var(--po-hover, #f0f2f4); color: var(--po-text, #1f2429); }
+
+.po-vis-actions { display: flex; flex-wrap: wrap; gap: var(--po-s2); margin-top: var(--po-s3); }
+
+/* The surfaces panel lives under the photo, where it is wide enough to lay
+ * the rows out in a grid rather than a single stacked column. */
+.po-vis-panel-list { margin-top: var(--po-s3); }
+.po-vis-panel-list .po-vis-list {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+/* Printing the render is how this reaches the customer, so the print
+ * sheet is the photo and the color list and nothing else. */
+@media print {
+  .po-vis .no-print { display: none !important; }
+  .po-vis-grid { display: block; }
+  .po-vis-stage { border: 0; background: none; }
+  .po-vis-stage canvas { max-height: none; }
+  .po-vis-side { display: block; margin-top: 12pt; }
+  .po-vis-panel { border: 0; box-shadow: none; padding: 0; }
+  .po-vis-surf { break-inside: avoid; }
 }

@@ -855,7 +855,7 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     ?>
   <table style="width:100%;border-collapse:collapse;margin-bottom:20px;">
     <thead>
-      <tr style="background:#f2f2f2;text-align:left;">
+      <tr style="background:#f2f2f2;color:#33383d;text-align:left;">
         <th style="padding:8px;border:1px solid #ccc;">Description</th>
         <th style="padding:8px;border:1px solid #ccc;"><?php 
     echo esc_html( $priceListHeadLabel );

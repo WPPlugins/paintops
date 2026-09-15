@@ -23,7 +23,11 @@ if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_c
     return;
 }
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
-    if ( function_exists( 'paintops_render_pro_pointer' ) ) {
+    // As of 1.1.002 the free build's nav links here, badged Pro, so this
+    // is a real landing and has to say what the feature does.
+    if ( function_exists( 'paintops_render_upgrade_notice' ) ) {
+        paintops_render_upgrade_notice( 'Expenses', 'Track business overhead separately from job costs: insurance, rent, software, tools and everything else that is not billable to one job but still comes out of the year.' );
+    } elseif ( function_exists( 'paintops_render_pro_pointer' ) ) {
         paintops_render_pro_pointer( 'The Expenses page' );
     }
     return;

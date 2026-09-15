@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.001
+Stable tag: 1.2.005
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,6 +32,7 @@ It was built by a painter, for painters. The quote builder understands painting 
 * **A real app for your painters**: install-to-home-screen (PWA), a "My Jobs" home, one-tap directions (Google/Apple/Waze), per-job check-in/out that works offline and syncs, photo/receipt/note logging, a "My Hours" view of their own time and pay, and a "Mark Job Complete" button that notifies the office. Workers see only what their permissions allow, never your numbers.
 * **Customers**: a directory with contact details, lifetime value, job history, and **multiple service addresses per customer**, built for landlords, realtors, property managers, and GCs whose one account means a dozen properties.
 * **Before/After photos** with camera alignment overlay and a compare slider.
+* **Color Visualizer**: load a photo of the house or the room, select the surface, and turn a color wheel until it is the color you are proposing. The wall changes color and keeps its own shading, grain and texture. Select by fill, by matching color, or by dragging a box over a big flat wall. Handles stucco, siding, brick, concrete block and interior drywall, takes the Sherwin-Williams or Benjamin Moore number alongside it, and prints or saves the render for the customer. Runs entirely in your browser: no photo is uploaded anywhere.
 * **Trade calculators, paint-color tracking, and resource links.**
 * **A choice of visual themes** (light, dark, industrial, and more) with a modern app-style navigation bar on desktop and phone.
 
@@ -43,6 +44,10 @@ It was built by a painter, for painters. The quote builder understands painting 
 * **AI tools (bring your own OpenAI key)**: estimate dimensions, gallons, and a Description of Work from a photo; scan receipts to auto-fill expenses; get feedback on or a rewrite of your quote wording.
 
 Pro is a paid upgrade handled through Freemius. The free plugin is fully functional on its own; Pro is optional.
+
+== Bundled artwork ==
+
+The four ready-made logos offered under Business > Logo URL (assets/img/logos/) are AI-generated original artwork created for this plugin. They carry no third-party rights and are distributed under the same GPLv2-or-later license as the rest of the plugin. They are optional, off by default, and carry no PaintClarity branding or link.
 
 == External services ==
 
@@ -104,8 +109,31 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 5. The Profits dashboard (Pro) with profit by crew and worker.
 6. An invoice with online payment and mark-as-paid.
 7. Settings: Company Profile, Appearance themes, Stripe, and AI.
+8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.005 =
+* On a wide screen the photo now stays put while you scroll. Reaching a control further down the panel used to take the picture off the top of the screen, which is the one thing that should not happen while you are editing it.
+* Two explanation paragraphs are now hover tooltips instead: the note about what to put in Paint color code, and the note about how each selection mode spreads. The panel is shorter and the wording is still one hover away.
+
+= 1.2.004 =
+* New Color Visualizer, in the menu above Notes. Load a photo of the house or the room, select the surface you want to paint, and turn the color wheel until it is the color you are proposing. The wall changes color and keeps its own shading, grain and texture, so stucco still looks like stucco and the shadow under the eave stays a shadow.
+* Three ways to select. Connected spreads from where you click and stops at edges, which suits stucco, siding and a single wall plane. Similar color picks up every matching area in the photo, which is what brick and block need, because a plain fill from one brick face stops at the mortar and gets you one brick. Box lets you drag a rectangle over the whole surface at once, which is the fastest way to take a big flat wall: shift-drag adds another box, and holding Alt while you drag cuts one back out for the windows and the doors.
+* The tolerance slider re-cuts the surface you have selected as you drag it, so you can see the selection grow and shrink instead of guessing. Each surface remembers how it was built, including everything you shift-clicked or boxed, so it is rebuilt properly rather than approximated.
+* A selection that starts spreading across most of the photo tightens itself and says so. A white wall, a white ceiling and a pale tile floor all measure about the same, and without this a fill that started on the wall would walk out over the floor.
+* Put the Sherwin-Williams or Benjamin Moore number on each surface and it prints with the render, so the customer has the color in hand. Hold to compare flips back to the original photo, and the render saves as a PNG or prints to PDF.
+* Everything on the page runs in your own browser. No photo of a customer's house is uploaded anywhere, and there is nothing to configure.
+
+= 1.1.002 =
+* The AI buttons now show they are working. The sparkle on the button pulses while it waits for an answer, and the button no longer greys out, so there is no wondering whether the click registered.
+* Need a logo? The Business screen now offers four ready-made ones under the Logo URL box. The artwork is AI-generated and free for you to use. Pick one and it appears on your quotes, invoices and customer pages straight away. They are shared with other businesses using PaintClarity, so your own logo is still the better answer once you have one.
+* The free version now shows the Pro features in the menu instead of hiding them. Profits, Expenses, Business and Vehicle appear with a small Pro marker, and opening one explains what it does. Before this, a free user had no way to know PaintClarity had financials in it at all.
+* Fixed the search icon sitting on top of the words in the jobs search box on some themes. The padding that held the icon clear could be overridden by the site's theme; it no longer can.
+* New Activate License item in the PaintClarity menu for anyone who bought a license before installing the plugin. WordPress only offers the license box on the Plugins screen, and the Upgrade screen is a checkout with no key field, so this takes you straight to it.
+* The "updates are paused" notice no longer appears on a brand new Pro install that has not been set up yet. It was competing with the setup screen and pointing at the wrong place.
+* Settings now explains how to switch from Pro to the free version, including why the plugin search screen shows PaintClarity as already installed and which route works instead.
+* Better text contrast in a number of panels across the app, and on the jobs board, badges, tooltips and the calendar's today marker. Several were hard to read on the darker themes.
 
 = 1.1.001 =
 * PaintClarity now tells you inside the app when a new version is available, instead of only on the WordPress Plugins screen. Most owners work on the app page and never open that screen, so updates could sit unnoticed for months. The notice appears only for people who are allowed to update plugins, and it carries an Update now button.
@@ -138,97 +166,4 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 * Editing a customer's address from the Customers list now opens the full Edit Customer form instead of a small editor inside the row. One form, one save, one set of rules, so the two can never drift apart.
 * Fixed a typo in one of the starter Resource links, "12 Mistakes That Loose Sales". New installs were already correct; sites set up before the fix have the title corrected automatically, and if both spellings ended up on your site the misspelled one is moved to the trash where you can still get it back.
 
-= 1.0.301 =
-* The Actions menu on the jobs list now opens as a dropdown over the page, lined up under the Actions link you tapped, instead of opening at the far left of the card and pushing every row below it down. Click anywhere outside it, or press Escape, to close it.
-* New: "Invoices" in the job actions menu, right above Job Financials, so a job's invoices are one tap away instead of something you scroll for.
-* The app icon, and the sidebar logo when you have not set your own, now use the PaintClarity artwork. If you already added the app to a phone's home screen, remove it and add it again to pick up the new icon.
-* Fixed: the bottom navigation bar is back on phones. The sidebar layout was hiding it on every screen size, and since the sidebar itself slides away behind the menu button on a phone, that left phones with no navigation bar at all.
-
-= 1.0.300 =
-* The job actions menu (Directions, Add Expense, Edit Job, and so on) is now a compact dropdown instead of a full-width panel.
-* Scheduling a follow-up now shows the right fields for the visit type you pick: Add-On Work goes straight to the agreed-price field since it's always billable, while Callback and Punch List keep the optional "billable" checkbox for the occasional paid touch-up.
-
-= 1.0.299 =
-* New installs now open the jobs list in Board view by default. Existing sites keep whatever view they're using; you can switch any time with the Row/Board toggle.
-* Business page: the "Include jobs marked exclude from reports in these stats" toggle now also folds those jobs back into the Income, Job Materials and Total Deductions tiles while it's on. This is an on-screen view only; the coversheets and Business Financial Report still never include excluded jobs.
-* Company Profile: the Website field now accepts a plain domain (like yourcompany.com) instead of demanding a full https:// address, so the profile saves cleanly. The address is normalized for you when it's used as a link.
-* Removed the stray "+" from the "New Note" button on Business Notes.
-* Resource link names carrying the old product name are updated to the current name automatically on upgrade.
-* Search Jobs: results now sort by schedule date with the most recent first by default, the sort option reads "Schedule Date", and the tinted background on result cards was removed for a cleaner list.
-* After marking a quote as won, the confirmation now offers a direct link to set the job's schedule.
-
-= 1.0.297 =
-* New installs now place the in-app workspace page at the /paintclarity/ address (existing sites keep their current page and address).
-* Added a "WP Admin" link in the app sidebar footer for administrators, handy since the full-screen app hides the WordPress toolbar.
-* The private workspace page and the WordPress login page are now marked no-index and kept out of the XML sitemap, so they no longer get picked up by search engines.
-
-= 1.0.296 =
-* PaintClarity: the plugin is now called PaintClarity (formerly PaintOps). Same plugin, same team, same data. Only the name and branding changed. All your jobs, quotes, customers, crews, and settings stay exactly where they are, and updates continue to arrive automatically as always.
-
-= 1.0.295 =
-* Fixed: some in-app cards (including the painter "My Jobs" home screen) could show overlapping text on certain sites, because an inline display style was being stripped by WordPress's HTML sanitizer. The cards now render correctly.
-* Fixed: add-on and follow-up visit jobs now show their dollar value on the Job Board. Previously the Value column was blank when the amount came from the Financials page instead of a quote.
-* Fixed: opening a job that had no scheduled arrival time (or was not scheduled yet) could show a blank page. The job view now renders in every case.
-* Hardening: the Time Off page no longer errors if a stored date is malformed.
-
-= 1.0.294 =
-* New: a per-user option on the Profits and Business pages to include jobs marked "exclude from reports" in the on-screen stats. It is saved per user and remembered.
-* Note: your Business Financial Report / accountant sheet never includes these excluded jobs, regardless of this setting; it only changes what you see on the dashboards.
-
-= 1.0.293 =
-* New: the Row view now has a per-row Actions menu (Mark Completed, Back to Request, and the usual job actions), matching what the Board offers, styled to fit the row rather than as buttons.
-* Improved: link colors are now consistent across the app; job titles in the Row view use the same accent color as everywhere else.
-* Changed: removed the search box from the Jobs page, since the search now lives in the app-wide top bar.
-
-= 1.0.292 =
-* New: the job search box now lives in the top bar next to + New, so you can search from anywhere in the app, not just the Jobs page.
-* Improved: the Schedule a Callback / Punch List Visit page now carries the same job section menu as the rest of a job's pages, instead of a lone back link.
-* Improved: on the quote builder, the AI Photo Estimator and the AI feedback / rewrite / materials buttons are tucked into a single "AI Tools" drawer, keeping the Description of Work area clean.
-
-= 1.0.291 =
-* New: the Jobs page search box is now a live search. Type three or more characters to see matching jobs as you type, and pick one to jump straight to it.
-* New: an "All Fields" search option that matches your term across customer name, email, address, phone, job title, and job number at once. Pressing Enter in the live search runs a full All-Fields search.
-
-= 1.0.290 =
-* Fixed: on mobile, the menu (hamburger) button is now a crisp, high-contrast icon that no longer depends on a web font loading, so it's always clearly visible.
-* Fixed: app icons could render blank on some screens (and inside the installed app), which made the app look half-styled; the icon font is now loaded on every app screen.
-
-= 1.0.289 =
-* Added: a Search button at the top-right of the Jobs page that opens the full Completed & all-jobs search.
-* Fixed: on the Board view, the "Completed & all jobs" link is back, and the Board/Row toggle now matches the same clear accent-link style as the rest of the footer.
-* Fixed: on the Seaside theme, the Board/Row switch link was hard to read and vanished on hover; it now stays a legible accent color, hover included.
-
-= 1.0.288 =
-* Improved: the job actions menu now appears on the Job View page too (with "View Job" marked as the current page), so it's identical across every job section.
-* Changed: renamed the menu's "Job" tile to "View Job".
-* Fixed: on a job's sub-pages, the More Actions menu now stays collapsed by default (its tile is highlighted when the current section lives inside it) instead of opening automatically.
-* Added: the Job Profit Report Summary now shows an "Admin only" note above the figures, making clear your painters can't see profit numbers.
-
-= 1.0.287 =
-* Improved: on the Profits page, This Year and Last Year now line their columns up exactly, so the two years are easy to scan and compare side by side.
-* Improved: the Job View action icons (Directions, Add Expense, Notes & Photos, More Actions) now match the crisp line-icons in the main menu.
-* Improved: every job section (Add Expense, Notes & Photos, Financials, Edit, and the quote view) now carries the same job actions menu with the current section highlighted, instead of a lone back link, so moving between a job's pages is one consistent, permission-based menu.
-* Improved: when a quote's More Actions has only one option (Replace Quote), it now shows as a plain action instead of a single-item dropdown.
-
-= 1.0.286 =
-* Improved: the Profits page is redesigned to read at a glance. Each year now leads with a single Profit figure and lists the rest as light supporting stats instead of a row of boxed tiles, This Year and Last Year share the same layout for easy comparison, and the Profit-per-hour ranking cards use a compact stat line.
-* Improved: unified the link styling in the Jobs list footer so the "Completed & all jobs" link and the Board/Row view toggle match.
-
-= 1.0.285 =
-* Improved: section headers (like the dashboard's "Today" bar) are now a clean bold heading instead of a boxed, accented bar, so they guide the eye without over-drawing attention.
-
-= 1.0.284 =
-* Improved: the sidebar layout now keeps content in a comfortable, compact column instead of stretching edge to edge, so pages read cleaner on wide screens. Wide tables still scroll on their own when needed.
-
-= 1.0.283 =
-* Fixed: the dashboard "Unpaid Invoices" receivable now reflects payments you've recorded anywhere, not just the invoice's own "Mark as Paid". Recording a payment in a job's Payments log now reduces (or clears) what that invoice shows as outstanding, so a partly paid invoice shows the real balance and a fully paid one drops off. When a payment covers the job in full, its invoice is also marked paid automatically.
-* Improved: the Jobs list rows now show small Crew, Date, and Value labels above those columns, so the numbers on the right aren't ambiguous.
-
-= 1.0.282 =
-* Improved: filing a receipt now highlights Expenses in the sidebar (both the File a Receipt page and a job's Add Expense screen), so it's clear where you are.
-* Changed: Outstanding Balances moved from the Profits page to the Business page, where the rest of your money and tax sections live.
-
-= 1.0.281 =
-* Changed: the Sidebar layout is now on by default, so the app opens in the cleaner full-screen sidebar view with no site header. You can switch back to the classic top-bar layout any time at Settings > Appearance > Navigation > Layout.
-
-For the full release history, see changelog.txt in the plugin folder.
+Older releases are listed in changelog.txt, which ships with the plugin.

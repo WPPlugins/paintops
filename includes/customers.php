@@ -165,11 +165,11 @@ function paintops_handle_customers_post(): string {
         $acknowledged = !empty($_POST['paintops_delete_customer_ack']);
 
         if ($delete_customer_id <= 0) {
-            $notice = '<div class="notice notice-error" style="margin:12px 0;padding:8px 12px;background:#fdecea;border-radius:4px;">No customer was specified to delete.</div>';
+            $notice = '<div class="notice notice-error" style="margin:12px 0;padding:8px 12px;background:#fdecea;color:#b3261e;border-radius:4px;">No customer was specified to delete.</div>';
         } elseif (!$acknowledged) {
             // Keep them on the detail view so they can tick the box.
             $_GET['viewCustomer'] = $delete_customer_id;
-            $notice = '<div class="notice notice-error" style="margin:12px 0;padding:8px 12px;background:#fdecea;border-radius:4px;">Tick the confirmation box to permanently delete this customer.</div>';
+            $notice = '<div class="notice notice-error" style="margin:12px 0;padding:8px 12px;background:#fdecea;color:#b3261e;border-radius:4px;">Tick the confirmation box to permanently delete this customer.</div>';
         } else {
             $jobs_removed = paintops_delete_customer_deep($delete_customer_id);
             // The customer no longer exists: drop any view/edit routing so the
@@ -178,7 +178,7 @@ function paintops_handle_customers_post(): string {
             $tail = $jobs_removed > 0
                 ? ', along with ' . (int) $jobs_removed . ' linked job/quote record' . ($jobs_removed === 1 ? '' : 's') . ' and everything attached to them (estimates, financials, photos, receipts, payments).'
                 : '.';
-            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;border-radius:4px;">Customer permanently deleted' . $tail . '</div>';
+            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;">Customer permanently deleted' . $tail . '</div>';
         }
     }
 
@@ -211,11 +211,11 @@ function paintops_handle_customers_post(): string {
 
         if ($customer_id > 0) {
             $wpdb->update($table, $data, ['id' => $customer_id], $formats, ['%d']);
-            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;border-radius:4px;">Customer updated.</div>';
+            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;">Customer updated.</div>';
         } else {
             $wpdb->insert($table, $data, $formats);
             $customer_id = (int) $wpdb->insert_id;
-            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;border-radius:4px;">Customer added.</div>';
+            $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;">Customer added.</div>';
         }
 
         // Reflect the save immediately on whichever view sent it.

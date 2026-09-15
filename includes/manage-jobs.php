@@ -60,8 +60,12 @@ return '<svg xmlns="http://www.w3.org/2000/svg" width="' . $size . '" height="' 
  * the note is a one-time clarification rather than something worth
  * always keeping visible.
  */
-function paintops_tooltip(string $text): string {
-    return '<span class="paintops-tooltip" tabindex="0">i<span class="paintops-tooltip-text">' . esc_html($text) . '</span></span>';
+function paintops_tooltip(string $text, string $id = ''): string {
+    // $id is for the handful of tooltips whose text changes at runtime (the
+    // Color Visualizer's mode note), so the script has something to write to
+    // rather than the page needing a second tooltip implementation.
+    $attr = $id !== '' ? ' id="' . esc_attr($id) . '"' : '';
+    return '<span class="paintops-tooltip" tabindex="0">i<span class="paintops-tooltip-text"' . $attr . '>' . esc_html($text) . '</span></span>';
 }
 
 // Note: this used to be where create_customer_user_if_needed() lived,
@@ -621,7 +625,36 @@ function paintops_render_app_nav(string $active = ''): string {
 	$pro_present = function_exists('paintops_pro_code_present');
 	$pro_unlicensed = $pro_present && function_exists('paintops_pro_active') && !paintops_pro_active();
 
-	$profits_badge = $pro_unlicensed
+	// FREE BUILD (2026-09-14): the Pro pages are not shipped at all, so the
+	// nav used to hide them and a free user never learned the product had
+	// financials in it. They now show, badged, pointing at a page that
+	// explains the feature and offers the upgrade.
+	//
+	// WP.ORG POSITION, so the next person does not have to re-derive it:
+	// guideline 5 forbids shipping functionality that is "restricted or
+	// locked, only to be made available by payment or upgrade" (the free
+	// build ships NONE of the Pro code, so nothing here is locked, it is
+	// absent) and then says plainly that "attempting to upsell the user on
+	// ad-hoc products and features IS acceptable, provided it falls within
+	// bounds of guideline 11." Guideline 11 wants prompts "limited in scope
+	// and used sparingly, be that contextually or only on the plugin's
+	// setting page." These markers live only on PaintClarity's own page,
+	// never in the wider dashboard, and are static text rather than a
+	// notice, an alert or anything dismissible. Filterable so it can be
+	// switched off without a code change if a reviewer reads it otherwise.
+	// Only offer the upgrade to someone who can actually take it. A
+	// Painter/Helper passes paintops_user_can_use_vehicle_log() (the worker
+	// role is enough) and can pass paintops_user_can_view_financials() when
+	// individually opted in, so without this they were shown badged Pro
+	// items whose Upgrade button lands on a Freemius pricing page their
+	// account cannot open. Advertising to people who cannot buy is the
+	// weakest form of this feature and the one a wp.org reviewer would
+	// object to. (2026-09-15 audit, raised independently by both passes.)
+	$pro_teaser = !$pro_present && current_user_can('manage_options')
+		&& (bool) apply_filters('paintops_show_pro_teasers', true);
+	$pro_nav_show = $pro_present || $pro_teaser;
+
+	$profits_badge = ($pro_unlicensed || $pro_teaser)
 		? ' <span class="pro-badge">Pro</span>'
 		: '';
 
@@ -638,7 +671,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	// My Hours + Vehicle (permission-gated). Financials gating unchanged.
 	$is_staff_nav = function_exists('paintops_user_can_manage') && paintops_user_can_manage();
 	$can_new_nav = $is_staff_nav || (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job());
-	$can_vehicle_nav = ($is_staff_nav || (function_exists('paintops_user_can_use_vehicle_log') && paintops_user_can_use_vehicle_log())) && $pro_present;
+	$can_vehicle_nav = ($is_staff_nav || (function_exists('paintops_user_can_use_vehicle_log') && paintops_user_can_use_vehicle_log())) && $pro_nav_show;
 
 	// All items share one inactive (muted) color; whichever one matches
 	// the page you're currently on gets the accent color instead, so it's
@@ -652,6 +685,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	$is_vehicle = $active === 'vehicle' ? ' is-active' : '';
 	$is_business = $active === 'business' ? ' is-active' : '';
 	$is_expenses = $active === 'expenses' ? ' is-active' : '';
+	$is_visualizer = $active === 'visualizer' ? ' is-active' : '';
 	$is_notes = $active === 'notes' ? ' is-active' : '';
 	$is_checkup = $active === 'checkup' ? ' is-active' : '';
 
@@ -663,7 +697,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	// accent when you're on one of its pages, but the panel always
 	// starts collapsed, staying open after navigating there just adds
 	// clutter once you've already arrived.
-	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '' || $is_expenses !== '' || $is_notes !== '';
+	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '' || $is_expenses !== '' || $is_visualizer !== '' || $is_notes !== '';
 	$is_more = $desktop_more_active ? ' is-active' : '';
 
 	// Dashicons ships with WordPress core (wp-includes/css/dashicons.min.css)
@@ -770,7 +804,7 @@ function paintops_render_app_nav(string $active = ''): string {
 			<span class="dashicons dashicons-clock" aria-hidden="true"></span><span class="pab-label">My Hours</span>
 		</a>
 		<?php endif; ?>
-		<?php if ($can_view_financials && $pro_present) : ?>
+		<?php if ($can_view_financials && $pro_nav_show) : ?>
 		<a class="pab-item<?php echo esc_attr($is_profits); ?>" href="<?php echo esc_url(paintops_admin_url(['profits' => 1])); ?>">
 			<span class="dashicons dashicons-chart-bar" aria-hidden="true"></span><span class="pab-label">Profits<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
 		</a>
@@ -792,12 +826,13 @@ function paintops_render_app_nav(string $active = ''): string {
 				<?php if ($can_view_financials) : ?>
 				<div class="pab-group">Office</div>
 				<a class="<?php echo esc_attr(trim('' . $is_checkup)); ?>" href="<?php echo esc_url(paintops_admin_url(['checkup' => 1])); ?>"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>Checkup</a>
-				<?php if ($pro_present) : ?>
+				<?php if ($pro_nav_show) : ?>
 				<a class="<?php echo esc_attr(trim('' . $is_expenses)); ?>" href="<?php echo esc_url(paintops_admin_url(['expenses' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>Expenses<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 				<a class="<?php echo esc_attr(trim('' . $is_business)); ?>" href="<?php echo esc_url(paintops_admin_url(['business' => 1])); ?>"><span class="dashicons dashicons-building" aria-hidden="true"></span>Business<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 				<?php endif; ?>
 				<?php endif; ?>
 				<?php if ($is_staff_nav) : ?>
+				<a class="<?php echo esc_attr(trim('' . $is_visualizer)); ?>" href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1])); ?>"><span class="dashicons dashicons-art" aria-hidden="true"></span>Visualizer</a>
 				<a class="<?php echo esc_attr(trim('' . $is_notes)); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 				<?php endif; ?>
 				<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
@@ -890,7 +925,7 @@ function paintops_render_app_nav(string $active = ''): string {
 			<a class="<?php echo esc_attr($active === 'customers' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>"><span class="dashicons dashicons-groups" aria-hidden="true"></span>Customers</a>
 			<?php endif; ?>
 
-			<?php if ($can_view_financials && $pro_present) : ?>
+			<?php if ($can_view_financials && $pro_nav_show) : ?>
 			<div class="pbn-sheet-group">Office</div>
 			<a class="<?php echo esc_attr($active === 'profits' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['profits' => 1])); ?>"><span class="dashicons dashicons-chart-bar" aria-hidden="true"></span>Profits<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 			<a class="<?php echo esc_attr($active === 'expenses' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['expenses' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>Expenses<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
@@ -900,6 +935,7 @@ function paintops_render_app_nav(string $active = ''): string {
 			<?php endif; ?>
 
 			<?php if ($is_staff_nav) : ?>
+			<a class="<?php echo esc_attr($active === 'visualizer' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1])); ?>"><span class="dashicons dashicons-art" aria-hidden="true"></span>Visualizer</a>
 			<a class="<?php echo esc_attr($active === 'notes' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 			<?php endif; ?>
 			<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
@@ -928,7 +964,7 @@ function paintops_shell_route_key(): string {
 	if (isset($_GET['newReceipt']) || isset($_GET['jobAddReceipt']) || isset($_GET['expenses'])) {
 		return 'expenses';
 	}
-	foreach (['calendar', 'customers', 'profits', 'business', 'vehicle', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
+	foreach (['calendar', 'customers', 'profits', 'business', 'vehicle', 'visualizer', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
 		if (isset($_GET[$k])) { return $k; }
 	}
 	return 'dashboard';
@@ -947,6 +983,9 @@ function paintops_shell_icon(string $name): string {
 		'expenses'  => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
 		'business'  => '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 21v-5h6v5"/><path d="M8 7h.01M12 7h.01M16 7h.01M8 11h.01M12 11h.01M16 11h.01"/>',
 		'vehicle'   => '<path d="M3 17V6a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v11"/><path d="M15 8h3.4a2 2 0 0 1 1.7.9l1.6 2.5a2 2 0 0 1 .3 1.1V17"/><path d="M2 17h1M22 17h-1M6.5 17h9"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+		// A droplet with a fill line: reads as color, and shares no
+		// silhouette with the pencil (Notes) or book (Resources) beside it.
+		'visualizer' => '<path d="M12 2.7 6.8 9.1a7 7 0 1 0 10.4 0Z"/><path d="M8.6 14.4h6.8"/>',
 		'notes'     => '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
 		'resources' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 		'checkup'   => '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
@@ -970,8 +1009,12 @@ function paintops_render_sidebar(): string {
 	$can_view_financials = function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
 	$pro_present = function_exists('paintops_pro_code_present');
 	$pro_unlicensed = $pro_present && function_exists('paintops_pro_active') && !paintops_pro_active();
-	$pro_badge = $pro_unlicensed ? ' <span class="po-side-pro">Pro</span>' : '';
-	$can_vehicle = ($is_staff || (function_exists('paintops_user_can_use_vehicle_log') && paintops_user_can_use_vehicle_log())) && $pro_present;
+	// See the note on $pro_teaser in paintops_render_app_nav() above.
+	$pro_teaser = !$pro_present && current_user_can('manage_options')
+		&& (bool) apply_filters('paintops_show_pro_teasers', true);
+	$pro_nav_show = $pro_present || $pro_teaser;
+	$pro_badge = ($pro_unlicensed || $pro_teaser) ? ' <span class="po-side-pro">Pro</span>' : '';
+	$can_vehicle = ($is_staff || (function_exists('paintops_user_can_use_vehicle_log') && paintops_user_can_use_vehicle_log())) && $pro_nav_show;
 	$can_new = $is_staff || (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job());
 
 	$profile = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
@@ -1024,20 +1067,21 @@ function paintops_render_sidebar(): string {
 				<a<?php echo $active === 'expenses' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><?php echo paintops_shell_icon('receipt'); ?><span class="po-side-label">File a Receipt</span></a>
 			<?php endif; ?>
 
-			<?php if (($can_view_financials && $pro_present) || $can_vehicle) : ?>
+			<?php if (($can_view_financials && $pro_nav_show) || $can_vehicle) : ?>
 				<div class="po-side-grp">Money</div>
-				<?php if ($can_view_financials && $pro_present) : ?>
-					<?php echo $link('profits', 'Profits', ['profits' => 1], $pro_unlicensed); ?>
-					<?php echo $link('expenses', 'Expenses', ['expenses' => 1], $pro_unlicensed); ?>
-					<?php echo $link('business', 'Business', ['business' => 1], $pro_unlicensed); ?>
+				<?php if ($can_view_financials && $pro_nav_show) : ?>
+					<?php echo $link('profits', 'Profits', ['profits' => 1], $pro_unlicensed || $pro_teaser); ?>
+					<?php echo $link('expenses', 'Expenses', ['expenses' => 1], $pro_unlicensed || $pro_teaser); ?>
+					<?php echo $link('business', 'Business', ['business' => 1], $pro_unlicensed || $pro_teaser); ?>
 				<?php endif; ?>
 				<?php if ($can_vehicle) : ?>
-					<?php echo $link('vehicle', 'Vehicle', ['vehicle' => 1], $pro_unlicensed); ?>
+					<?php echo $link('vehicle', 'Vehicle', ['vehicle' => 1], $pro_unlicensed || $pro_teaser); ?>
 				<?php endif; ?>
 			<?php endif; ?>
 
 			<div class="po-side-grp">Tools</div>
 			<?php if ($is_staff) : ?>
+				<?php echo $link('visualizer', 'Visualizer', ['visualizer' => 1]); ?>
 				<?php echo $link('notes', 'Notes', ['notes' => 1]); ?>
 				<?php echo $link('resources', 'Resources', ['resources' => 1]); ?>
 			<?php endif; ?>
@@ -1300,7 +1344,7 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['notes']) || isset($_GET['newReceipt'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
@@ -1308,6 +1352,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$active_nav = 'calendar';
 	} elseif (isset($_GET['expenses'])) {
 		$active_nav = 'expenses';
+	} elseif (isset($_GET['visualizer'])) {
+		$active_nav = 'visualizer';
 	} elseif (isset($_GET['notes'])) {
 		$active_nav = 'notes';
 	} elseif (isset($_GET['resources'])) {
@@ -1339,6 +1385,22 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	echo wp_kses(paintops_render_app_nav($active_nav), paintops_kses_allowed_html(), paintops_kses_protocols());
 
 	if (isset($_GET['estimates'])){
+		// ?estimates=1 on its own has no quote to show and no job to start
+		// one for, so estimates.php rendered app chrome and nothing else:
+		// a blank canvas with no heading. Not reachable from the nav, but a
+		// bookmark, a shared link or a trimmed URL lands here, and a blank
+		// page reads as broken rather than as a page needing context.
+		// (2026-09-15.)
+		$po_est_job  = (int) ($_GET['jobID'] ?? 0);   // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		$po_est_view = (int) ($_GET['viewID'] ?? 0);  // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		if ($po_est_job <= 0 && $po_est_view <= 0) {
+			echo wp_kses(paintops_screen_title('Quotes'), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo '<div class="cs-financial-box" style="color:#3c434a;"><p style="margin:0 0 10px;">A quote opens from the job it belongs to, so this page needs to know which one.</p>';
+			echo wp_kses('<p style="margin:0;"><a href="' . esc_url(paintops_admin_url()) . '">Go to Jobs</a> and open a job, then use New Quote or pick an existing quote from its record.</p>', paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo '</div>';
+			if (!is_admin()) { get_footer(); exit; }
+			return ob_get_clean();
+		}
 		require __DIR__ . '/estimates.php';
 		if (!is_admin()) { get_footer(); exit; }
 		return ob_get_clean();
@@ -1374,6 +1436,15 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	if (isset($_GET['expenses'])){
 		echo wp_kses(paintops_screen_title('Expenses'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		require __DIR__ . '/expenses.php';
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['visualizer'])){
+		echo wp_kses(paintops_screen_title('Color Visualizer'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		if (function_exists('paintops_render_color_visualizer')) {
+			paintops_render_color_visualizer();
+		}
 		if (!is_admin()) { get_footer(); exit; }
 		return ob_get_clean();
 	}
@@ -1479,6 +1550,10 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 
 	if (isset($_GET['jobInvoice'])){
 		$invId = (int) $_GET['jobInvoice'];
+		// Every other route in this router leads with a screen title; this
+		// one did not, so a missing or unknown id produced a bare sentence
+		// floating on the canvas with nothing naming the page. (2026-09-15.)
+		echo wp_kses(paintops_screen_title('Invoice'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		if (!function_exists('paintops_user_can_manage_invoices') || !paintops_user_can_manage_invoices()) {
 			echo '<p>You do not have permission to view invoices.</p>';
 		} else {

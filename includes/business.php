@@ -35,9 +35,12 @@ if ( function_exists( 'paintops_handle_show_excluded_toggle' ) ) {
     paintops_handle_show_excluded_toggle();
 }
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
-    // The page body exists only in the premium build; the free build's
-    // nav never links here, so this shows only on a direct URL.
-    if ( function_exists( 'paintops_render_pro_pointer' ) ) {
+    // The page body exists only in the premium build. As of 1.1.002 the
+    // free build's nav DOES link here, badged Pro, so this is a real
+    // landing and has to say what the feature does.
+    if ( function_exists( 'paintops_render_upgrade_notice' ) ) {
+        paintops_render_upgrade_notice( 'Business', 'Your whole-business picture: overhead alongside job costs, the accountant-ready financial report, and duplicate-expense checks so the same receipt is never counted twice.' );
+    } elseif ( function_exists( 'paintops_render_pro_pointer' ) ) {
         paintops_render_pro_pointer( 'The Business page' );
     }
     return;

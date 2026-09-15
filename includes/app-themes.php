@@ -69,11 +69,13 @@ function paintops_app_themes(): array {
                 '--po-radius-pill'     => '20px',
                 '--po-nav-bg'          => 'var(--nv-primary-accent, #4682B4)',
                 '--po-nav-active'      => '#B8AF7B',
+                '--po-on-today'        => '#2b2819',
                 '--po-menu-bg'         => '#fff',
                 '--po-menu-border'     => '#ddd',
                 '--po-menu-text'       => '#333',
                 '--po-menu-hover'      => '#f2f2f2',
                 '--po-tooltip-bg'      => '#ccd6e4',
+                '--po-on-tooltip'      => '#1f2d3d',
                 '--po-tooltip-panel'   => '#23282d',
             ],
             'css'         => '',
@@ -140,11 +142,13 @@ function paintops_app_themes(): array {
                 // the nav ink measures 10.77:1 with the marker at 8.45:1.
                 '--po-nav-bg'          => '#1b212a',
                 '--po-nav-active'      => '#8f8551',
+                '--po-on-today'        => '#161409',
                 '--po-menu-bg'         => '#1d232b',
                 '--po-menu-border'     => '#333c47',
                 '--po-menu-text'       => '#dfe4e9',
                 '--po-menu-hover'      => '#2a323c',
                 '--po-tooltip-bg'      => '#3a444f',
+                '--po-on-tooltip'      => '#e8ecf0',
                 '--po-tooltip-panel'   => '#0d1117',
             ],
             // The variables cover everything job-style.php draws, but the
@@ -222,11 +226,13 @@ input[type="text"], input[type="email"], input[type="date"], input[type="number"
                 // needed a separate lighter tint here because it was too
                 // close in both hue and value to the gunmetal.)
                 '--po-nav-active'      => '#0e7490',
+                '--po-on-today'        => '#ffffff',
                 '--po-menu-bg'         => '#33383d',
                 '--po-menu-border'     => '#1f2327',
                 '--po-menu-text'       => '#e8eaed',
                 '--po-menu-hover'      => '#40464c',
                 '--po-tooltip-bg'      => '#9aa0a6',
+                '--po-on-tooltip'      => '#16181a',
                 '--po-tooltip-panel'   => '#1f2327',
             ],
             'css'         => '
@@ -279,6 +285,7 @@ h1.job-title, .job-card .job-title { text-transform: uppercase; letter-spacing: 
                 '--po-nav-bg'          => '#14213d',
                 // Black active pill (white label = 21:1), a bold retro anchor.
                 '--po-nav-active'      => '#000000',
+                '--po-on-today'        => '#ffffff',
                 '--po-menu-bg'         => '#ffffff',
                 '--po-menu-border'     => '#e0e0e0',
                 '--po-menu-text'       => '#1f2430',
@@ -286,6 +293,7 @@ h1.job-title, .job-card .job-title { text-transform: uppercase; letter-spacing: 
                 // Full amber (#FCA311) tooltip bubble, the palette pop; navy
                 // panel text on it reads at high contrast.
                 '--po-tooltip-bg'      => '#fca311',
+                '--po-on-tooltip'      => '#3d2a00',
                 '--po-tooltip-panel'   => '#14213d',
             ],
             'css'         => '
@@ -348,11 +356,13 @@ body, body.paintops-app-canvas { background: #ededed; }
                 // white-on-coral is only 3.05:1; the css block below flips
                 // the active label to dark navy (#1a2330 on coral = 5.19:1).
                 '--po-nav-active'      => '#EE6C4D',
+                '--po-on-today'        => '#2e130d',
                 '--po-menu-bg'         => '#ffffff',
                 '--po-menu-border'     => '#d7e3ec',
                 '--po-menu-text'       => '#2b3440',
                 '--po-menu-hover'      => '#eef7fb',
                 '--po-tooltip-bg'      => '#98C1D9',
+                '--po-on-tooltip'      => '#15242e',
                 '--po-tooltip-panel'   => '#293241',
             ],
             // (2026-07-19) The old coral-active-pill contrast override was

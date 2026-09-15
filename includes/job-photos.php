@@ -1746,7 +1746,7 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
             // when the real next step is shooting the matching After.
             $lastWaitingIndex = count($unpairedBefores) - 1;
             ?>
-            <div id="paintops-ba-waiting" style="margin-bottom:16px;padding:12px 14px;border:1px solid #cfe0ec;border-radius:8px;background:#f3f9fd;">
+            <div id="paintops-ba-waiting" style="margin-bottom:16px;padding:12px 14px;border:1px solid #cfe0ec;border-radius:8px;background:#f3f9fd;color:#1f4f66;">
                 <p style="font-weight:700;font-size:14px;margin:0 0 2px;color:#2f5f7a;">Next step: take the matching After photo</p>
                 <p style="color:#666;font-size:12px;margin:0 0 10px;">Your Before photo is saved. Tap "Take Matching After Photo" to line up the same angle and shoot the After; the two pair up automatically.</p>
                 <div style="display:flex;flex-wrap:wrap;gap:14px;">
@@ -2131,7 +2131,7 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                               // with editJobExp stripped so a save returns to
                               // the list. ?>
                         <tr>
-                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="background:#fbfbf7;">
+                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="background:#fbfbf7;color:#33383d;">
                                 <form method="post" action="<?php echo esc_url(remove_query_arg('editJobExp')); ?>" style="margin:0;">
                                     <?php paintops_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
                                     <div class="po-expense-grid">

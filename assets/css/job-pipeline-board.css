@@ -7,7 +7,7 @@
         .paintops-pipeline-stripe.po-stripe-active { background:#e6f6ec; color:#1a7a43; }
         .paintops-pipeline-stripe.po-stripe-upcoming { background:#e8f1fb; color:#2f5aae; }
         .paintops-pipeline-stripe.po-stripe-overdue { background:#fff8ec; color:#8a6d3b; }
-        .paintops-pipeline-stripe.po-stripe-muted { background:#f0f0f1; color:#667581; }
+        .paintops-pipeline-stripe.po-stripe-muted { background:#f0f0f1; color:#5a6672; } /* was #667581, 4.17:1 (2026-09-14) */
         /* The whole upper card (stripe + name + address + category) is one
          * link to the job view; the title keeps the accent color as the
          * tap affordance now that the name is no longer its own link. */

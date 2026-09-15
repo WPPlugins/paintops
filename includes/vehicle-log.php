@@ -31,10 +31,13 @@ if ( !function_exists( 'paintops_user_can_use_vehicle_log' ) || !paintops_user_c
     echo '<div class="paintops-login-required"><p>You do not have access to this page.</p></div>';
     return;
 }
-// The page body exists only in the premium build; the free build's nav
-// never links here, so this shows only on a direct URL.
+// The page body exists only in the premium build. As of 1.1.002 the free
+// build's nav DOES link here, badged Pro, so this is a real landing and
+// not a stray-URL fallback: it has to say what the feature does.
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
-    if ( function_exists( 'paintops_render_pro_pointer' ) ) {
+    if ( function_exists( 'paintops_render_upgrade_notice' ) ) {
+        paintops_render_upgrade_notice( 'Vehicle & Mileage Tracking', 'Log trips and mileage per vehicle, pick the IRS standard-mileage rate or actual expenses, and keep the running totals your accountant asks for at year end.' );
+    } elseif ( function_exists( 'paintops_render_pro_pointer' ) ) {
         paintops_render_pro_pointer( 'Vehicle & Mileage tracking' );
     }
     return;

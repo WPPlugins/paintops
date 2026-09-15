@@ -28,7 +28,7 @@ if (
     && function_exists('paintops_regenerate_calendar_feed_token')
 ) {
     paintops_regenerate_calendar_feed_token();
-    $calendarTokenNotice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;border-radius:4px;display:inline-block;">Calendar link regenerated. Update it in any calendar app you had it added to.</div>';
+    $calendarTokenNotice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;display:inline-block;">Calendar link regenerated. Update it in any calendar app you had it added to.</div>';
 }
 
 // --- Configuration ---
@@ -380,7 +380,7 @@ echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), pa
 
 <details style="max-width:640px;margin-bottom:20px;">
   <summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--po-accent, #4682B4);display:inline-flex;align-items:center;gap:6px;"><span class="dashicons dashicons-calendar-alt" aria-hidden="true" style="font-size:18px;width:18px;height:18px;"></span>Subscribe to this calendar (Google, Apple, Outlook)</summary>
-  <div style="margin-top:10px;padding:14px;background:#f5f5f5;border-radius:6px;">
+  <div style="margin-top:10px;padding:14px;background:#f5f5f5;color:#33383d;border-radius:6px;">
     <p style="margin-top:0;">Paste this link into your calendar app's "Subscribe by URL" / "Add calendar from URL" option to see every job and quote on your own phone or computer calendar. It's read-only, and most calendar apps only check for updates every few hours, that's a limit of how subscribed calendars work, not something PaintClarity controls.</p>
     <input type="text" readonly aria-label="Calendar feed URL" value="<?php echo esc_attr(function_exists('paintops_calendar_feed_url') ? paintops_calendar_feed_url() : ''); ?>" onclick="this.select();" style="width:100%;padding:8px;box-sizing:border-box;margin-bottom:10px;">
     <form method="post" onsubmit="return confirm('Regenerating will break this link for anyone already subscribed to it. Continue?');" style="margin:0;">
