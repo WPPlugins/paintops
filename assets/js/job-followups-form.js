@@ -5,6 +5,7 @@
         var billableSection = document.getElementById('followupBillableSection');
         var addonNote = document.getElementById('followupAddonNote');
         var priceRow = document.getElementById('followupPriceRow');
+        var typeNotes = document.querySelectorAll('.followup-type-note');
 
         function show(el, on) { if (el) { el.style.display = on ? '' : 'none'; } }
 
@@ -21,6 +22,11 @@
         // checkbox is shown (unchecked by default) and the price only appears
         // if the owner ticks it.
         function applyType(type) {
+            // Only the chosen visit type's explanation stays on screen.
+            for (var i = 0; i < typeNotes.length; i++) {
+                show(typeNotes[i], typeNotes[i].getAttribute('data-type') === type);
+            }
+
             var isAddon = (type === 'addon');
             if (isAddon) {
                 if (billableBox) { billableBox.checked = true; }

@@ -275,7 +275,6 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
     $parent_type = function_exists('paintops_job_record_label')
         ? paintops_job_record_label((int) $parent->jobType, (int) ($parent->isBid ?? 0), (string) ($parent->quote_label ?? 'quote'))
         : (((int) $parent->jobType === 2) ? 'Job' : 'Request');
-    $parent_cat = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $parent->jobCat, 0) : '';
 
     if (isset($_POST['cs_save_followup']) && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['cs_followup_nonce'] ?? '')), 'cs_save_followup_' . $parent_job_id)
         && (!function_exists('paintops_once_check') || paintops_once_check())) {
@@ -307,7 +306,6 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
     // below, so showing it here would look like the new visit's date.
     echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($parent, false) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
     ?>
-    <p style="color:#777;margin-top:-8px;">Customer and address carry over automatically<?php echo wp_kses($parent_cat !== '' ? ', category: ' . esc_html($parent_cat) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>.</p>
 
     <div class="job-form">
     <form method="post">
@@ -322,13 +320,27 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
           <div class="paintops-status-pill" data-value="addon">Add-On Work</div>
         </div>
         <input type="hidden" id="followupVisitType" name="visit_type" value="callback">
-        <p class="description">Callback: the customer reported something after the fact. Punch List: touch-ups noted at the walkthrough, not yet finished. Add-On Work: extra work the customer approved after the original was sold (i.e. "paint the porch as well"), usually billable with its own price.</p>
+        <?php // One line per visit type, and the pills swap which one shows
+              // (job-followups-form.js). All three used to print at once, which
+              // meant reading past two irrelevant sentences to find the one
+              // that applied. Rendered server-side with the others inline-hidden
+              // so the right one is correct before any script runs. ?>
+        <p class="description followup-type-note" data-type="callback">Callback: the customer reported something after the fact.</p>
+        <p class="description followup-type-note" data-type="punch_list" style="display:none;">Punch List: touch-ups noted at the walkthrough, not yet finished.</p>
+        <p class="description followup-type-note" data-type="addon" style="display:none;">Add-On Work: extra work the customer approved after the original was sold (i.e. "paint the porch as well"), usually billable with its own price.</p>
 
         <label for="followupDesc">What needs to happen? <span class="paintops-required">*</span></label>
         <textarea id="followupDesc" name="followupDesc" rows="5" placeholder="i.e. Customer noticed peeling paint on the north wall, needs to be scraped and repainted."></textarea>
 
         <div class="job-form-section">Scheduling</div>
-        <div class="addr-row" style="grid-template-columns: 1fr 1fr;">
+
+        <?php // WHEN is one decision, so Date and Arrival Time share a row and
+              // the worker list gets its own full-width row underneath. They
+              // used to be two columns of a single row, with Date alone on the
+              // left and Time stacked above the workers on the right: the tall
+              // worker list stretched that row, so the date sat marooned at the
+              // bottom of the page, nowhere near the time it belongs with. ?>
+        <div class="addr-row" style="grid-template-columns: 1fr 1fr; align-items: start;">
             <div>
                 <label for="followupDate">Date <span class="paintops-required">*</span></label>
                 <input type="date" id="followupDate" min="2025-01-01" max="2099-12-31" value="<?php echo esc_attr(gmdate('Y-m-d', current_time('timestamp'))); ?>">
@@ -349,7 +361,10 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
                     }
                     ?>
                 </select>
+            </div>
+        </div>
 
+        <div>
                 <label for="reqWorkers" style="margin-top:10px;">Workers Or Estimator(s)</label>
                 <?php
                 $workers = function_exists('paintops_get_assignable_workers') ? paintops_get_assignable_workers() : [];
@@ -365,7 +380,6 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
                     }
                 }
                 ?>
-            </div>
         </div>
 
         <?php // Billable section shows for Callback / Punch List (usually
@@ -375,9 +389,9 @@ function paintops_render_schedule_followup_form(int $parent_job_id): void {
         <div id="followupBillableSection">
         <label style="margin-top:14px;">
             <input type="checkbox" id="followupBillable" name="is_billable" value="1" style="width:24px;height:24px;vertical-align:middle;margin-right:8px;">
-            This needs its own price / invoice (billable)
+            Charge for this visit
         </label>
-        <p class="description">Leave unchecked for warranty/touch-up work you're not charging for, the common case for callbacks and punch lists. Check it for paid work like an add-on and enter the agreed price, the new job then carries its own balance until it's collected.</p>
+        <p class="description">Leave unchecked for warranty or touch-up work you are not billing. Check it to set a price, and the new job carries its own balance until it is paid.</p>
         </div>
 
         <p class="description" id="followupAddonNote" style="display:none;margin-top:14px;">Add-On Work is billable. Enter the agreed price below (leave it blank to price the job later).</p>

@@ -33,6 +33,28 @@ function paintops_user_can_manage_invoices() : bool {
     return function_exists( 'paintops_user_can_view_financials' ) && paintops_user_can_view_financials();
 }
 
+/**
+ * The word a stored status is SHOWN as.
+ *
+ * 'draft' is the database word and it used to print raw. A brand new
+ * invoice therefore read "Draft", which says unfinished, when what it
+ * actually means is "this invoice is complete and nobody has sent it
+ * yet" (Mike 2026-09-15). Display only: the stored values do not change,
+ * so every query, the receivables alert and the Stripe webhook are
+ * untouched.
+ */
+function paintops_invoice_status_label(  string $status  ) : string {
+    switch ( $status ) {
+        case 'draft':
+            return 'Not sent';
+        case 'sent':
+            return 'Sent';
+        case 'paid':
+            return 'Paid';
+    }
+    return ucwords( str_replace( '_', ' ', $status ) );
+}
+
 // end paintops_fs()->is__premium_only()
 /** One invoice by id (or null). */
 function paintops_get_invoice(  int $id  ) {
@@ -147,40 +169,62 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
         <?php 
         if ( $pub_url !== '' || $reminder_ai_ok ) {
             ?>
+        <?php 
+            // Menu ROWS, not loose pill buttons (Mike 2026-09-15). Every
+            // other More Actions panel in the app (job view, job rows,
+            // quote view) is a column of icon + label rows, and this one
+            // was three pills and a wrapped raw URL crammed into the same
+            // tinted box with no padding of its own. Two of these actions
+            // run a script rather than going somewhere, so they are
+            // <button>s carrying .pv-more-item, which is what gives them
+            // the row treatment the panel's <a> rows already had.
+            //
+            // The raw pay URL is gone from here: it took four wrapped
+            // lines inside a 300px menu to say what "Copy customer link"
+            // already does, so it is a row that OPENS the page instead.
+            ?>
         <div id="<?php 
             echo esc_attr( $inv_more_id );
             ?>" class="hidden-box pv-more-actions po-inv-noprint" style="margin:8px 0 0;">
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                <?php 
-            if ( $pub_url !== '' ) {
-                ?>
-                <button type="button" class="paintops-btn paintops-btn-secondary" onclick="navigator.clipboard&amp;&amp;navigator.clipboard.writeText('<?php 
-                echo esc_js( $pub_url );
-                ?>');this.textContent='Link copied';">Copy customer link</button>
-                <?php 
-            }
-            ?>
-                <?php 
-            if ( $reminder_ai_ok ) {
-                ?>
-                <button type="button" class="paintops-btn paintops-btn-secondary" id="po-inv-reminder-btn">Draft a reminder with AI</button>
-                <span id="po-inv-reminder-status" style="font-size:13px;"></span>
-                <?php 
-            }
-            ?>
-            </div>
             <?php 
             if ( $pub_url !== '' ) {
                 ?>
-            <p style="font-size:12px;color:var(--po-text-muted,#777);margin:8px 0 0;word-break:break-all;">Customer pay link: <a href="<?php 
+            <button type="button" class="pv-more-item" onclick="navigator.clipboard&amp;&amp;navigator.clipboard.writeText('<?php 
+                echo esc_js( $pub_url );
+                ?>');this.textContent='Link copied';"><span class="dashicons dashicons-admin-links" aria-hidden="true"></span>Copy customer link</button>
+            <?php 
+                // .po-act-link is what every other panel's rows carry, and it
+                // is load-bearing here, not decoration: the app's generic
+                // "bare link" rule is written as a:not([class]), so an
+                // unclassed anchor in this menu picked up link blue and a
+                // hover underline instead of the row treatment.
+                ?>
+            <a class="po-act-link" href="<?php 
                 echo esc_url( $pub_url );
-                ?>" target="_blank" rel="noopener noreferrer"><?php 
-                echo esc_html( $pub_url );
-                ?></a></p>
+                ?>" target="_blank" rel="noopener noreferrer"><span class="dashicons dashicons-external" aria-hidden="true"></span>Open the customer pay page</a>
+            <?php 
+            }
+            ?>
+            <?php 
+            if ( $reminder_ai_ok ) {
+                ?>
+            <button type="button" class="pv-more-item" id="po-inv-reminder-btn"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Draft a reminder with AI</button>
             <?php 
             }
             ?>
         </div>
+        <?php 
+            if ( $reminder_ai_ok ) {
+                ?>
+        <?php 
+                // Outside the panel on purpose: it is empty until the script
+                // fills it, and an empty last row inside the menu left a
+                // divider hanging under the final action.
+                ?>
+        <span id="po-inv-reminder-status" class="pv-more-note po-inv-noprint"></span>
+        <?php 
+            }
+            ?>
         <?php 
         }
         ?>
@@ -197,9 +241,23 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             <textarea id="po-inv-rem-sms" rows="3" style="width:100%;box-sizing:border-box;padding:6px;border:1px solid var(--po-input-border,#ccc);border-radius:5px;"></textarea>
             <p style="margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
                 <button type="button" class="paintops-btn paintops-btn-primary" id="po-inv-rem-send">Send Email</button>
-                <a href="#" id="po-inv-rem-mailto" class="button" target="_blank" rel="noopener noreferrer">Open in email app</a>
-                <button type="button" class="button" id="po-inv-rem-copy-email">Copy email</button>
-                <button type="button" class="button" id="po-inv-rem-copy-sms">Copy SMS</button>
+                <?php 
+            // The plugin's own secondary class, not WordPress's bare
+            // .button (Mike 2026-09-15: "hovering over buttons makes
+            // the text unreadable"). A wp .button takes its hover
+            // text color from whatever the active THEME says about
+            // button:hover, because the plugin's .button:hover rule
+            // only ever set a background, so a theme that paints
+            // hovered button text white put white text on this
+            // button's near-white hover fill. .paintops-btn-secondary
+            // pins its own color with !important and cannot be
+            // repainted by a theme. The .button family is hardened
+            // the same way in paintops-app.css for the rest of the
+            // app.
+            ?>
+                <a href="#" id="po-inv-rem-mailto" class="paintops-btn paintops-btn-secondary" target="_blank" rel="noopener noreferrer">Open in email app</a>
+                <button type="button" class="paintops-btn paintops-btn-secondary" id="po-inv-rem-copy-email">Copy email</button>
+                <button type="button" class="paintops-btn paintops-btn-secondary" id="po-inv-rem-copy-sms">Copy SMS</button>
                 <span id="po-inv-rem-copy-status" style="font-size:12px;color:#1a7a43;"></span>
             </p>
         </div>
@@ -244,8 +302,8 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
                 <div>Date: <?php 
     echo esc_html( ( !empty( $invoice->created_on ) ? date( 'M j, Y', strtotime( (string) $invoice->created_on ) ) : gmdate( 'M j, Y', current_time( 'timestamp' ) ) ) );
     ?></div>
-                <div>Status: <span style="text-transform:capitalize;"><?php 
-    echo esc_html( (string) $invoice->status );
+                <div>Status: <span><?php 
+    echo esc_html( paintops_invoice_status_label( (string) $invoice->status ) );
     ?></span></div>
             </div>
         </div>
@@ -666,7 +724,16 @@ function paintops_handle_public_invoice_request() : void {
     // the Unpaid Invoices receivables alert. The customer opening the
     // link IS the send: promote draft -> sent on first open, stamping
     // sent_at so the alert's age is when they first saw it.
-    if ( (string) $invoice->status === 'draft' ) {
+    //
+    // (2026-09-15) NOT WHEN THE OWNER IS THE ONE LOOKING. Mike opened his
+    // own copied link to check it and the invoice came back "Sent", which
+    // was simply untrue: nobody had sent anything. A logged-in user who
+    // can manage invoices is PREVIEWING, not receiving, so the promotion
+    // is skipped for them. A paying customer is never logged in on this
+    // page, so the receivables alert still gets its "sent" the moment a
+    // real recipient opens the link.
+    $po_inv_preview = is_user_logged_in() && paintops_user_can_manage_invoices();
+    if ( !$po_inv_preview && (string) $invoice->status === 'draft' ) {
         global $wpdb;
         $wpdb->update(
             paintops_table( 'job_invoices' ),

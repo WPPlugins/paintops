@@ -626,7 +626,7 @@ function paintops_render_job_pipeline(): string {
               // "when", so a one-line pointer under the columns closes
               // the loop when coordinating dates. ?>
         <p style="margin:14px 2px 0;font-size:13px;color:var(--po-text-muted,#667581);">
-            Coordinating dates? <a href="<?php echo esc_url(paintops_admin_url(['calendar' => 1])); ?>" style="font-weight:600;text-decoration:none;">Open the Calendar</a> to see these jobs laid out on real days.
+            Coordinating dates? <a href="<?php echo esc_url(paintops_admin_url(['calendar' => 1])); ?>" style="font-weight:600;">Open the Calendar</a> to see these jobs laid out on real days.
         </p>
 
         <?php
@@ -651,7 +651,7 @@ function paintops_render_job_pipeline(): string {
                 <div style="padding:8px 0;border-top:1px solid var(--po-line,#eee);font-size:14px;">
                 <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
                     <span>
-                        <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $nw->id])); ?>" style="font-weight:600;text-decoration:none;">#<?php echo (int) $nw->id; ?> <?php echo esc_html((string) $nw->jobTitle); ?></a>
+                        <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $nw->id])); ?>" style="font-weight:600;">#<?php echo (int) $nw->id; ?> <?php echo esc_html((string) $nw->jobTitle); ?></a>
                         <?php echo wp_kses($nw_name !== '' ? '&middot; ' . esc_html($nw_name) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
                         <?php if ($nw_reason !== '') : ?>
                             <span style="display:block;font-size:12px;color:var(--po-text-muted,#667581);">Their reason: <?php echo esc_html($nw_reason); ?></span>

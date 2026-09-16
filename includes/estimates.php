@@ -433,9 +433,11 @@ $earthUrl = ($lat !== null && $lng !== null)
 
 //
 $categoryName = paintops_get_category_details($jobCat, 1);
-// esc_html() on every user-controllable piece, this is echoed
-// directly into the "Create a New Quote For..." heading below.
-$fullWorkTitle = esc_html($categoryName) . ' ' . esc_html($jobTitle) . ' (' . esc_html($custFirst) . ' ' . esc_html($custLast) . ')';
+// esc_html() on every user-controllable piece, this is echoed directly
+// into the page header below. The customer name is NOT appended here any
+// more: the header carries it on its own meta line, and having it inside
+// the job title too read as a stutter (2026-09-15).
+$paintops_work_title_plain = trim(esc_html($categoryName) . ' ' . esc_html($jobTitle));
 $totalLaborSuggested = '';
 $reqWorkersDesc = '';
 $reqWorkersCount = 0;
@@ -650,7 +652,43 @@ $itemizeHasData = ($slot1CountsAsItemizeData && (float) $supplyCost1 > 0)
     || !empty($supplyExtraItems);
 
 ?>
-<b style="color:#2f5aae;font-size:125%;padding-top:24px;">Create a New Quote For <a target="_blank" href="<?php echo paintops_href(['viewEid' => (int) $getJobID]); ?>">Job #<?php echo esc_html("$getJobID $fullWorkTitle"); ?></a></b><br>
+<?php
+// ONE PAGE HEADER (Mike 2026-09-15). This screen used to open with a
+// hardcoded #2f5aae bold line ("Create a New Quote For Job #43 ...") which
+// was the only heading in the app painted that color, then print a SECOND
+// heading ("New Quote") further down, and then a THIRD block, a bordered
+// white card holding Customer and Scheduled, which is read-only but looks
+// exactly like a form field. Three blocks saying who and what, two of them
+// competing to be the title.
+//
+// They are now one header: the screen title in the app's heading ink like
+// every other page, the job it belongs to underneath it as a link, and the
+// customer and schedule as a quiet meta line. No card, no border, nothing
+// that can be mistaken for something you fill in.
+$po_et = paintops_screen_title_tag();
+$paintops_quote_job_row = ($getJobID > 0)
+    ? $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $getJobID))
+    : null;
+$paintops_head_meta = [];
+if ($paintops_quote_job_row) {
+    $po_head_cust = trim((string) ($paintops_quote_job_row->custFirst ?? '') . ' ' . (string) ($paintops_quote_job_row->custLast ?? ''));
+    if ($po_head_cust !== '') { $paintops_head_meta[] = $po_head_cust; }
+    if (function_exists('paintops_job_scheduled_text')) {
+        $po_head_sched = paintops_job_scheduled_text($paintops_quote_job_row);
+        if ($po_head_sched !== '') { $paintops_head_meta[] = $po_head_sched; }
+    }
+}
+$paintops_is_edit = (isset($getEditId) && $getEditId);
+?>
+<div class="po-quote-head">
+    <<?php echo esc_attr($po_et); ?> class="po-screen-title"><?php echo esc_html($paintops_is_edit ? "Edit {$recordWord} #" . (int) $getEditId : "New {$recordWord}"); ?></<?php echo esc_attr($po_et); ?>>
+    <?php if (!$paintops_is_edit && $getJobID > 0): ?>
+    <p class="po-quote-head-job">For <a target="_blank" href="<?php echo paintops_href(['viewEid' => (int) $getJobID]); ?>">Job #<?php echo (int) $getJobID; ?></a><?php echo wp_kses($paintops_work_title_plain !== '' ? ' &middot; ' . $paintops_work_title_plain : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p>
+    <?php endif; ?>
+    <?php if ($paintops_head_meta): ?>
+    <p class="po-quote-head-meta"><?php echo esc_html(implode(' · ', $paintops_head_meta)); ?></p>
+    <?php endif; ?>
+</div>
 <?php if (!empty($paintops_carried_forward_quote)): ?>
 <div class="paintops-notice is-success" style="margin-top:8px;">Prefilled from this job's most recent quote so you can adjust it. Saving creates a new quote and leaves the previous one intact.</div>
 <?php endif; ?>
@@ -779,32 +817,23 @@ paintops_enqueue_style('estimates-quote-form');
 </div>
 <?php endif; ?>
 
-<br><br>
-This <?php echo esc_html(strtolower($recordWord)); ?> is a firm, binding price once it's sent, so double-check the numbers before saving, each save creates a new revision rather than changing the original. <?php echo esc_html($laborWord); ?> and supplies stay as one total unless you check "itemized" below.<br><br>
-<?php if ($reqWorkersFormTip !== '') : ?>
-<p style="margin:8px 0 20px;color:#555;"><?php echo wp_kses($reqWorkersFormTip, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p>
-<?php endif; ?>
-
-<?php $po_et = paintops_screen_title_tag(); ?>
-<<?php echo esc_attr($po_et); ?> class="po-screen-title" style="margin-top:0;"><?php echo esc_html((isset($getEditId) && $getEditId) ? "Edit {$recordWord} #" . (int) $getEditId : "New {$recordWord}"); ?></<?php echo esc_attr($po_et); ?>>
-
 <?php
-// Only for the "new quote for this job" case, editing an existing
-// estimate/quote revision already shows its own job context further
-// down the form, and $getJobID isn't even the right ID to look up once
-// $getEditId is set (it's occasionally left over from the query string
-// of the page that linked here).
-if ((!isset($getEditId) || !$getEditId) && $getJobID > 0 && function_exists('paintops_render_job_customer_summary')) {
-    $paintops_quote_job_row = $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $getJobID));
-    if ($paintops_quote_job_row) {
-        echo wp_kses(paintops_render_job_customer_summary($paintops_quote_job_row), paintops_kses_allowed_html(), paintops_kses_protocols());
-    }
-}
+// BOTH OF THESE MOVED DOWN THE PAGE (Mike 2026-09-15). They used to sit
+// between the heading and the first field, so the form opened with four
+// lines of prose before anything you could type in. Neither is lost:
+// the binding-price warning renders beside the save button, which is where
+// the commitment actually happens, and the labor pre-fill note renders
+// beside the Quote Total, which is the number it explains. Held in
+// variables here because both are built from wording set further up.
+$paintops_binding_note = 'This ' . strtolower($recordWord) . " is a firm, binding price once it's sent, so double-check the numbers before saving. Each save creates a new revision rather than changing the original. " . $laborWord . ' and supplies stay as one total unless you check "itemized" above.';
 ?>
 
 <div class="job-form">
-<form method="POST" onsubmit="syncEditor()"><hr><br>
+<?php // No <hr><br> here any more. The rule plus a line break was the old
+      // page's way of separating the header from the fields; the header
+      // block above carries its own bottom rule now, and a <br> is not
+      // spacing. ?>
+<form method="POST" onsubmit="syncEditor()">
 <?php // toggleSection() ships in estimates-quote-form.js, enqueued above. ?>
 <?php
 // Whether this is a GC bid used to be a checkbox right here, separate
@@ -814,7 +843,7 @@ if ((!isset($getEditId) || !$getEditId) && $getJobID > 0 && function_exists('pai
 // above), since a bid is a property of the job/engagement, not something
 // that varies per quote document.
 ?>
-<div style="margin-bottom:18px;">
+<div>
     <label for="quoteTitle">Title <?php echo wp_kses(paintops_tooltip('The main title shown on this document, whichever it is, a quote, an estimate, or a bid.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
     <input type="text" id="quoteTitle" name="quoteTitle" placeholder="" value="<?php echo esc_attr($placeHolderT); ?>">
 </div>
@@ -882,7 +911,6 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
 <?php endif; ?>
 
     <label for="estDetails"><?php echo esc_attr(($recordWord === 'Bid') ? 'Inclusions' : 'Description of Work'); ?></label>
-	<br><br>
 
 	<?php // fillTextareaFromSelect(), formatText(), and syncEditor() ship
 	// in estimates-quote-form.js, enqueued above. ?>
@@ -932,7 +960,6 @@ if ($po_ai_photo_ok || $po_ai_scope_ok) : ?>
 </details>
 <?php endif; ?>
     <textarea style="display:none;" id="estDetails" name="estDetails"></textarea>
-	<br><br>
 
 <?php
 // Scope Components moved ABOVE the Description of Work as a collapsed
@@ -1144,21 +1171,35 @@ paintops_enqueue_script(
 			. 'var paintopsEstTotalPrefilled = ' . ((isset($estTotal) && (float) $estTotal > 0) ? 'true' : 'false') . ';'
 		);
 		?>
-		<br><br><strong>Subtotal:</strong><br><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-subtotal">0.00</span>
-		<br><strong>Total Suggested (with <?php echo esc_html((string) $quoteMarkupPercent); ?>% markup):</strong><br><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-total">0.00</span><br>
-		<?php if ($showTaxLine) : ?>
-		<br><strong><?php echo esc_html($paintopsTaxLabel); ?> (<?php echo esc_html($paintopsTaxPercentDisplay); ?>%):</strong><br><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-tax">0.00</span><br>
-		<br><strong>Grand Total:</strong><br><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-grand-total">0.00</span><br>
-		<?php endif; ?>
+		<?php // Was a stack of <br> tags from the original page. Real rows
+		      // now, so the figures line up and the spacing matches the
+		      // rest of the form instead of whatever a line break gives. ?>
+		<dl class="po-calc-totals">
+			<div><dt>Subtotal</dt><dd><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-subtotal">0.00</span></dd></div>
+			<div><dt>Total suggested (with <?php echo esc_html((string) $quoteMarkupPercent); ?>% markup)</dt><dd><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-total">0.00</span></dd></div>
+			<?php if ($showTaxLine) : ?>
+			<div><dt><?php echo esc_html($paintopsTaxLabel); ?> (<?php echo esc_html($paintopsTaxPercentDisplay); ?>%)</dt><dd><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-tax">0.00</span></dd></div>
+			<div class="is-grand"><dt>Grand total</dt><dd><?php echo esc_html(paintops_currency_symbol()); ?><span id="calc-grand-total">0.00</span></dd></div>
+			<?php endif; ?>
+		</dl>
     </div>
 </div>
 
 <label for="estTotal">Quote Total</label>
+<?php if ($reqWorkersFormTip !== '') : ?>
+<?php // The labor pre-fill note, beside the number it explains rather than
+      // four lines above the first field. ?>
+<p class="po-quote-note" style="margin:-2px 0 8px;"><?php echo wp_kses($reqWorkersFormTip, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p>
+<?php endif; ?>
 <input type="number" step="1" min="0" max="500000" inputmode="numeric" id="estTotal" name="estTotal" value="<?php echo esc_attr($estTotal); ?>" required>
 <input type="hidden" id="estTax" name="estTax" value="<?php echo esc_attr($estTax); ?>">
 
     <?php echo wp_kses($formAction, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
     <input type="hidden" name="jobID" value="<?php echo (int) $getJobID; ?>">
+    <?php // The binding-price warning, next to the button that does the
+          // binding. It is the last thing read before saving instead of the
+          // first thing read on arrival. ?>
+    <p class="po-quote-note po-quote-note-save"><?php echo esc_html($paintops_binding_note); ?></p>
     <div class="paintops-sticky-save">
         <button type="submit" class="button button-primary"><?php echo esc_html($submitName); ?></button>
     </div>

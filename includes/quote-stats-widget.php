@@ -134,19 +134,38 @@ function paintops_render_quote_stats_widget(): string {
 
     ob_start();
     ?>
-    <div class="cs-financial-box">
-        <div class="job-form-section" style="margin-bottom:12px;">Request Performance</div>
-        <div class="cs-fin-summary-grid">
+    <?php
+    // The heading sits ABOVE the card, the way every other section on the
+    // Jobs page labels its card, instead of being the first thing inside it
+    // (Mike 2026-09-15). It stays UPPERCASE: that is the shared eyebrow
+    // treatment for a section label, and it is the tile labels and column
+    // heads INSIDE the card that drop to title case, not this.
+    echo wp_kses(
+        function_exists('paintops_jobs_rows_heading')
+            ? paintops_jobs_rows_heading('Request Performance', '')
+            : '<div class="job-form-section">Request Performance</div>',
+        paintops_kses_allowed_html(),
+        paintops_kses_protocols()
+    );
+    ?>
+    <div class="cs-financial-box po-reqperf">
+        <div class="cs-fin-summary-grid" style="margin-top:0;">
+            <?php // "Quoted" is one painter's word for it (Mike 2026-09-15). A
+                  // record carries its own document word, Quote or Estimate or
+                  // Bid (paintops_quote_doc_word()), and this card counts a mix
+                  // of all three at once, so it cannot honestly pick one of
+                  // them. PRICED is the thing they have in common: the request
+                  // went out with a number on it. ?>
             <div class="cs-fin-stat cs-fin-primary <?php echo esc_attr($rate_class); ?>">
-                <span>Request Acceptance Rate (all-time)</span>
+                <span>Request Acceptance Rate (All-Time)</span>
                 <strong><?php echo esc_html($rate_display); ?></strong>
             </div>
             <div class="cs-fin-stat">
-                <span>Requests Quoted (all-time)</span>
+                <span>Requests Priced (All-Time)</span>
                 <strong><?php echo esc_html((string) $stats['total_quoted_jobs']); ?></strong>
             </div>
             <div class="cs-fin-stat">
-                <span>Accepted (all-time)</span>
+                <span>Accepted (All-Time)</span>
                 <strong><?php echo esc_html((string) $stats['accepted_jobs']); ?></strong>
             </div>
         </div>
@@ -157,7 +176,7 @@ function paintops_render_quote_stats_widget(): string {
             <thead>
                 <tr>
                     <th>Year</th>
-                    <th style="text-align:right;">Requests</th>
+                    <th style="text-align:right;">Priced</th>
                     <th style="text-align:right;">Accepted</th>
                     <th style="text-align:right;">Rate</th>
                 </tr>
@@ -176,7 +195,7 @@ function paintops_render_quote_stats_widget(): string {
         </div>
         <?php endif; ?>
 
-        <p class="description" style="margin:10px 0 0;">Counted once per request (a request with several document revisions before it was accepted still counts once). Each year uses the request&rsquo;s scheduled date (or, if it was never scheduled, when its quote was created).</p>
+        <p class="description" style="margin:10px 0 0;">Counted once per request, so a request you revised several times before it was accepted still counts once. Each year uses the request&rsquo;s scheduled date; a request that was never scheduled uses the date it was priced.</p>
     </div>
     <?php
     return ob_get_clean();

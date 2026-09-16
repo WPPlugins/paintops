@@ -523,6 +523,38 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
  * 'receipt') are deliberately excluded, those live on the expense side. This
  * is what the Job Notes page renders as the chronological log.
  */
+/**
+ * The small grey count that sits beside an accordion title.
+ *
+ * The POINT OF IT IS THE EMPTY CASE (Mike 2026-09-15): the old markup printed
+ * a count only when there was something to count, so a job with no photos and
+ * a job with photos you had not expanded looked identical, and the only way to
+ * tell was to open both. "none yet" says it without a click.
+ *
+ * $parts are already-pluralized fragments, e.g. ['3 photos', '1 note'].
+ */
+function paintops_acc_count_chip(array $parts): string {
+    $parts = array_values(array_filter($parts, static function ($p) {
+        return $p !== '';
+    }));
+    if (!$parts) {
+        return '<span class="pv-acc-count is-empty">none yet</span>';
+    }
+    return '<span class="pv-acc-count">' . esc_html(implode(', ', $parts)) . '</span>';
+}
+
+/**
+ * "1 photo" / "3 photos". Returns '' for zero so the chip can drop it and fall
+ * back to "none yet" when every part is zero.
+ */
+function paintops_count_label(int $n, string $singular, string $plural = ''): string {
+    if ($n <= 0) {
+        return '';
+    }
+    $plural = $plural !== '' ? $plural : $singular . 's';
+    return $n . ' ' . ($n === 1 ? $singular : $plural);
+}
+
 function paintops_get_job_feed(int $job_id): array {
     global $wpdb;
 
@@ -653,7 +685,25 @@ function paintops_render_job_notes_box(int $job_id): void {
     </details>
 
     <details class="pv-acc" name="pv-note-acc"<?php echo esc_attr($pv_active_acc === 'notes' ? ' open' : ''); ?>>
-        <summary>Notes &amp; Photos<?php echo esc_attr($feed ? ' (' . count($feed) . ')' : ''); ?></summary>
+        <?php
+        // Counted from what is actually rendered below: a row with a usable
+        // image URL is a photo, a 'note' row is a note. A photo row can carry
+        // a note of its own, so these are not added together into one total.
+        $pv_photo_n = 0;
+        $pv_note_n  = 0;
+        foreach ($feed as $pv_item) {
+            if (($pv_item['url'] ?? '') !== '') {
+                $pv_photo_n++;
+            }
+            if (($pv_item['context'] ?? '') === 'note') {
+                $pv_note_n++;
+            }
+        }
+        ?>
+        <summary><span class="pv-acc-title">Notes &amp; Photos <?php echo wp_kses(paintops_acc_count_chip([
+            paintops_count_label($pv_photo_n, 'photo'),
+            paintops_count_label($pv_note_n, 'note'),
+        ]), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span></summary>
         <div class="pv-acc-body">
         <?php if ($feed): ?>
         <div class="pv-note-feed">
@@ -705,8 +755,11 @@ function paintops_render_job_notes_box(int $job_id): void {
         </div>
     </details>
 
+    <?php $pv_pair_n = count(paintops_get_before_after_pairs($job_id)); ?>
     <details class="pv-acc" name="pv-note-acc"<?php echo esc_attr($pv_active_acc === 'ba' ? ' open' : ''); ?>>
-        <summary>Before / After</summary>
+        <summary><span class="pv-acc-title">Before / After <?php echo wp_kses(paintops_acc_count_chip([
+            paintops_count_label($pv_pair_n, 'pair'),
+        ]), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span></summary>
         <div class="pv-acc-body">
             <?php paintops_render_before_after_box($job_id, true); ?>
         </div>

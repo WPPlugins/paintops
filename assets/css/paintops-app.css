@@ -579,6 +579,22 @@ body .po-page-head {
   box-shadow: inset 0 2px 0 var(--po-accent, #3D5A80);
 }
 
+/* Request Performance card on the Jobs home (Mike 2026-09-15: "the content
+ * tables have a different feeling than the rest of the page"). The all-caps
+ * letterspaced eyebrow is the right treatment for a SECTION label, which is
+ * why the heading above this card keeps it, but four of them stacked inside
+ * one small card read as shouting next to the plain rows above. Scoped to
+ * this card on purpose: the Financials and Profits screens are dense
+ * money tables where the uppercase column heads are doing real work, and
+ * they are not what Mike was looking at. */
+.po-reqperf .cs-fin-stat span,
+.po-reqperf .cs-fin-table th {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .cs-fin-stat.cs-fin-positive strong { color: var(--po-positive, #1e7e34); }
 .cs-fin-stat.cs-fin-negative strong { color: var(--po-negative, #c0392b); }
 
@@ -1257,6 +1273,36 @@ input[type="checkbox"] {
   opacity: 0.9;
 }
 
+/* ...EXCEPT THESE THREE, WHICH ARE NOT FORM BUTTONS. The Directions gear
+ * and the two menu toggles are icon controls that drive JavaScript; they
+ * are reset to bare text near the top of this file, by three SINGLE-CLASS
+ * selectors. The rule above is one class plus one element, so wherever
+ * these controls render inside a .job-form it outranks that reset and
+ * repaints them as solid accent buttons. On ?editEid= the job actions bar
+ * renders inside the form, which turned the Directions gear into a solid
+ * 28x44 accent block: the glyph on top of it is ALSO accent (from
+ * .pv-quick-actions .pv-dir-gear, two classes, which does win), so the
+ * gear vanished into its own background (Mike 2026-09-15, "blanked out by
+ * a solid color"). Restating the reset one notch higher, immediately after
+ * the rule that breaks it.
+ *
+ * It is stated narrowly on purpose: every later rule in this file that
+ * genuinely styles these controls (the tile face, the gear's accent ink
+ * and 2px padding, the toggle's muted ink) is at least as specific AND
+ * comes after, so all of it still applies. This only undoes the form
+ * button paint. */
+.job-form .pv-more-toggle,
+.job-form .po-jrow-actions-toggle,
+.job-form .pv-dir-gear {
+  background: none;
+  color: inherit;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+}
+
 /* Shared app-wide button look, for the buttons/links living OUTSIDE a
  * .job-form (page-level actions like "+ New Job/Quote", "+ New Customer",
  * "New Quote", "Analyze Photo") that used to fall back to WordPress's
@@ -1323,6 +1369,19 @@ input[type="checkbox"] {
 .paintops-btn-primary:hover,
 .paintops-btn-primary:focus-visible {
   filter: brightness(1.07);
+  /* The ink is restated (the base rule already pins it with !important;
+   * this says so at the hover state too, where a reader looking for it
+   * would expect to find it). The BACKGROUND is deliberately left to the
+   * base rule: two buttons in the app carry an inline background on this
+   * class, and an !important here would flatten them. */
+  color: var(--po-on-accent, #fff) !important;
+}
+
+/* The secondary's fill and border already carry !important on hover; the
+ * ink is restated here so the same theme rule cannot reach it either. */
+.paintops-btn-secondary:hover,
+.paintops-btn-secondary:focus-visible {
+  color: var(--po-text, #2b3440) !important;
 }
 
 .paintops-btn-secondary,
@@ -1619,7 +1678,13 @@ input[type="checkbox"] {
   flex-direction: column;
   border: 1px solid var(--po-card-border, #ddd);
   border-radius: var(--po-radius, 8px);
-  background: var(--po-tile-bg, #fafafa);
+  /* The CARD surface, not the tile tint (2026-09-15). On Seaside the tile
+     tint (#f2fbfd) and the hover tint (#eef7fb) are all but the same color,
+     so a hovered row in this menu was indistinguishable from a resting one:
+     the menu simply did not respond to the mouse. A dropdown belongs on the
+     plain card surface anyway, which is what every hover tint is designed
+     to be seen against. */
+  background: var(--po-card-bg, #fff);
   margin-bottom: 20px;
   /* Compact dropdown rather than a full-width block (Mike 2026-09-12): cap the
      width and lift it with a shadow so it reads as a menu under the toggle. On
@@ -1629,23 +1694,73 @@ input[type="checkbox"] {
 }
 @media (max-width: 340px) { .pv-more-actions { max-width: 100%; } }
 
-.pv-more-actions a {
+/* A row in a More Actions panel. .pv-more-item is the BUTTON form of the
+ * same row, for an action that runs a script instead of going somewhere
+ * (Copy customer link, Draft a reminder with AI on the invoice screen).
+ * Those two used to carry .paintops-btn-secondary, so they rendered as
+ * loose pills floating in an unpadded tinted box while every other panel
+ * in the app was a tidy column of rows (Mike 2026-09-15). Deliberately
+ * NOT a bare "button" selector: .po-jrow-move-item is a button inside
+ * this same panel on the Jobs rows screen with its own accent styling,
+ * and an element-plus-class selector would outrank it. */
+.pv-more-actions a,
+.pv-more-actions .pv-more-item {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
   padding: 10px 14px;
-  color: var(--po-text, #333);
-  font-size: 15px;
-  text-decoration: none;
+  background: none;
+  border: none;
   border-bottom: 1px solid var(--po-line, #eee);
+  border-radius: 0;
+  color: var(--po-text, #333);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.pv-more-actions a:last-child {
+.pv-more-actions a:last-child,
+.pv-more-actions .pv-more-item:last-child {
   border-bottom: none;
 }
 
-.pv-more-actions a:hover {
+/* The hovered row states its text color as well as its background. Leaving
+ * the color to be inherited is what made a hovered button unreadable under
+ * a theme with its own button:hover color rule. */
+.pv-more-actions a:hover,
+.pv-more-actions a:focus-visible,
+.pv-more-actions .pv-more-item:hover,
+.pv-more-actions .pv-more-item:focus-visible {
   background: var(--po-hover, #f0f0f0);
+  color: var(--po-text, #333);
+  /* Themes underline a hovered link; a menu row is not body copy. */
+  text-decoration: none;
+}
+
+.pv-more-actions .pv-more-item:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+/* A script's status line ("Drafting...", "Could not reach the server")
+ * belonging to a panel action, sitting just under the panel. Gone entirely
+ * until something writes into it. */
+.pv-more-note {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--po-text-muted, #6b7684);
+}
+
+.pv-more-note:empty {
+  display: none;
 }
 
 .pv-more-actions .dashicons {
@@ -1673,13 +1788,14 @@ input[type="checkbox"] {
 }
 .pv-quick-actions-tiles > a,
 .pv-quick-actions-tiles > .pv-dir-wrap,
-.pv-quick-actions-tiles > .pv-more-toggle {
+.pv-quick-actions-tiles > .pv-more-wrap,
+.pv-quick-actions-tiles .pv-more-toggle {
   margin: 0;
 }
 /* The shared tile face: applied to the plain action links, the More Actions
  * toggle, and the Directions main button (which lives inside .pv-dir-wrap). */
 .pv-quick-actions-tiles > a,
-.pv-quick-actions-tiles > .pv-more-toggle,
+.pv-quick-actions-tiles .pv-more-toggle,
 .pv-quick-actions-tiles .pv-dir-main {
   display: flex;
   flex-direction: column;
@@ -1701,7 +1817,7 @@ input[type="checkbox"] {
   box-sizing: border-box;
 }
 .pv-quick-actions-tiles > a:hover,
-.pv-quick-actions-tiles > .pv-more-toggle:hover,
+.pv-quick-actions-tiles .pv-more-toggle:hover,
 .pv-quick-actions-tiles .pv-dir-main:hover {
   background: var(--po-accent-soft, rgba(70,130,180,0.08));
   text-decoration: none;
@@ -1733,7 +1849,57 @@ input[type="checkbox"] {
   top: 100%;
   left: 0;
 }
-.pv-quick-actions-tiles > .pv-more-toggle .pv-more-chevron {
+
+/* More Actions is the same shape of control as Directions: a tile with a
+ * menu hanging off it. The wrapper is the grid cell, the toggle fills it.
+ * Before this the panel was a sibling of the whole GRID, so it opened at
+ * the grid's left edge no matter where its tile was (Mike 2026-09-15:
+ * "menu is shifted to the left"). */
+.pv-quick-actions-tiles {
+  position: relative;
+}
+.pv-quick-actions-tiles > .pv-more-wrap {
+  display: block;
+}
+.pv-quick-actions-tiles .pv-more-wrap > .pv-more-toggle {
+  width: 100%;
+}
+
+/* The menu FLOATS at every width, it just measures from a different edge.
+ *
+ * NARROW: the containing block is the BAR (the wrapper is not positioned
+ * here), so the menu opens full width under the whole bar, left aligned.
+ * It has to be, because at two or three columns the More Actions tile can
+ * be the FIRST cell in its row and a ~280px menu measured from that tile's
+ * right edge would hang off the left of the screen. It also cannot simply
+ * sit in normal flow any more: inside a grid cell it would be as narrow as
+ * the tile, about 126px, which is unreadable.
+ *
+ * WIDE: the wrapper becomes the containing block and the menu hangs from
+ * its own tile's right edge, which is the whole point of the fix. */
+.pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions.show {
+  position: absolute;
+  top: 100%;
+  margin-top: 6px;
+  left: 0;
+  right: auto;
+  width: 300px;
+  max-width: 100%;
+  z-index: 60;
+}
+
+@media (min-width: 640px) {
+  .pv-quick-actions-tiles > .pv-more-wrap {
+    position: relative;
+  }
+  .pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions.show {
+    left: auto;
+    right: 0;
+    width: 280px;
+    max-width: none;
+  }
+}
+.pv-quick-actions-tiles .pv-more-toggle .pv-more-chevron {
   font-size: 10px;
 }
 
@@ -1759,13 +1925,13 @@ input[type="checkbox"] {
  * grid it inverts to a filled accent chip; in the More Actions panel it
  * gets a soft accent wash + bold label. */
 .pv-quick-actions-tiles > a.po-act-active,
-.pv-quick-actions-tiles > .pv-more-toggle.po-act-active {
+.pv-quick-actions-tiles .pv-more-toggle.po-act-active {
   background: var(--po-accent, #4682B4);
   border-color: var(--po-accent, #4682B4);
   color: #fff !important;
 }
 .pv-quick-actions-tiles > a.po-act-active:hover,
-.pv-quick-actions-tiles > .pv-more-toggle.po-act-active:hover {
+.pv-quick-actions-tiles .pv-more-toggle.po-act-active:hover {
   background: var(--po-accent, #4682B4);
   filter: brightness(0.96);
 }
@@ -1993,6 +2159,34 @@ input.button:hover {
   border-color: var(--po-accent-line, rgba(61,90,128,.35));
 }
 
+/* (2026-09-15) THE HOVERED INK, STATED. The rule above sets a background
+ * and a border and says nothing about the text, which leaves the hovered
+ * text color to whatever the active WordPress theme declares for
+ * button:hover / a:hover. Plenty of themes declare a dark-fill/white-text
+ * hover: the background half of that loses to the rule above (one class
+ * beats one element), the color half wins, and the result is white text
+ * on this button's near-white hover fill. Measured at 1.09:1 on the
+ * invoice reminder row, which is what Mike reported on 2026-09-15 as
+ * "hovering over buttons makes the text unreadable". Pinning it brings
+ * the same button back to 11.59:1.
+ *
+ * Scoped to the app canvas for SPECIFICITY, NOT !important, and the
+ * difference matters: two classes plus an element beats any theme rule,
+ * while an inline style still wins. Several buttons in this plugin carry
+ * their own inline color and background (the red Delete rows, the
+ * calculator's solid green "Add These Numbers to Quote"), and !important
+ * here would repaint every one of them on hover. */
+.paintops-app-canvas-inner .button:hover,
+.paintops-app-canvas-inner .button:focus,
+.paintops-app-canvas-inner .button:active,
+.paintops-shell .button:hover,
+.paintops-shell .button:focus,
+.paintops-shell .button:active {
+  background: var(--po-hover, #f4f7fa);
+  border-color: var(--po-accent-line, rgba(61,90,128,.35));
+  color: var(--po-text, #2b3440);
+}
+
 /* button-primary keeps its job: the one solid action in a form. */
 .button-primary,
 a.button-primary,
@@ -2007,6 +2201,19 @@ a.button-primary:hover,
 button.button-primary:hover,
 input.button-primary:hover {
   background: var(--po-accent, #4682B4);
+  filter: brightness(1.07);
+}
+
+/* Same reasoning, same scoping, as the .button hover above: the ink that
+ * sits on the accent fill is stated so a theme cannot swap it out.
+ * --po-on-accent is the theme's ink for that fill, white on every light
+ * theme and flipped by the dark one. */
+.paintops-app-canvas-inner .button-primary:hover,
+.paintops-app-canvas-inner .button-primary:focus,
+.paintops-shell .button-primary:hover,
+.paintops-shell .button-primary:focus {
+  background: var(--po-accent, #4682B4);
+  color: var(--po-on-accent, #fff);
   filter: brightness(1.07);
 }
 
@@ -2086,7 +2293,12 @@ header.entry-header h1,
  * background, so the rounded corners still read clean without clipping.
  * container-type stays: it only adds layout/style containment, never paint. */
 .po-jrows-card { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #ddd); border-radius: var(--po-radius, 6px); box-shadow: none; overflow: visible; container-type: inline-size; }
-.po-jrow { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr) 130px 150px 110px auto; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
+/* (2026-09-15) Columns are status / WHEN / what / who or next step / money /
+ * actions. The date used to be the FOURTH column, four cells away from the
+ * status it belongs with, so the status cell had to carry its own copy of it
+ * ("Started Sep 9") while "Scheduled" carried none. The date sits beside the
+ * status now and the status is just the state. */
+.po-jrow { position: relative; display: grid; grid-template-columns: 130px 120px minmax(0, 1fr) 130px 110px auto; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
 .po-jrow:hover { background: var(--po-hover, #f6f9fb); }
 .po-jrow:first-child { border-top: none; }
 .po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
@@ -2117,6 +2329,12 @@ header.entry-header h1,
 .po-jrow-labeled { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .po-jrow-money.po-jrow-labeled { align-items: flex-end; }
 .po-jrow-clabel { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
+/* The date's own column label, hidden on the wide layout only. Beside the
+ * status, "Started   Sep 13" already reads as one phrase and the word DATE
+ * stacked above it just puts a gap back between the two things the move was
+ * meant to join. The collapsed layouts below scatter these cells, so the
+ * label comes back there. */
+.po-jrow-when .po-jrow-clabel { display: none; }
 .po-jrow-crew { display: inline-flex; }
 .po-jrow-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
 .po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
@@ -2229,7 +2447,12 @@ header.entry-header h1,
 .po-js-s { display: block; font-size: 12.5px; color: var(--po-text-muted, #6b7480); margin-top: 1px; }
 .po-js-empty { padding: 12px; color: var(--po-text-muted, #6b7480); font-size: 13px; }
 
-.po-jrows-foot { margin: 18px 0 4px; font-size: 13.5px; display: flex; align-items: center; gap: 10px; }
+/* (2026-09-15) This row moved from the very bottom of the Jobs page to just
+ * under Today's Crew, and it is sized to be FOUND while scanning rather than
+ * to sit quietly out of the way: a touch larger, with room above and below
+ * and a hairline closing it off from the first section label underneath. No
+ * buttons, Mike's call; these stay links, they just stopped whispering. */
+.po-jrows-foot { margin: 0 0 var(--po-s5, 24px); padding: 0 0 var(--po-s3, 12px); border-bottom: 1px solid var(--po-line, #e6eaef); font-size: 14.5px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 /* One consistent link style for this footer (Mike 2026-09-10): the "Completed
  * & all jobs" link and the Board/Row toggle button used to look different
  * (bold accent vs underlined gray). Both now read as the same accent link. */
@@ -2237,10 +2460,54 @@ header.entry-header h1,
 /* Pin the accent color on hover too (Mike 2026-09-10): a theme's generic
  * button:hover was turning the toggle white on hover, making it vanish. The
  * :hover specificity here beats a bare button:hover so the color holds. */
-.po-jrows-foot a:hover, .po-jrows-foot button:hover { color: var(--po-accent, #4682B4); text-decoration: underline; }
+.po-jrows-foot a:hover, .po-jrows-foot button:hover { background: none; color: var(--po-accent, #4682B4); text-decoration: underline; }
+
+/* (2026-09-15) HOVER STATES THAT STATE BOTH HALVES. Mike, on Seaside:
+ * "the job pipeline links such as Mark Completed are barely visible on
+ * hover" and "hovering over Actions is barely readable". Measured with a
+ * stock theme rule of the form `button:hover { background:#222; color:#fff }`:
+ * a stage-move row came out at 1.09:1 (the theme's white ink on the app's
+ * near-white hover fill, because the row states a fill and not an ink) and
+ * the Actions toggle at 2.25:1 (the app's accent ink on the theme's near
+ * black fill, because the toggle states an ink and not a fill). Whichever
+ * half is left unsaid is the half the theme fills in, so every hover here
+ * now says both. Scoped to the app wrappers for SPECIFICITY rather than
+ * !important, for the same reason as the .button family: an inline style
+ * on a single control must still win. */
+.paintops-app-canvas-inner .po-jrow-actions-toggle:hover,
+.paintops-app-canvas-inner .po-jrow-actions-toggle:focus,
+.paintops-app-canvas-inner .pv-more-toggle:hover,
+.paintops-app-canvas-inner .pv-more-toggle:focus,
+.paintops-shell .po-jrow-actions-toggle:hover,
+.paintops-shell .po-jrow-actions-toggle:focus,
+.paintops-shell .pv-more-toggle:hover,
+.paintops-shell .pv-more-toggle:focus {
+  background: none;
+  text-decoration: underline;
+}
+
+.paintops-app-canvas-inner .po-jrow-move-item:hover,
+.paintops-app-canvas-inner .po-jrow-move-item:focus,
+.paintops-shell .po-jrow-move-item:hover,
+.paintops-shell .po-jrow-move-item:focus {
+  background: var(--po-hover, #f0f0f0);
+  color: var(--po-accent, #4682B4);
+}
+
+.paintops-app-canvas-inner .po-jrow-title:hover,
+.paintops-app-canvas-inner .po-jrow-cell a:hover,
+.paintops-shell .po-jrow-title:hover,
+.paintops-shell .po-jrow-cell a:hover {
+  background: none;
+  color: var(--po-accent, #4682B4);
+}
 .po-jrows-sep { color: var(--po-text-soft, #c3cad3); }
+/* Below this the two links stack, and a separator that ends a line instead
+ * of sitting between two things is just a stray mark. */
+@media (max-width: 520px) { .po-jrows-sep { display: none; } }
 @media (max-width: 900px) {
   .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-jrow-when .po-jrow-clabel { display: block; }
   .po-jrow-status { order: 1; }
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
@@ -2258,6 +2525,7 @@ header.entry-header h1,
  * stays as the fallback for browsers without container queries). */
 @container (max-width: 760px) {
   .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-jrow-when .po-jrow-clabel { display: block; }
   .po-jrow-status { order: 1; }
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
@@ -2876,4 +3144,121 @@ header.entry-header h1,
   .po-vis-printing .po-vis-areas { flex: 0 0 auto; color: #555; }
 
   .po-vis-printing .po-vis-disclaimer { font-size: 8pt; margin-top: 10pt; }
+}
+
+
+/* ============================================================
+ * UNDERLINED LINKS IN THE CONTENT AREA
+ *
+ * Mike, 2026-09-15: "Links are hidden throughout. It's not fun guessing
+ * what to click on. Please make links underline that are not in a menu or
+ * a submenu." Platform wide.
+ *
+ * Scoped to .paintops-app-canvas-inner, and that scope does the heavy
+ * lifting for free: the sidebar and the top bar are rendered BEFORE that
+ * wrapper opens (see paintops.php), so the app's own chrome sits outside
+ * it and is untouched without having to be listed. The wrapper exists in
+ * both the shell and the classic layout, so this covers every app screen.
+ *
+ * The exclusions below are one idea: a thing that already announces itself
+ * as a control does not need an underline to be findable. Menus and
+ * sub-menus are Mike's own exemption; buttons, tiles, tabs, pills, icon
+ * controls and whole-row link targets are here for the same reason.
+ * Each is stated with two classes so it outranks the rule above
+ * regardless of source order.
+ * ============================================================ */
+.paintops-app-canvas-inner a {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+/* Menus and sub-menus. */
+.paintops-app-canvas-inner .pv-more-actions a,
+.paintops-app-canvas-inner .pv-dir-menu a,
+.paintops-app-canvas-inner .po-menu-overlay a,
+.paintops-app-canvas-inner .po-js-item,
+.paintops-app-canvas-inner .pbn-sheet a,
+.paintops-app-canvas-inner .pab-panel a,
+.paintops-app-canvas-inner .po-new-menu a,
+/* Buttons, including the links wearing a button's clothes. */
+.paintops-app-canvas-inner .paintops-btn,
+.paintops-app-canvas-inner .button,
+.paintops-app-canvas-inner .button-primary,
+.paintops-app-canvas-inner .button-secondary,
+.paintops-app-canvas-inner .po-new-btn,
+.paintops-app-canvas-inner .po-update-go,
+.paintops-app-canvas-inner .po-update-alt,
+/* Quick-action TILES. Deliberately not plain .pv-quick-actions: that
+ * container also holds ordinary text links on some screens (the job form's
+ * "Copy Title & Description From a Past Job"), and only the tile grid has
+ * a face of its own. */
+.paintops-app-canvas-inner .pv-quick-actions-tiles a,
+.paintops-app-canvas-inner .po-act-link,
+.paintops-app-canvas-inner .pv-dir-main,
+.paintops-app-canvas-inner .cs-addexpense-action,
+/* Tabs, pills and segmented controls. */
+.paintops-app-canvas-inner .pab-item,
+.paintops-app-canvas-inner .po-biz-yeartab,
+.paintops-app-canvas-inner .paintops-pipeline-tag,
+.paintops-app-canvas-inner .paintops-pipeline-tag-link,
+.paintops-app-canvas-inner .paintops-pipeline-view,
+.paintops-app-canvas-inner .po-contact-seg a,
+/* Icon-only controls: there is no word to underline. */
+.paintops-app-canvas-inner .calendar-add-job,
+.paintops-app-canvas-inner .calendar-nav-arrow,
+.paintops-app-canvas-inner .paintops-modal-close,
+.paintops-app-canvas-inner .po-cust-addr-edit,
+/* Whole card or whole row is the link, so nothing has to be hunted for. */
+.paintops-app-canvas-inner .paintops-pipeline-cardlink,
+.paintops-app-canvas-inner .paintops-pipeline-card-title a,
+.paintops-app-canvas-inner .rl-resource-list li > a,
+/* The tool row on the quote form underlines its LABEL only, below, so the
+ * muted description beside it is not dragged under the line too. */
+.paintops-app-canvas-inner .paintops-tool-card,
+/* The app's own chrome, listed as belt and braces in case a future layout
+ * ever renders it inside the canvas. */
+.paintops-app-canvas-inner .po-side a,
+.paintops-app-canvas-inner .po-topbar a,
+.paintops-app-canvas-inner .pbn-item,
+.paintops-app-canvas-inner .pbn-center {
+  text-decoration: none;
+}
+
+/* Content links that had their underline explicitly removed by an older
+ * rule more specific than the one above. These are ordinary text links, so
+ * they are put back. */
+.paintops-app-canvas-inner .po-jrows-foot a,
+.paintops-app-canvas-inner .po-jrows-foot button,
+.paintops-app-canvas-inner .paintops-back-link,
+.paintops-app-canvas-inner .job-meta a,
+.paintops-app-canvas-inner .pv-team-contact,
+.paintops-app-canvas-inner .veh-vehicle-prompt a,
+.paintops-app-canvas-inner .rl-ai-altlink,
+.paintops-app-canvas-inner .paintops-tool-card .tool-card-title,
+.paintops-app-canvas-inner .cs-print-profit-report {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+/* This one keeps its DOTTED underline: it opens a panel in place rather
+ * than going anywhere, and the dotted line has been how this app says that
+ * since the rule was written. It was being flattened to nothing by the
+ * .pv-quick-actions row it sits in, so it is restated here. */
+.paintops-app-canvas-inner .job-form-toggle {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.16em;
+}
+
+/* Not on paper. Invoices, quotes and the profit report all print from
+ * inside this wrapper, and a printed document should not be scored with
+ * underlines under every address and reference. */
+@media print {
+  .paintops-app-canvas-inner a,
+  .paintops-app-canvas-inner .po-jrows-foot a,
+  .paintops-app-canvas-inner .paintops-back-link,
+  .paintops-app-canvas-inner .job-meta a,
+  .paintops-app-canvas-inner .pv-team-contact,
+  .paintops-app-canvas-inner .paintops-tool-card .tool-card-title {
+    text-decoration: none;
+  }
 }

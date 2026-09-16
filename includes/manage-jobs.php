@@ -1391,9 +1391,26 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		// bookmark, a shared link or a trimmed URL lands here, and a blank
 		// page reads as broken rather than as a page needing context.
 		// (2026-09-15.)
-		$po_est_job  = (int) ($_GET['jobID'] ?? 0);   // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
-		$po_est_view = (int) ($_GET['viewID'] ?? 0);  // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
-		if ($po_est_job <= 0 && $po_est_view <= 0) {
+		//
+		// EVERY WAY IN HAS TO BE LISTED HERE. (2026-09-15, same day, found
+		// in Mike's Pro test: "Email a quote produces an issue.") The first
+		// version of this guard knew about jobID and viewID only, so
+		// ?estimates=1&csaction=send&getEstId=N, which is how Email Quote is
+		// reached from the quote view and straight after a save, carries
+		// NEITHER and was swallowed by the helper message. The estimates
+		// route has four entry shapes and they are all here:
+		//   csaction=create + jobID            new quote / replace
+		//   csaction=create + jobID + editEid  revise an existing revision
+		//   viewID                             view a quote
+		//   csaction=send   + getEstId         email a quote
+		// Deliberately keyed on the RECORD ids rather than on csaction: a
+		// bare ?estimates=1&csaction=create with no job is still nothing
+		// this page can render, and should still land on the message.
+		$po_est_job  = (int) ($_GET['jobID'] ?? 0);    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		$po_est_view = (int) ($_GET['viewID'] ?? 0);   // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		$po_est_edit = (int) ($_GET['editEid'] ?? 0);  // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		$po_est_send = (int) ($_GET['getEstId'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		if ($po_est_job <= 0 && $po_est_view <= 0 && $po_est_edit <= 0 && $po_est_send <= 0) {
 			echo wp_kses(paintops_screen_title('Quotes'), paintops_kses_allowed_html(), paintops_kses_protocols());
 			echo '<div class="cs-financial-box" style="color:#3c434a;"><p style="margin:0 0 10px;">A quote opens from the job it belongs to, so this page needs to know which one.</p>';
 			echo wp_kses('<p style="margin:0;"><a href="' . esc_url(paintops_admin_url()) . '">Go to Jobs</a> and open a job, then use New Quote or pick an existing quote from its record.</p>', paintops_kses_allowed_html(), paintops_kses_protocols());
@@ -2923,18 +2940,20 @@ foreach (($past_jobs ?: []) as $pj) {
 					. esc_html($pc->name) . ' (' . count($pc_members) . ')</option>', paintops_kses_allowed_html(), paintops_kses_protocols());
 			}
 			echo '</select>';
-			echo '<span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:transparent;" id="paintopsCrewSwatch"></span>';
+			// (2026-09-15) The little crew-color swatch that used to sit here
+			// is GONE. It was a 14px unlabeled square carrying the crew's
+			// calendar color, and because this row wraps, it routinely broke
+			// onto its own line and floated alone above the worker
+			// checkboxes, where it reads as a rendering glitch rather than
+			// as information (Mike: "a blue box about 5px x 5px is being
+			// displayed, it should not be there"). Nothing else on this form
+			// used it. The crew color still drives the calendar.
 			echo '</div>';
 			echo '<input type="hidden" name="crew_id" id="paintopsCrewId" value="' . (int) $paintops_form_crew_id . '">';
-			$paintops_crew_colors = [];
-			foreach ($paintops_form_crews as $pc) { $paintops_crew_colors[(int) $pc->id] = paintops_sanitize_crew_color((string) $pc->color); }
 			paintops_add_inline_script('
 			(function(){
 				var sel = document.getElementById("paintopsCrewPick");
 				if (!sel) { return; }
-				var colors = ' . wp_json_encode($paintops_crew_colors) . ';
-				function swatch(){ var s = document.getElementById("paintopsCrewSwatch"); if (s) { s.style.background = colors[sel.value] || "transparent"; } }
-				swatch();
 				sel.addEventListener("change", function(){
 					var opt = sel.options[sel.selectedIndex];
 					var ids = (opt.getAttribute("data-members") || "").split(",").filter(Boolean);
@@ -2943,7 +2962,6 @@ foreach (($past_jobs ?: []) as $pj) {
 					});
 					var hid = document.getElementById("paintopsCrewId");
 					if (hid) { hid.value = sel.value; }
-					swatch();
 				});
 			})();
 			');
@@ -3063,6 +3081,17 @@ foreach (($past_jobs ?: []) as $pj) {
         <a href="<?php echo esc_url(paintops_admin_url(['jobFinancials' => (int) $getEditId])); ?>" class="paintops-btn paintops-btn-secondary">Edit Financials for this <?php echo esc_html($isJobType); ?> &rarr;</a>
         <?php endif; ?>
         <a href="<?php echo esc_url(paintops_admin_url(['jobPhotos' => (int) $getEditId])); ?>" class="paintops-btn paintops-btn-secondary">Job Notes &amp; Photos &rarr;</a>
+        <?php // Mike 2026-09-15. It belongs in THIS row rather than inside the
+              // Paint Colors card above: this row is the form's "related
+              // screens for this job" row, and the Visualizer is a place you
+              // go, not a control on this form. Carrying the job id is the
+              // point of the link, it is what fills the customer name and
+              // service address into the printed Color Proposal
+              // (paintops_visualizer_sheet_subject()). Same manage gate as
+              // the page it opens, which turns away anyone who fails it. ?>
+        <?php if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()): ?>
+        <a href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1, 'job' => (int) $getEditId])); ?>" class="paintops-btn paintops-btn-secondary">Color Visualizer &rarr;</a>
+        <?php endif; ?>
     </p>
     <p style="color:#777;font-size:13px;">Financials and photos still save separately from their own links above, paint colors now save together with the rest of the job.</p>
   <?php endif; ?>
@@ -3252,17 +3281,18 @@ foreach (($past_jobs ?: []) as $pj) {
 		// Review Requests card, premium build only (see pro-services.php).
 		echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		echo wp_kses((function_exists('paintops_render_todays_crew_widget') ? paintops_render_todays_crew_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		// "Completed & all jobs" + the Board/Rows switch, ABOVE the list
+		// rather than after it (Mike 2026-09-15: "small and hard to find if
+		// scanning for it"). One call for BOTH views, so the two can never
+		// disagree about where it sits or what it looks like; the rows
+		// renderer and the board branch no longer emit it themselves.
+		echo wp_kses((function_exists('paintops_render_jobs_footer') ? paintops_render_jobs_footer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		// Rows view (2026-08-31 redesign) is the default; the board stays
 		// available behind the toggle. See includes/job-rows.php.
 		if (function_exists('paintops_jobs_view') && paintops_jobs_view() === 'rows' && function_exists('paintops_render_job_rows')) {
 			echo wp_kses(paintops_render_job_rows(), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-			// Same footer the rows view uses (Mike 2026-09-10): the board view
-			// was missing the "Completed & all jobs" link, and its toggle sat
-			// outside .po-jrows-foot so it lost the accent styling and went
-			// illegible on Seaside. One shared footer fixes both.
-			echo wp_kses((function_exists('paintops_render_jobs_footer') ? paintops_render_jobs_footer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		}
 		echo wp_kses((function_exists('paintops_render_quote_stats_widget') ? paintops_render_quote_stats_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 	}

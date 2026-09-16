@@ -15,6 +15,12 @@
     .pv-acc > summary::-webkit-details-marker { display:none; }
     .pv-acc > summary::after { content:'\25BE'; font-size:13px; color:#999; transition:transform .15s; }
     .pv-acc[open] > summary::after { transform:rotate(180deg); }
+    /* The summary is flex with the chevron as ::after, so the title and its
+       count have to travel together in one element or space-between pushes
+       the count into the middle of the row. */
+    .pv-acc-title { display:flex; align-items:baseline; gap:8px; min-width:0; flex-wrap:wrap; }
+    .pv-acc-count { font-size:12px; font-weight:600; color:var(--po-text-soft,#6b7684); white-space:nowrap; }
+    .pv-acc-count.is-empty { font-weight:500; color:var(--po-text-muted,#8a939e); }
     .pv-acc-body { padding:0 16px 16px; }
     /* On a phone, make Take Photo the big, obvious action. */
     @media (max-width:600px){

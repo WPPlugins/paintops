@@ -4,6 +4,23 @@ Complete release history. The most recent releases also appear in the Changelog 
 
 == Changelog ==
 
+= 1.2.009 =
+* A pass over the everyday screens, from a page-by-page walkthrough of the app. (The 1.2.008 build was an internal step and was never released; everything from it is here.)
+* Fixed: Email Quote landed on the "this page needs to know which job" message instead of the email screen. The helper message added this cycle for a bare ?estimates=1 did not know about the Email Quote address, which carries the quote id rather than the job id. All four ways into the quote screens are recognized now.
+* Links are underlined now, everywhere except menus, buttons and tiles. Working out what is clickable should not take a guess.
+* Hovering a button no longer washes out its text. Some WordPress themes set their own hover color for buttons, which on a light theme could put white text on a near-white button and leave it unreadable. Every button and menu row in the app now states its own hover colors, so the theme cannot repaint them. This showed up on the invoice reminder buttons, on Add Payment and Add Hours on Job Financials, and on Mark Completed and Actions on the Jobs list.
+* Invoices: a new invoice reads "Not sent" rather than "Draft", which is what it actually means. Opening your own copied customer link to check it no longer records the invoice as sent. Only a real customer opening it does that.
+* Invoices: More Actions is a proper menu now, the same as the ones on the job pages, and the long pay link that used to wrap inside it is an "Open the customer pay page" row.
+* Jobs list: the date column sits beside the status it belongs with, and the status says Started or Scheduled instead of carrying its own copy of the date.
+* Jobs list: "Completed & all jobs" and the Board/Rows switch moved up under Today's Crew, where they can be found while scanning the page.
+* Request Performance sits under its own heading like every other section on the page, reads in title case, and no longer says "quoted", since a request can be a quote, an estimate or a bid.
+* Job view: More Actions opens under its own tile instead of at the far left of the row, and floats over the page rather than pushing it down. An empty Job Description now says so and links to the edit form, instead of printing a heading with nothing under it.
+* Job Financials: an Update button sits with the Billable amount. It saves the whole page, exactly as the Save Financials bar does.
+* Job edit: the Directions gear is visible on this page again (it was being painted the same color as its own icon), the stray colored square above the worker list is gone, and a Color Visualizer link joins the other job links at the foot of the form.
+* Quote form: one heading instead of three, the customer and schedule read as context rather than as a field to fill in, the reference tools and calculators read as links rather than as fields, and the two paragraphs of small print moved to where they apply, beside the total and beside the save button. Row spacing is even throughout.
+* Callback / Punch List: only the visit type you picked is explained, the date and arrival time sit together, and the billable wording is shorter.
+* Notes & Photos: each section says how many photos and notes it holds, or "none yet", so you can see what is there without opening it.
+
 = 1.2.007 =
 * Includes everything from the 1.2.006 build, which was an internal step and never released.
 * The Color Visualizer is now on the job menu, so you can open it from a job instead of from the main menu and start over. Going in that way fills the customer name and service address onto the printed sheet for you. It is on the job's own page, on the job cards, and on the Search Jobs list.

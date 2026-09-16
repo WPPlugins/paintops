@@ -1,37 +1,140 @@
+/* TOOLS READ AS LINKS, NOT AS FIELDS (Mike 2026-09-15: "the calculator
+ * links are doing the same thing", i.e. looking like part of the form).
+ * These six (Google Earth, Price List, and the four calculators) were
+ * white bordered boxes with a shadow, stretched to fill the row at
+ * flex 1 1 200px, which is the exact silhouette of a text input on this
+ * page. Nothing about them is an input: they open a reference or a
+ * calculator. So the box is gone and they are a wrapped row of quiet
+ * links, each one its label plus a muted description of what it does. */
 .paintops-tool-cards {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    margin: 14px 0 18px;
+    gap: 6px 22px;
+    margin: 12px 0 22px;
 }
 .paintops-tool-card {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 1 1 200px;
-    min-width: 180px;
-    background: var(--po-card-bg, #fff);
-    border: 1px solid var(--po-card-border, #ddd);
-    border-radius: 8px;
-    padding: 12px 14px;
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 2px 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     text-decoration: none;
-    color: var(--po-text, #23282d);
-    box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04));
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    color: var(--po-accent, #3D5A80);
     cursor: pointer;
+    line-height: 1.45;
 }
-.paintops-tool-card:hover {
-    border-color: var(--po-accent, #2563eb);
-    box-shadow: 0 2px 6px rgba(37,99,235,.15);
+/* Stated, not inherited: without the box there is nothing else holding
+ * these apart from the host theme's own link hover. */
+.paintops-tool-card:hover,
+.paintops-tool-card:focus {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--po-accent, #3D5A80);
+}
+.paintops-tool-card:hover .tool-card-title,
+.paintops-tool-card:focus .tool-card-title {
+    text-decoration: underline;
 }
 .paintops-tool-card .tool-card-title {
     font-weight: 600;
-    color: var(--po-heading, #2563eb);
-    font-size: 14px;
+    color: var(--po-accent, #3D5A80);
+    font-size: 13.5px;
+    white-space: nowrap;
 }
 .paintops-tool-card .tool-card-sub {
-    font-size: 12px;
-    color: var(--po-text-muted, #777);
+    font-size: 12.5px;
+    color: var(--po-text-muted, #6b7684);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* The tool row stacks on a phone, where two links side by side would each
+ * be a couple of words wide. */
+@media (max-width: 600px) {
+    .paintops-tool-cards { flex-direction: column; gap: 8px; }
+    .paintops-tool-card .tool-card-title { white-space: normal; }
+}
+
+/* ONE page header for this screen: title, the job it belongs to, and the
+ * customer and schedule as a meta line. Plain type on the page background,
+ * deliberately: the read-only Customer / Scheduled block this replaces was
+ * a bordered white card and Mike read it as a field to fill in. */
+.po-quote-head {
+    margin: 0 0 18px;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--po-line, #e6eaef);
+}
+.po-quote-head .po-screen-title {
+    margin: 0;
+}
+.po-quote-head-job {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: var(--po-text-muted, #5b6673);
+}
+.po-quote-head-meta {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--po-text-soft, #6b7684);
+}
+
+/* A quiet explanatory note sitting beside the thing it explains. */
+.po-quote-note {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--po-text-muted, #5b6673);
+}
+.po-quote-note-save {
+    max-width: 70ch;
+    margin: 22px 0 10px;
+}
+
+/* The calculator's running totals, rows instead of a stack of <br>. */
+.po-calc-totals {
+    margin: 14px 0 0;
+    font-size: 14px;
+}
+.po-calc-totals > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 0;
+    border-top: 1px solid var(--po-line, #eee);
+}
+.po-calc-totals > div:first-child {
+    border-top: 0;
+}
+.po-calc-totals dt {
+    margin: 0;
+    font-weight: 600;
+    color: var(--po-text-muted, #5b6673);
+}
+.po-calc-totals dd {
+    margin: 0;
+    font-weight: 600;
+    color: var(--po-heading, #293241);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.po-calc-totals .is-grand dt,
+.po-calc-totals .is-grand dd {
+    color: var(--po-heading, #293241);
+    font-size: 15px;
+}
+
+/* The rich-text editor is a contenteditable <div>, so it never picked up
+ * the 2rem bottom margin every real field in a .job-form carries. That is
+ * why the gap under the Description of Work was the odd one out. */
+.editor-box {
+    margin-bottom: 2rem;
 }
 
 .editor-toolbar {

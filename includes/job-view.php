@@ -427,7 +427,7 @@ function paintops_render_job_actions_inline(object $row, array $only_keys, strin
  * paintops_render_job_actions_inline()) and place the panel as a
  * sibling after it.
  */
-function paintops_build_job_actions_group(object $row, array $only_keys, string $dom_id, string $menu_label, string $active_key = ''): array {
+function paintops_build_job_actions_group(object $row, array $only_keys, string $dom_id, string $menu_label, string $active_key = '', bool $as_floating_menu = false): array {
     $items = paintops_filter_job_action_items($row, $only_keys);
 
     if (empty($items)) {
@@ -456,7 +456,13 @@ function paintops_build_job_actions_group(object $row, array $only_keys, string 
 
     ob_start();
     ?>
-    <div id="<?php echo esc_attr($dom_id); ?>" class="hidden-box pv-more-actions">
+    <?php // .po-menu-overlay is a po-toggles.js hook, not a look: it makes an
+          // outside click or Escape close the panel. It goes on the FLOATING
+          // variant only. An in-flow panel (the job list and Job Board cards)
+          // pushes the page around when it opens and closing it on any stray
+          // click would be a surprise; a menu drawn OVER the page is expected
+          // to close that way. ?>
+    <div id="<?php echo esc_attr($dom_id); ?>" class="hidden-box pv-more-actions<?php echo $as_floating_menu ? ' po-menu-overlay' : ''; ?>">
         <?php foreach ($items as $item): ?>
             <?php // esc_attr(), not esc_url(), for the href, esc_url()'s
             // protocol whitelist doesn't include "sms:", which would
@@ -509,17 +515,30 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
         ['quote', 'visualizer', 'edit', 'callback', 'invoices', 'financials', 'call', 'text'],
         'pv-actions-more-' . $job_id,
         'More Actions',
-        $active_key
+        $active_key,
+        true
     );
 
     ob_start();
     ?>
+    <?php // THE PANEL LIVES INSIDE THE TILE NOW (Mike 2026-09-15: "menu is
+          // shifted to the left"). It used to be a sibling AFTER the tile
+          // grid, so it was a plain block that began at the grid's left
+          // edge while its toggle is the LAST tile on the right: measured
+          // on the job view, the toggle sat at x=728 and its menu opened at
+          // x=272. .pv-more-wrap is the positioning context that lets the
+          // menu hang off its own tile, exactly the way .pv-dir-wrap already
+          // does for the Directions gear menu right beside it. ?>
     <div class="pv-quick-actions pv-quick-actions-tiles po-job-actions-bar">
         <?php echo wp_kses($overview, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
         <?php echo wp_kses($quick, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-        <?php echo wp_kses($group['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+        <?php if ($group['toggle'] !== ''): ?>
+        <div class="pv-more-wrap">
+            <?php echo wp_kses($group['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+            <?php echo wp_kses($group['panel'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+        </div>
+        <?php endif; ?>
     </div>
-    <?php echo wp_kses($group['panel'], paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
     <?php
     return (string) ob_get_clean();
 }
@@ -914,7 +933,16 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     ?>
     <?php if ((int) $row->jobType === 2) : // "Started/Arrive in" only makes sense for a real Job (Mike 2026-07-23) ?>
     <div style="font-size:13px;color:#777;margin:2px 0 4px;">
-        <?php echo esc_html($arriveBy); ?> &middot; <a href="#" style="font-weight:600;text-decoration:none;" onclick="location.reload(true); return false;">Refresh</a>
+        <?php // The inline text-decoration:none that used to sit on this link is
+      // gone (2026-09-15). Links in the content area carry an underline now,
+      // and an inline style is the one thing a stylesheet rule cannot
+      // override without !important. Same removal was made on the review-site
+      // links in business.php, the two pipeline links, and the print link on
+      // Job Financials. The ones deliberately LEFT are not text links: the
+      // balance badge below, the whole-card link in the follow-ups list, the
+      // green Pay button on an invoice, the login button, the calendar pill
+      // and the whole-row receipt link. ?>
+<?php echo esc_html($arriveBy); ?> &middot; <a href="#" style="font-weight:600;" onclick="location.reload(true); return false;">Refresh</a>
     </div>
     <?php endif; ?>
 
@@ -1057,10 +1085,27 @@ function paintops_render_job_view_card($row, array $opts = []): string {
                 <?php echo wp_kses($quoteScopeHtml, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
             </div>
         <?php else: ?>
+            <?php
+            // An empty description used to print the heading and nothing
+            // under it, which reads as a page that failed to load rather
+            // than a field nobody filled in (Mike 2026-09-15). Staff get
+            // the prompt and a link straight to the edit form, same
+            // treatment as the empty Master Notes box below. A worker, who
+            // cannot edit the job, gets no heading at all: an empty label
+            // is noise to someone who can do nothing about it.
+            $jobDescText = trim(stripslashes((string) $row->jobDesc));
+            ?>
+            <?php if ($jobDescText !== ''): ?>
             <p class="job-desc" style="margin-top:14px;">
                 <strong>Job Description:</strong><br><br>
-                <?php echo wp_kses(nl2br(esc_html(stripslashes((string) $row->jobDesc))), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+                <?php echo wp_kses(nl2br(esc_html($jobDescText)), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
             </p>
+            <?php elseif ($is_staff): ?>
+            <p class="job-desc" style="margin-top:14px;">
+                <strong>Job Description:</strong><br><br>
+                <span style="color:var(--po-text-muted,#888);">Empty. <a href="<?php echo esc_url(paintops_admin_url(['editEid' => (int) $row->id])); ?>">Add a description</a>.</span>
+            </p>
+            <?php endif; ?>
         <?php endif; ?>
 
         <?php if ($scopeNotesHtml !== ''): ?>
@@ -1492,7 +1537,7 @@ function paintops_render_worker_hours(int $user_id): string {
         foreach ($wk['rows'] as $r) {
             $jobLabel = trim((string) ($r->jobTitle ?? '')) !== '' ? (string) $r->jobTitle : ('Job #' . (int) $r->job_id);
             $out .= '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--po-line,#eee);font-size:14px;">'
-                . '<span>' . esc_html(date('D, M j', strtotime((string) $r->work_date))) . ' &middot; <a href="' . esc_url(paintops_admin_url(['viewEid' => (int) $r->job_id])) . '" style="text-decoration:none;">' . esc_html($jobLabel) . '</a></span>'
+                . '<span>' . esc_html(date('D, M j', strtotime((string) $r->work_date))) . ' &middot; <a href="' . esc_url(paintops_admin_url(['viewEid' => (int) $r->job_id])) . '" style="">' . esc_html($jobLabel) . '</a></span>'
                 . '<span style="white-space:nowrap;">' . esc_html(number_format((float) $r->hours, 1)) . ' hrs</span>'
                 . '</div>';
         }

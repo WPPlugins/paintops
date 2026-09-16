@@ -299,7 +299,11 @@ function paintops_render_job_rows(): string {
             $status = 'Starts today';
         } elseif ($dd < 0) {
             $dot = 'po-dot-green';
-            $status = 'Started ' . $short_date($j);
+            // No date here (Mike 2026-09-15). "Started Sep 9" next to a bare
+            // "Scheduled" made the column look like it sometimes carried a
+            // date and sometimes did not; the date column says when, for
+            // every row, and it now sits directly to the right of this one.
+            $status = 'Started';
         } else {
             $dot = 'po-dot-blue';
             $status = 'Scheduled';
@@ -312,11 +316,15 @@ function paintops_render_job_rows(): string {
         if ($dd !== null && $dd <= 0) {
             $when = $short_date($j);
         }
+        // COLUMN ORDER, all three sections: status, WHEN, what, who or
+        // next step, money, actions (Mike 2026-09-15: "move the date column
+        // next to it, connects better"). The status and the date are one
+        // thought, and they were four columns apart.
         $html .= $row_open;
         $html .= '<div class="po-jrow-status"><span class="po-dot ' . esc_attr($dot) . '"></span>' . esc_html($status) . '</div>';
+        $html .= '<div class="po-jrow-cell po-jrow-labeled po-jrow-when"><span class="po-jrow-clabel">Date</span><span>' . wp_kses_post($when) . '</span></div>';
         $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $j->id])) . '">#' . (int) $j->id . ' · ' . esc_html(trim((string) $j->jobTitle) !== '' ? (string) $j->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
         $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Crew</span>' . paintops_jobs_row_crew_html($j->reqWorkers ?? '') . '</div>';
-        $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Date</span><span>' . wp_kses_post($when) . '</span></div>';
         $html .= '<div class="po-jrow-money po-jrow-labeled"><span class="po-jrow-clabel">Value</span><span>' . esc_html($money($row_value($j))) . '</span></div>';
         $j_acts = paintops_render_jobs_row_actions($j, 'active');
         $html .= '<div class="po-jrow-actions">' . $j_acts['toggle'] . '</div>';
@@ -377,8 +385,8 @@ function paintops_render_job_rows(): string {
             : esc_html($valid_line);
         $html .= $row_open;
         $html .= '<div class="po-jrow-status"><span class="po-dot ' . esc_attr($dot) . '"></span>' . esc_html($status) . '</div>';
-        $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $q->id])) . '">' . esc_html(trim((string) $q->jobTitle) !== '' ? (string) $q->jobTitle : ('Request #' . (int) $q->id)) . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
         $html .= '<div class="po-jrow-cell">' . esc_html($mid) . '</div>';
+        $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $q->id])) . '">' . esc_html(trim((string) $q->jobTitle) !== '' ? (string) $q->jobTitle : ('Request #' . (int) $q->id)) . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
         $html .= '<div class="po-jrow-cell">' . wp_kses_post($action) . '</div>';
         $html .= '<div class="po-jrow-money">' . esc_html($money($q->rowTotal)) . '</div>';
         $q_acts = paintops_render_jobs_row_actions($q, 'quote');
@@ -401,8 +409,8 @@ function paintops_render_job_rows(): string {
             $name  = trim((string) ($w->custFirst ?? '') . ' ' . (string) ($w->custLast ?? ''));
             $html .= $row_open;
             $html .= '<div class="po-jrow-status"><span class="po-dot po-dot-amber"></span>Done · unpaid</div>';
-            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
             $html .= '<div class="po-jrow-cell"></div>';
+            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
             // Pro: straight to the Payments log on Financials. Free: the
             // job view, where the free Mark as Paid button lives; the old
             // target sent free users to the Financials upgrade teaser,
@@ -422,8 +430,8 @@ function paintops_render_job_rows(): string {
             $name = trim((string) ($w->custFirst ?? '') . ' ' . (string) ($w->custLast ?? ''));
             $html .= $row_open;
             $html .= '<div class="po-jrow-status"><span class="po-dot po-dot-gray"></span>No receipts</div>';
-            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
             $html .= '<div class="po-jrow-cell"></div>';
+            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
             $html .= '<div class="po-jrow-cell"><a href="' . esc_url(paintops_admin_url(['jobAddReceipt' => $w_id])) . '">Add receipts</a></div>';
             $html .= '<div class="po-jrow-money"></div>';
             $w_acts = paintops_render_jobs_row_actions($w, 'completed');
@@ -434,8 +442,10 @@ function paintops_render_job_rows(): string {
         $html .= '</div>';
     }
 
-    // ---- Footer ------------------------------------------------------
-    $html .= paintops_render_jobs_footer();
-
+    // The "Completed & all jobs" / view-toggle line used to close this list.
+    // It now renders ABOVE it, directly under Today's Crew, because at the
+    // bottom of three sections of rows it was neither findable nor scannable
+    // (Mike 2026-09-15). manage-jobs.php places it for BOTH views, so it is
+    // deliberately NOT emitted here.
     return $html;
 }
