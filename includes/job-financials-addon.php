@@ -38,7 +38,15 @@ function paintops_job_financials_install() : void {
 // Time Clock (includes/job-checkin.php) now writes to. Removed
 // 2026-07-13 so nobody ever wires it up by accident.
 function paintops_money_to_float(  $value  ) : float {
-    return round( (float) preg_replace( '/[^0-9.\\-]/', '', (string) $value ), 2 );
+    $raw = trim( (string) $value );
+    // Accounting notation: (500.00) means NEGATIVE five hundred. The
+    // regex below strips the parentheses along with every other
+    // non-numeric character, which turned a refund row into a +500
+    // payment and pushed the job's balance the wrong way (2026-09-16
+    // audit). Detect the wrapper before stripping.
+    $negated = (bool) preg_match( '/^\\(\\s*[^)]*\\s*\\)$/', $raw );
+    $n = round( (float) preg_replace( '/[^0-9.\\-]/', '', $raw ), 2 );
+    return ( $negated ? -abs( $n ) : $n );
 }
 
 /**
@@ -59,27 +67,70 @@ function paintops_profit_css_class(  float $value  ) : string {
 
 /**
  * Total labor cost for a single job: each worker's logged hours on that
- * job times their hourly rate (paintops_get_worker_hourly_rate() returns
- * 0 for anyone without a rate set, e.g. an owner paid by the job rather
- * than the hour, so their time is tracked but never counted as a cost
- * to themselves). This is what makes profit, and profit-per-hour,
- * reflect what was actually paid out, not just gross revenue minus
- * material costs.
+ * job times their hourly rate. Anyone without a rate counts as zero, for
+ * example an owner paid by the job rather than the hour, so their time is
+ * tracked but never charged to themselves. This is what makes profit, and
+ * profit-per-hour, reflect what was actually paid out rather than just
+ * revenue minus materials.
+ *
+ * THE RATE ON THE ROW WINS (2026-09-16). Every hours row carries the
+ * rate that was in force when it was written; the Time Clock has
+ * stamped it since check-out shipped, and the Financials form now
+ * preserves it too. Reading that stamp instead of the worker's current
+ * usermeta is what makes a finished job's profit a RECORD rather than a
+ * recomputation: before this, giving someone a raise silently rewrote
+ * the profit of every job they had ever worked, and the worker's own My
+ * Hours page (which has always read the stamp) and the business's labor
+ * cost disagreed about the same hours.
+ *
+ * Current usermeta is still the fallback, for rows with no stamp: every
+ * row written by the Financials form before this change, and any row for
+ * a worker who had no rate at the time. So nothing that used to produce
+ * a number stops producing one.
  */
 function paintops_job_labor_cost(  int $job_id  ) : float {
     global $wpdb;
     if ( $job_id <= 0 || !function_exists( 'paintops_get_worker_hourly_rate' ) ) {
         return 0.0;
     }
-    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, SUM(hours) AS total_hours FROM %i WHERE job_id = %d GROUP BY user_id", paintops_table( 'job_worker_hours' ), $job_id ) );
+    // Grouped by rate as well as worker: one worker can hold rows at two
+    // different stamped rates on the same job if they were given a raise
+    // partway through it.
+    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT user_id, hourly_rate, SUM(hours) AS total_hours\n           FROM %i\n          WHERE job_id = %d\n       GROUP BY user_id, hourly_rate", paintops_table( 'job_worker_hours' ), $job_id ) );
     $labor_cost = 0.0;
     foreach ( $rows as $row ) {
-        $rate = paintops_get_worker_hourly_rate( (int) $row->user_id );
+        $rate = (float) $row->hourly_rate;
+        if ( $rate <= 0 ) {
+            $rate = paintops_get_worker_hourly_rate( (int) $row->user_id );
+        }
         if ( $rate > 0 ) {
             $labor_cost += (float) $row->total_hours * $rate;
         }
     }
     return $labor_cost;
+}
+
+/**
+ * The labor-cost expression for SQL aggregates, so the rate precedence
+ * lives in ONE place.
+ *
+ * paintops_job_labor_cost() above prefers the rate stamped on the hours
+ * row and falls back to the worker's current usermeta. Several report
+ * queries computed labor in SQL and did only the usermeta half, which
+ * meant a raise retroactively rewrote the labor cost on the Business
+ * Financial Report, the business averages, and the printed coversheet,
+ * while the job's own page (and the worker's My Hours) did not move
+ * (2026-09-16 audit). Any query that needs labor cost now builds its
+ * expression here.
+ *
+ * $hours_alias is the cs_job_worker_hours alias; $meta_alias is the
+ * usermeta alias the caller LEFT JOINs on meta_key = 'paintops_hourly_rate'.
+ */
+function paintops_labor_cost_sql(  string $hours_alias = 'h', string $meta_alias = 'um'  ) : string {
+    // Aliases are literals supplied by plugin code, never user input.
+    $h = preg_replace( '/[^a-z0-9_]/i', '', $hours_alias );
+    $u = preg_replace( '/[^a-z0-9_]/i', '', $meta_alias );
+    return "SUM({$h}.hours * CASE WHEN {$h}.hourly_rate > 0 THEN {$h}.hourly_rate ELSE COALESCE({$u}.meta_value, 0) END)";
 }
 
 /**
@@ -93,9 +144,14 @@ function paintops_job_labor_cost(  int $job_id  ) : float {
  * Deliberately EXCLUDED:
  *  - Add-On visits: an add-on is priced work, effectively its own small
  *    job, it keeps its own books (Mike's call, same conversation).
- *  - Billable callbacks/punch lists (a stored gross_amount of their
- *    own): they charge for the visit, so their costs stay their own.
- *    Same billable test as the Add Expense routing hint (1.0.189).
+ *  - Billable callbacks/punch lists: they charge for the visit, so
+ *    their costs stay their own. The test is the visit's own
+ *    is_billable flag AND the absence of a stored gross, not the stored
+ *    gross alone: the Schedule Follow-Up form invites the owner to mark
+ *    a visit billable and "leave blank to price it later", and a stored
+ *    gross of 0 was reading as non-billable, so a priced-later visit's
+ *    labor was charged to the parent and then silently jumped back out
+ *    the moment a price was typed (2026-09-16 audit).
  *  - Aggregate report paths (yearly totals, business averages, crew
  *    profit, per-hour rankings, customer totals): those iterate every
  *    record INCLUDING the visit rows themselves, folding the same hours
@@ -135,7 +191,7 @@ function paintops_job_followup_rollup(  int $job_id  ) : array {
         // paintops_delete_job_deep), no injection surface.
         $in = implode( ',', array_fill( 0, count( $front ), '%d' ) );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
-        $children = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT j.id FROM %i j\n              LEFT JOIN %i f ON f.job_id = j.id\n             WHERE j.parent_job_id IN ({$in})\n               AND COALESCE(j.visit_type, 'original') IN ('callback', 'punch_list')\n               AND COALESCE(f.gross_amount, 0) <= 0", array_merge( [$jobs_t, $fin_t], array_map( 'intval', $front ) ) ) ) );
+        $children = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT j.id FROM %i j\n              LEFT JOIN %i f ON f.job_id = j.id\n             WHERE j.parent_job_id IN ({$in})\n               AND COALESCE(j.visit_type, 'original') IN ('callback', 'punch_list')\n               AND COALESCE(j.is_billable, 1) = 0\n               AND COALESCE(f.gross_amount, 0) <= 0", array_merge( [$jobs_t, $fin_t], array_map( 'intval', $front ) ) ) ) );
         $front = [];
         foreach ( $children as $cid ) {
             if ( $cid > 0 && empty( $seen[$cid] ) ) {
@@ -210,8 +266,26 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
         $labor_cost += $followup_labor;
     }
     $expenses = $material_expenses + $labor_cost;
-    $profit = $gross - $expenses;
-    $margin = ( $gross > 0 ? $profit / $gross * 100 : 0 );
+    // SALES TAX (2026-09-16). Everything above this line is tax-INCLUSIVE:
+    // gross came either from a quote total (cs_estimates.estTotal already
+    // has the tax in it) or from a figure the owner typed, which is the
+    // amount they bill. Tax collected is money held for the taxing authority,
+    // never the business's income, so profit and margin are built on
+    // REVENUE, which is gross with the tax taken back out at the rate the
+    // job was tagged with. See the PER-JOB SALES TAX block in paintops.php.
+    //
+    // A job at rate 0, which is every job on a site that never set a rate
+    // and every untaxed job on one that did, has tax 0 and revenue equal
+    // to gross, so nothing changes for anyone who doesn't charge tax.
+    //
+    // gross, amount_paid, remaining_balance and paid_in_full all stay
+    // tax-inclusive on purpose. The customer owes the tax, so invoices,
+    // deposits, the payments log, and receivables must keep counting it.
+    $tax_rate = ( function_exists( 'paintops_job_tax_rate' ) ? paintops_job_tax_rate( $job_id ) : 0.0 );
+    $tax = ( function_exists( 'paintops_tax_from_inclusive' ) ? paintops_tax_from_inclusive( $gross, $tax_rate ) : 0.0 );
+    $revenue = $gross - $tax;
+    $profit = $revenue - $expenses;
+    $margin = ( $revenue > 0 ? $profit / $revenue * 100 : 0 );
     $profit_per_hour = ( $hours > 0 ? $profit / $hours : 0 );
     // Remaining Balance = what's left of the Gross/Payout amount that
     // hasn't been collected yet, per the Payments log above. Works no
@@ -222,6 +296,10 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
     $paid_in_full = $gross > 0 && $remaining_balance <= 0.005;
     return [
         'gross'               => $gross,
+        'revenue'             => $revenue,
+        'tax'                 => $tax,
+        'tax_rate'            => $tax_rate,
+        'tax_label'           => ( function_exists( 'paintops_job_tax_label' ) ? paintops_job_tax_label( $job_id ) : 'Tax' ),
         'expenses'            => $expenses,
         'material_expenses'   => $material_expenses,
         'labor_cost'          => $labor_cost,
@@ -416,6 +494,14 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
     // the code promises "can never disagree" disagreed).
     $raw_vendor = sanitize_text_field( wp_unslash( $_POST['worker_expense_vendor'] ?? '' ) );
     $vendor = ( $raw_vendor === '__new__' ? sanitize_text_field( wp_unslash( $_POST['worker_expense_vendor_other'] ?? '' ) ) : $raw_vendor );
+    // A typed name that is already on the books under a different
+    // capitalization or spacing is stored under the spelling already there,
+    // so one paint store stops becoming three (2026-09-20). Only an exact
+    // identity match snaps; a near match is offered by vendor-suggest.js and
+    // is the painter's call.
+    if ( $raw_vendor === '__new__' && function_exists( 'paintops_vendor_resolve_typed' ) ) {
+        $vendor = paintops_vendor_resolve_typed( $vendor );
+    }
     $category = sanitize_text_field( wp_unslash( $_POST['worker_expense_category'] ?? 'Materials/Supplies' ) );
     $amount = paintops_money_to_float( sanitize_text_field( wp_unslash( (string) ($_POST['worker_expense_amount'] ?? '0') ) ) );
     // Date of receipt, defaults to today, but validated against a real
@@ -754,6 +840,11 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     ?>" style="display:<?php 
     echo esc_attr( ( $sticky_vendor_sel === '__new__' ? '' : 'none' ) );
     ?>;margin-top:4px;">
+                <?php 
+    if ( function_exists( 'paintops_enqueue_vendor_suggest' ) ) {
+        paintops_enqueue_vendor_suggest( 'workerVendorSelect', 'workerVendorOther' );
+    }
+    ?>
                 <span id="workerFuelHint" style="display:<?php 
     echo esc_attr( ( $fuel_bounced ? 'block' : 'none' ) );
     ?>;color:#8a5a00;background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;margin-top:6px;font-size:13px;">&#9981; Looks like fuel. Fuel goes in the Vehicle Log, not on jobs; hand the receipt to the office, or tick &ldquo;Not vehicle fuel&rdquo; below if this really is a job expense.</span>

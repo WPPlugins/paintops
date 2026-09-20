@@ -39,16 +39,17 @@ function paintops_render_jobs_view_toggle(): string {
 }
 
 /**
- * The shared jobs-list footer: the "Completed & all jobs" search link plus
- * the Board/Rows toggle, in one .po-jrows-foot row so BOTH views render it
- * identically (Mike 2026-09-10: the board view was missing the "Completed &
- * all jobs" link, and its toggle, sitting outside .po-jrows-foot, lost the
- * accent styling and went illegible on the Seaside theme). One source, one
- * look, both views.
+ * The shared jobs-list footer: the "View All Jobs" search link plus the
+ * Board/Rows toggle, in one .po-jrows-foot row so BOTH views render it
+ * identically (Mike 2026-09-10: the board view was missing the link, and its
+ * toggle, sitting outside .po-jrows-foot, lost the accent styling and went
+ * illegible on the Seaside theme). One source, one look, both views.
+ *
+ * Renamed from "Completed & all jobs" on 2026-09-20 (Mike).
  */
 function paintops_render_jobs_footer(): string {
     $html  = '<div class="po-jrows-foot">';
-    $html .= '<a href="' . esc_url(paintops_admin_url(['jobSearch' => 1])) . '">Completed &amp; all jobs &rarr;</a>';
+    $html .= '<a href="' . esc_url(paintops_admin_url(['jobSearch' => 1])) . '">View All Jobs &rarr;</a>';
     $toggle = paintops_render_jobs_view_toggle();
     if ($toggle !== '') {
         $html .= '<span class="po-jrows-sep">|</span>';
@@ -120,6 +121,42 @@ function paintops_jobs_rows_heading(string $label, string $meta): string {
 }
 
 /**
+ * The column header strip for a jobs table (Mike 2026-09-19: "the jobs rows
+ * need to have row headers, naming what is in each column").
+ *
+ * Same six-column grid as .po-jrow so the headings line up with the cells
+ * under them; .po-jrow-head styles it and hides it under 900px, where the
+ * grid collapses to two columns and every cell carries its own
+ * .po-jrow-clabel instead. $money is the label for the last money column,
+ * which says Balance on Active and Value on Upcoming and Quotes.
+ */
+function paintops_jobs_rows_header(string $when, string $money, string $fourth = 'Crew', bool $fifth_is_money = true): string {
+    $cell = function (string $t) {
+        return '<div>' . esc_html($t) . '</div>';
+    };
+    // The fifth header cell carries .po-jrow-money when the column under it
+    // does, so the label sits over its own figures instead of being pushed
+    // right by a rule that assumed every fifth column was money. The
+    // Communication list's fifth column is words, and it reads left.
+    $fifth = $fifth_is_money
+        ? '<div class="po-jrow-money">' . esc_html($money) . '</div>'
+        : $cell($money);
+    // aria-hidden because this strip is decoration, not structure: the rows
+    // under it are divs in a grid, not a <table>, so a screen reader gets
+    // nothing from a row of loose words. The per-cell .po-jrow-clabel spans
+    // inside each row are what actually name the values, and they are the
+    // ones that stay readable when the grid collapses on a phone.
+    return '<div class="po-jrow po-jrow-head" aria-hidden="true">'
+        . $cell('Status')
+        . $cell($when)
+        . $cell('Job and customer')
+        . $cell($fourth)
+        . $fifth
+        . '<div></div>'
+        . '</div>';
+}
+
+/**
  * One row's Actions menu (Mike 2026-09-10): the row view was missing the
  * stage moves the board has (Mark Completed, Back to Request, etc.). This is
  * a compact "Actions" dropdown, not a pill, matching the row look: the
@@ -157,7 +194,7 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
     $dom = 'po-jrow-act-' . $job_id;
     $moves = function_exists('paintops_pipeline_move_targets') ? paintops_pipeline_move_targets($stage) : [];
     $items = function_exists('paintops_filter_job_action_items')
-        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'call', 'text'])
+        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'pulse', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'comms', 'call', 'text'])
         : [];
 
     if (empty($moves) && empty($items)) {
@@ -284,12 +321,41 @@ function paintops_render_job_rows(): string {
         return $b->id <=> $a->id;
     });
 
-    $html = paintops_jobs_rows_heading('Active Jobs', (string) count($active));
-    $html .= '<div class="po-jrows-card">';
-    if (empty($active)) {
-        $html .= '<div class="po-jrow po-jrow-empty">No active jobs. Win a quote below and it lands here.</div>';
-    }
+    // The LIMIT above caps what is LISTED; the heading must not present
+    // that cap as the size of the pipeline. A shop with 140 active jobs
+    // read as 100 with nothing to say otherwise (2026-09-16 audit).
+    $active_all = (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(*) FROM %i WHERE jobType = 2 AND completed = 0", $jobs_t));
+
+    // ACTIVE AND UPCOMING ARE TWO TABLES NOW (Mike 2026-09-19). One query
+    // still, split in PHP on the same $day_diff the sort above already
+    // computed, so this costs nothing extra.
+    //
+    // Active   = started, or starting today.
+    // Upcoming = starts in the future, OR has no date at all. An undated
+    //            job is not underway, and putting it here is what makes
+    //            "Pick a date" read as the next thing to do rather than as
+    //            a fault on a job you think is running.
+    $active_now = [];
+    $upcoming   = [];
     foreach ($active as $j) {
+        $dd = $day_diff($j);
+        if ($dd !== null && $dd <= 0) {
+            $active_now[] = $j;
+        } else {
+            $upcoming[] = $j;
+        }
+    }
+    $capped = ($active_all > count($active)) ? ' of ' . $active_all . ' total' : '';
+
+    $html = paintops_jobs_rows_heading('Active Jobs', (string) count($active_now) . ' underway' . $capped);
+    $html .= '<div class="po-jrows-card">';
+    if (empty($active_now)) {
+        $html .= '<div class="po-jrow po-jrow-empty">Nothing underway today. Anything scheduled is in Upcoming below.</div>';
+    } else {
+        $html .= paintops_jobs_rows_header('Started', 'Value');
+    }
+    foreach ($active_now as $j) {
         $dd = $day_diff($j);
         if ($dd === null) {
             $dot = 'po-dot-amber';
@@ -333,6 +399,47 @@ function paintops_render_job_rows(): string {
     }
     $html .= '</div>';
 
+    // ---- Upcoming ----------------------------------------------------
+    $up_dated = 0;
+    $up_undated = 0;
+    foreach ($upcoming as $j) {
+        if ($day_diff($j) === null) { $up_undated++; } else { $up_dated++; }
+    }
+    $up_meta = $up_dated . ' scheduled' . ($up_undated > 0 ? ', ' . $up_undated . ' needs a date' : '');
+    $html .= paintops_jobs_rows_heading('Upcoming', $upcoming ? $up_meta : '');
+    $html .= '<div class="po-jrows-card">';
+    if (empty($upcoming)) {
+        $html .= '<div class="po-jrow po-jrow-empty">Nothing scheduled ahead. Win a quote below and it lands here.</div>';
+    } else {
+        $html .= paintops_jobs_rows_header('Starts', 'Value');
+    }
+    foreach ($upcoming as $j) {
+        $dd = $day_diff($j);
+        if ($dd === null) {
+            $dot = 'po-dot-amber';
+            $status = 'Not scheduled';
+        } else {
+            $dot = 'po-dot-blue';
+            $status = 'Scheduled';
+        }
+        $name = trim((string) $j->custFirst . ' ' . (string) $j->custLast);
+        $sub  = trim($name . (trim((string) $j->custServiceCity) !== '' ? ' · ' . trim((string) $j->custServiceCity) : ''), ' ·');
+        $when = ($dd === null)
+            ? '<a href="' . esc_url(paintops_admin_url(['editEid' => (int) $j->id])) . '">Pick a date</a>'
+            : ($dd === 1 ? 'Tomorrow' : $short_date($j));
+        $html .= $row_open;
+        $html .= '<div class="po-jrow-status"><span class="po-dot ' . esc_attr($dot) . '"></span>' . esc_html($status) . '</div>';
+        $html .= '<div class="po-jrow-cell po-jrow-labeled po-jrow-when"><span class="po-jrow-clabel">Starts</span><span>' . wp_kses_post($when) . '</span></div>';
+        $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => (int) $j->id])) . '">#' . (int) $j->id . ' · ' . esc_html(trim((string) $j->jobTitle) !== '' ? (string) $j->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($sub) . '</span></div>';
+        $html .= '<div class="po-jrow-cell po-jrow-labeled"><span class="po-jrow-clabel">Crew</span>' . paintops_jobs_row_crew_html($j->reqWorkers ?? '') . '</div>';
+        $html .= '<div class="po-jrow-money po-jrow-labeled"><span class="po-jrow-clabel">Value</span><span>' . esc_html($money($row_value($j))) . '</span></div>';
+        $u_acts = paintops_render_jobs_row_actions($j, 'active');
+        $html .= '<div class="po-jrow-actions">' . $u_acts['toggle'] . '</div>';
+        $html .= $u_acts['panel'];
+        $html .= '</div>';
+    }
+    $html .= '</div>';
+
     // ---- Quotes Out --------------------------------------------------
     $quotes = $wpdb->get_results($wpdb->prepare(
         "SELECT j.*,
@@ -343,14 +450,53 @@ function paintops_render_job_rows(): string {
          FROM %i j WHERE j.jobType = 1 AND j.completed = 0 AND j.not_won != 1
          ORDER BY j.id DESC LIMIT 50", $est_t, $est_t, $est_t, $comm_t, $jobs_t)) ?: [];
 
-    $open_total = 0.0;
-    foreach ($quotes as $q) {
-        $open_total += (float) ($q->rowTotal ?? 0);
+    // Count AND value across every open quote, not just the 50 that are
+    // listed. The heading reads as the state of the pipeline, and the
+    // LIMIT is newest-first, so the quotes it dropped were the oldest,
+    // which are exactly the ones worth chasing (2026-09-16 audit).
+    $quotes_all = $wpdb->get_row($wpdb->prepare(
+        "SELECT COUNT(*) AS n,
+                COALESCE(SUM((SELECT e.estTotal FROM %i e WHERE e.jobID = j.id ORDER BY e.estID DESC LIMIT 1)), 0) AS total
+           FROM %i j
+          WHERE j.jobType = 1 AND j.completed = 0 AND j.not_won != 1", $est_t, $jobs_t));
+    $quotes_n     = $quotes_all ? (int) $quotes_all->n : count($quotes);
+    $open_total   = $quotes_all ? (float) $quotes_all->total : 0.0;
+    if (!$quotes_all) {
+        foreach ($quotes as $q) {
+            $open_total += (float) ($q->rowTotal ?? 0);
+        }
     }
-    $html .= paintops_jobs_rows_heading('Quotes Out', count($quotes) . ($open_total > 0 ? ' · ' . $cur . number_format($open_total, 0) . ' open' : ''));
+    // ACCORDION (Mike 2026-09-19). Quotes are a sales list, not today's
+    // work, so they fold under Active and Upcoming. The summary carries the
+    // count, the open value and how many have gone quiet, which is enough
+    // to decide whether to open it. It starts open only when something in
+    // it has gone quiet, since that is the only part that needs a person.
+    $stale_n = 0;
+    foreach ($quotes as $q) {
+        $q_age = isset($q->rowCreated) && $q->rowCreated
+            ? (int) floor((current_time('timestamp') - strtotime((string) $q->rowCreated)) / DAY_IN_SECONDS)
+            : 0;
+        if ($q_age >= (defined('PAINTOPS_QUOTE_STALE_DAYS') ? PAINTOPS_QUOTE_STALE_DAYS : 7)) {
+            $stale_n++;
+        }
+    }
+    $q_meta = $quotes_n . ($open_total > 0 ? ' · ' . $cur . number_format($open_total, 0) . ' open' : '')
+        . ($stale_n > 0 ? ' · ' . $stale_n . ' quiet' : '');
+    // CLOSED, ALWAYS (Mike 2026-09-20, asked twice). It opened itself
+    // whenever a quote had gone quiet, which on any real book is most days,
+    // so on Mike's own data it was never once seen folded and did not read
+    // as an accordion at all. The summary already says "4 · $25,200 open ·
+    // 4 quiet", which is the whole point of folding it: the count is the
+    // headline and the rows are the detail. An accordion that decides for
+    // itself when to be open is a card with extra steps.
+    $html .= '<details class="po-jrows-acc">';
+    $html .= '<summary class="po-jrows-accsum"><span class="po-jrows-label">Quotes Out</span>'
+        . '<span class="po-jrows-meta">' . esc_html($q_meta) . '</span></summary>';
     $html .= '<div class="po-jrows-card">';
     if (empty($quotes)) {
         $html .= '<div class="po-jrow po-jrow-empty">No open quotes. Start one from New Request.</div>';
+    } else {
+        $html .= paintops_jobs_rows_header('Sent', 'Value');
     }
     foreach ($quotes as $q) {
         $viewed = !empty($q->rowViewed);
@@ -396,53 +542,38 @@ function paintops_render_job_rows(): string {
     }
     $html .= '</div>';
 
-    // ---- Wrapping Up -------------------------------------------------
-    $unpaid  = function_exists('paintops_get_unpaid_completed_jobs') ? paintops_get_unpaid_completed_jobs() : [];
-    $noexp   = function_exists('paintops_get_jobs_missing_expenses') ? paintops_get_jobs_missing_expenses() : [];
-    $wrap_n  = count($unpaid) + count($noexp);
-    if ($wrap_n > 0) {
-        $html .= paintops_jobs_rows_heading('Wrapping Up', (string) $wrap_n);
-        $html .= '<div class="po-jrows-card">';
-        foreach ($unpaid as $w) {
-            $w_id  = (int) ($w->id ?? ($w->job_id ?? 0));
-            $w_due = (float) ($w->po_balance ?? 0);
-            $name  = trim((string) ($w->custFirst ?? '') . ' ' . (string) ($w->custLast ?? ''));
-            $html .= $row_open;
-            $html .= '<div class="po-jrow-status"><span class="po-dot po-dot-amber"></span>Done · unpaid</div>';
-            $html .= '<div class="po-jrow-cell"></div>';
-            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
-            // Pro: straight to the Payments log on Financials. Free: the
-            // job view, where the free Mark as Paid button lives; the old
-            // target sent free users to the Financials upgrade teaser,
-            // which read as a paywall on a money button (2026-08-31).
-            $w_collect_url = (function_exists('paintops_is_pro') && paintops_is_pro())
-                ? paintops_admin_url(['jobFinancials' => $w_id]) . '#paintops-payments'
-                : paintops_admin_url(['viewEid' => $w_id]);
-            $html .= '<div class="po-jrow-cell"><a href="' . esc_url($w_collect_url) . '">Collect</a></div>';
-            $html .= '<div class="po-jrow-money po-jrow-due">' . esc_html($w_due > 0 ? $money($w_due) . ' due' : '') . '</div>';
-            $w_acts = paintops_render_jobs_row_actions($w, 'completed');
-            $html .= '<div class="po-jrow-actions">' . $w_acts['toggle'] . '</div>';
-            $html .= $w_acts['panel'];
-            $html .= '</div>';
-        }
-        foreach ($noexp as $w) {
-            $w_id = (int) ($w->id ?? 0);
-            $name = trim((string) ($w->custFirst ?? '') . ' ' . (string) ($w->custLast ?? ''));
-            $html .= $row_open;
-            $html .= '<div class="po-jrow-status"><span class="po-dot po-dot-gray"></span>No receipts</div>';
-            $html .= '<div class="po-jrow-cell"></div>';
-            $html .= '<div class="po-jrow-main"><a class="po-jrow-title" href="' . esc_url(paintops_admin_url(['viewEid' => $w_id])) . '">#' . $w_id . ' · ' . esc_html(trim((string) ($w->jobTitle ?? '')) !== '' ? (string) $w->jobTitle : 'Job') . '</a><span class="po-jrow-sub">' . esc_html($name) . '</span></div>';
-            $html .= '<div class="po-jrow-cell"><a href="' . esc_url(paintops_admin_url(['jobAddReceipt' => $w_id])) . '">Add receipts</a></div>';
-            $html .= '<div class="po-jrow-money"></div>';
-            $w_acts = paintops_render_jobs_row_actions($w, 'completed');
-            $html .= '<div class="po-jrow-actions">' . $w_acts['toggle'] . '</div>';
-            $html .= $w_acts['panel'];
-            $html .= '</div>';
-        }
-        $html .= '</div>';
-    }
+    $html .= '</details>';
 
-    // The "Completed & all jobs" / view-toggle line used to close this list.
+    // ---- Wrapping Up: REMOVED 2026-09-19 -----------------------------
+    // It called paintops_get_unpaid_completed_jobs() and
+    // paintops_get_jobs_missing_expenses(), which are the SAME two
+    // functions behind "Completed Jobs With a Balance Due" and "Completed
+    // Jobs Missing Expenses" in the alerts card. Every row it drew was
+    // already on the page, one heading higher.
+    //
+    // Two real bugs went with it, which is why this is a deletion and not
+    // a move:
+    //   1. It gated on paintops_user_can_manage() only, while the alerts
+    //      card gates those same figures on
+    //      paintops_user_can_view_financials(). Staff without money access
+    //      were reading balances here that were hidden from them above.
+    //   2. It skipped the de-duplication the alerts card added on
+    //      2026-09-16, where a job already covered by an unpaid invoice is
+    //      dropped from the job-level list. A job with an invoice was
+    //      therefore counted twice, which is the $9,500-reads-as-$19,000
+    //      bug that audit fixed in one place and not the other.
+    //
+    // Both scans also ran TWICE per page load, once for each list, and
+    // neither memoizes; paintops_get_jobs_missing_expenses() can be 250
+    // queries on its own.
+    //
+    // Its two UNIQUE pieces moved into the alerts card, do not lose them:
+    //   * the Collect link, whose free-tier target is the job view rather
+    //     than the Pro-only Financials payments anchor;
+    //   * the row Actions menu, which is the only route to Reopen as Job
+    //     from this screen.
+
+    // The "View All Jobs" / view-toggle line used to close this list.
     // It now renders ABOVE it, directly under Today's Crew, because at the
     // bottom of three sections of rows it was neither findable nor scannable
     // (Mike 2026-09-15). manage-jobs.php places it for BOTH views, so it is

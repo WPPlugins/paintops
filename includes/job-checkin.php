@@ -71,6 +71,47 @@ function paintops_user_can_checkin(int $job_id): bool {
 }
 
 /**
+ * Whether this job's STATE accepts a new check in (Mike 2026-09-16: the
+ * Check In button was still offered on a finished job).
+ *
+ * Separate from paintops_user_can_checkin(), which answers "may this
+ * person clock in at all". This one answers "is there still work to clock
+ * in to", and the rule is simply: a Job, not yet marked complete.
+ *
+ * That deliberately covers three of the four states the job view shows,
+ * not two. Upcoming is in because a job often has pre-work (a walkthrough,
+ * dropping materials, masking the day before) and Mike asked for it. And
+ * "scheduled days ended" is in as well, even though nobody names it: a
+ * crew running two days long is the crew most likely to be on site, and
+ * refusing their punch would push exactly the hours that matter into a
+ * hand-typed correction. Completed is the line, because once the job is
+ * closed out there is nothing left to be on the clock for.
+ *
+ * Checking OUT is never gated by this. A worker who was on the clock when
+ * the office marked the job complete must still be able to close their
+ * session, or their hours are stranded in an open row.
+ */
+function paintops_job_accepts_checkin(int $job_id): bool {
+    global $wpdb;
+
+    if ($job_id <= 0) {
+        return false;
+    }
+
+    $job = $wpdb->get_row($wpdb->prepare(
+        "SELECT jobType, completed FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $job_id));
+
+    if (!$job) {
+        return false;
+    }
+
+    // Quotes/requests have never accepted a punch (job-view.php has gated
+    // the box on jobType 2 since 2026-07-23); the rule lives here now so
+    // every entry point reads it from one place.
+    return ((int) $job->jobType === 2) && ((int) $job->completed !== 1);
+}
+
+/**
  * The current user's open (not yet checked out) session on this job,
  * or null. One open session per user per job, Check In while one is
  * open is refused rather than silently stacking a second.
@@ -125,8 +166,20 @@ function paintops_get_job_checkins(int $job_id, int $limit = 8): array {
  * Returns ['status' => 'opened'|'already_open'|'duplicate'|'error',
  *          'checkin_at' => 'Y-m-d H:i:s'] (checkin_at absent on error).
  */
-function paintops_checkin_apply_in(int $job_id, int $user_id, int $in_unix): array {
+function paintops_checkin_apply_in(int $job_id, int $user_id, int $in_unix, bool $enforce_job_state = true): array {
     global $wpdb;
+
+    // $enforce_job_state is true for anything a person taps right now, and
+    // false for the offline queue draining in pwa-timeclock.php. A punch
+    // sitting in that queue was made while the job WAS open, possibly
+    // hours earlier with no signal; refusing it because the office has
+    // since marked the job complete would drop a real session, and the
+    // client drops a refused entry silently. Honoring it is visible in the
+    // Time Clock history and correctable in Financials, which is the
+    // better failure of the two.
+    if ($enforce_job_state && !paintops_job_accepts_checkin($job_id)) {
+        return ['status' => 'job_closed'];
+    }
 
     $table = paintops_table('job_checkins');
     $checkin_at = date('Y-m-d H:i:s', $in_unix);
@@ -283,6 +336,9 @@ function paintops_process_job_checkin_post(int $job_id): string {
         // the offline sync runs, just with a different moment.
         $r = paintops_checkin_apply_in($job_id, $user_id, current_time('timestamp'));
 
+        if ($r['status'] === 'job_closed') {
+            return '<div class="paintops-notice is-error">This job is marked complete, so there is nothing left to check in to. If that is wrong, ask the office to reopen it.</div>';
+        }
         if ($r['status'] === 'already_open') {
             return '<div class="paintops-notice is-error">You\'re already checked in to this job (since ' . esc_html(gmdate('g:i a', strtotime((string) $r['checkin_at']))) . '). Check out first.</div>';
         }
@@ -338,6 +394,15 @@ function paintops_render_job_checkin_box(int $job_id): string {
     $user_id = get_current_user_id();
     $open = paintops_get_open_checkin($job_id, $user_id);
     $recent = paintops_get_job_checkins($job_id, 8);
+    $accepts_checkin = paintops_job_accepts_checkin($job_id);
+
+    // On a job that takes no new punches and has no history to show,
+    // there is nothing for this box to say, so it does not render at all.
+    // An OPEN session always renders, whatever the job's state, so the
+    // worker can check out.
+    if (!$accepts_checkin && !$open && !$recent) {
+        return '';
+    }
 
     ob_start();
     ?>
@@ -360,6 +425,12 @@ function paintops_render_job_checkin_box(int $job_id): string {
                 <?php paintops_nonce_field('paintops_job_checkin_' . $job_id, 'paintops_job_checkin_nonce'); ?>
                 <button type="submit" name="paintops_job_checkout" value="1" class="paintops-btn paintops-btn-primary" style="min-width:200px;">Check Out</button>
             </form>
+        <?php elseif (!$accepts_checkin): ?>
+            <?php // Nothing left to clock in to. The box still renders,
+                  // because the history below is worth having on a finished
+                  // job, but the button does not: offering it and then
+                  // refusing the tap is worse than not offering it. ?>
+            <p style="color:#777;font-size:13px;margin:6px 0;">This job is marked complete, so the Time Clock is closed. Hours already logged are below and can still be corrected in Financials.</p>
         <?php else: ?>
             <p style="color:#777;font-size:13px;margin:6px 0;">Tap Check In when you arrive and Check Out when you leave, your hours are logged to this job automatically.</p>
             <form method="post" style="margin:10px 0 0;" data-paintops-timeclock="<?php echo esc_attr((string) $job_id); ?>">

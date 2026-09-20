@@ -938,10 +938,31 @@ function paintops_render_app_nav(string $active = ''): string {
 			<a class="<?php echo esc_attr($active === 'visualizer' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1])); ?>"><span class="dashicons dashicons-art" aria-hidden="true"></span>Visualizer</a>
 			<a class="<?php echo esc_attr($active === 'notes' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 			<?php endif; ?>
+			<?php // Checkup was the ONE destination the sidebar offered and this
+			      // sheet did not (2026-09-20 menu reconciliation, before the
+			      // hamburger was hidden on phones). Gated the same way it is
+			      // gated in the sidebar and in the desktop appbar menu. ?>
+			<?php if ($can_view_financials) : ?>
+			<a class="<?php echo esc_attr($active === 'checkup' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['checkup' => 1])); ?>"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>Checkup</a>
+			<?php endif; ?>
 			<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
 			<?php if ($is_staff_nav && $upgrade_url !== '') : ?>
 			<a class="paintops-nav-upgrade" href="<?php echo esc_url($upgrade_url); ?>" target="_blank" rel="noopener noreferrer"><span class="dashicons dashicons-star-filled" aria-hidden="true"></span>Upgrade to Pro</a>
 			<?php endif; ?>
+
+			<?php // The sidebar's foot, which carried the version, who you are
+			      // signed in as, and an administrator's link into WP Admin.
+			      // With the hamburger hidden on phones this sheet is the only
+			      // menu, so it carries them too or they are unreachable there.
+			      $pbn_ver   = defined('PAINTOPS_VERSION') ? (string) PAINTOPS_VERSION : '';
+			      $pbn_user  = wp_get_current_user();
+			      $pbn_uname = ($pbn_user && $pbn_user->exists()) ? (string) $pbn_user->display_name : '';
+			?>
+			<div class="pbn-sheet-foot">
+				<?php if ($pbn_ver !== '') : ?><span>PaintClarity <?php echo esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() . ' ' : ''); ?><?php echo esc_html($pbn_ver); ?></span><?php endif; ?>
+				<?php if ($pbn_uname !== '') : ?><span><?php echo esc_html($pbn_uname); ?></span><?php endif; ?>
+				<?php if (current_user_can('manage_options')) : ?><span><a href="<?php echo esc_url(admin_url()); ?>">WP Admin</a></span><?php endif; ?>
+			</div>
 		</div>
 
 		<?php
@@ -1052,6 +1073,14 @@ function paintops_render_sidebar(): string {
 				<img class="po-side-mark" src="<?php echo esc_url(plugins_url('assets/img/paintclarity-mark.png', PAINTOPS_PLUGIN_FILE)); ?>" alt="" aria-hidden="true">
 			<?php endif; ?>
 			<span class="po-side-word">PaintClarity</span>
+			<?php // Which build this is (Mike 2026-09-16). Not gated: the free
+			      // build says Free, the licensed premium build says Pro, and a
+			      // premium build with no live licence says Free because that is
+			      // what it can actually do. See paintops_edition_label(). ?>
+			<?php if (function_exists('paintops_edition_label')) : ?>
+				<?php $po_edition = paintops_edition_label(); ?>
+				<span class="po-side-edition is-<?php echo esc_attr(strtolower($po_edition)); ?>"><?php echo esc_html($po_edition); ?></span>
+			<?php endif; ?>
 			<?php if ($bizname !== '') : ?><div class="po-side-biz"><?php echo esc_html($bizname); ?></div><?php endif; ?>
 		</div>
 		<nav class="po-side-nav">
@@ -1091,7 +1120,7 @@ function paintops_render_sidebar(): string {
 			<?php echo $link('help', 'Help', ['help' => 1]); ?>
 		</nav>
 		<div class="po-side-foot">
-			<?php if ($version !== '') : ?><span>PaintClarity <?php echo esc_html($version); ?></span><?php endif; ?>
+			<?php if ($version !== '') : ?><span>PaintClarity <?php echo esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() . ' ' : ''); ?><?php echo esc_html($version); ?></span><?php endif; ?>
 			<?php if ($uname !== '') : ?><span><?php echo esc_html($uname); ?></span><?php endif; ?>
 			<?php if (current_user_can('manage_options')) : ?><span><a class="po-side-wpadmin" href="<?php echo esc_url(admin_url()); ?>">WP Admin</a></span><?php endif; ?>
 		</div>
@@ -1165,6 +1194,19 @@ function paintops_fetch_csjobs() {
         } elseif (isset($_GET['jobAddReceipt']) && (int) $_GET['jobAddReceipt'] > 0) {
             $workerJobId = (int) $_GET['jobAddReceipt'];
             $allowedKey = 'jobAddReceipt';
+        } elseif (isset($_GET['jobComms']) && (int) $_GET['jobComms'] > 0) {
+            // Communications. A worker reaching this gets the record-it
+            // form and NOT the history; that split lives in
+            // paintops_render_job_communications(), so the gate here is
+            // the ordinary per-job check every worker route uses.
+            $workerJobId = (int) $_GET['jobComms'];
+            $allowedKey = 'jobComms';
+        } elseif (isset($_GET['jobPulse']) && (int) $_GET['jobPulse'] > 0) {
+            // Job Pulse is the same money as Financials read a different
+            // way, so it passes through the same per-job check and never
+            // a looser one.
+            $workerJobId = (int) $_GET['jobPulse'];
+            $allowedKey = 'jobPulse';
         } elseif (isset($_GET['jobFinancials']) && (int) $_GET['jobFinancials'] > 0) {
             $workerJobId = (int) $_GET['jobFinancials'];
             $allowedKey = 'jobFinancials';
@@ -1249,7 +1291,7 @@ function paintops_fetch_csjobs() {
             echo wp_kses(paintops_render_app_nav('dashboard'), paintops_kses_allowed_html(), paintops_kses_protocols());
             echo wp_kses(function_exists('paintops_render_worker_home')
                 ? paintops_render_worker_home(get_current_user_id())
-                : '<div class="job-form"><h2>PaintClarity</h2></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
+                : '<div class="job-form"><h2>PaintClarity ' . esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() : '') . '</h2></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
             if ($can_create_job_general || $can_view_financials_general) {
                 echo '<div class="job-form" style="margin-top:14px;"><ul style="font-size:16px;line-height:2;margin:0;">';
                 if ($can_create_job_general) {
@@ -1272,7 +1314,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }
@@ -1306,6 +1348,9 @@ function paintops_fetch_csjobs() {
                     "SELECT id, jobTitle, custFirst, custLast, jobType, completed FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $workerJobId));
                 if ($completeRow && (int) $completeRow->jobType === 2 && (int) $completeRow->completed !== 1) {
                     $wpdb->update(paintops_table('jobs'), ['completed' => 1], ['id' => $workerJobId], ['%d'], ['%d']);
+                    // Record WHEN, not just that (2026-09-16). See
+                    // paintops_set_job_completion_date() in paintops.php.
+                    paintops_set_job_completion_date($workerJobId, true);
                     $completer = wp_get_current_user();
                     $completerName = function_exists('paintops_worker_display_label') ? paintops_worker_display_label((int) $completer->ID) : '';
                     if ($completerName === '') { $completerName = $completer->display_name; }
@@ -1344,7 +1389,7 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['requestPerf'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
@@ -1383,6 +1428,18 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$active_nav = 'dashboard';
 	}
 	echo wp_kses(paintops_render_app_nav($active_nav), paintops_kses_allowed_html(), paintops_kses_protocols());
+
+	// Request Performance, its own page (Mike 2026-09-19). Deliberately not
+	// in the menu: it is reached from the teaser on the New Quote screen.
+	// Same gate and the same paintops_get_quote_stats() call as the card
+	// always used, so the numbers cannot drift from what Jobs used to show.
+	if (isset($_GET['requestPerf'])){
+		echo wp_kses(paintops_render_app_nav('dashboard'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		echo wp_kses(paintops_screen_title('Request Performance'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		echo wp_kses((function_exists('paintops_render_request_perf_page') ? paintops_render_request_perf_page() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
 
 	if (isset($_GET['estimates'])){
 		// ?estimates=1 on its own has no quote to show and no job to start
@@ -1669,6 +1726,60 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		return ob_get_clean();
 	}
 
+	if (isset($_GET['jobComms'])){
+		$commsJobId = (int) $_GET['jobComms'];
+		if (!function_exists('paintops_render_job_communications')) {
+			echo '<p>The communications log is not available.</p>';
+		} else {
+			paintops_render_job_communications($commsJobId);
+		}
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['jobPulse'])){
+		$pulseJobId = (int) $_GET['jobPulse'];
+
+		if (!paintops_user_can_view_financials()) {
+			echo '<p>You do not have permission to view this job\'s figures.</p>';
+		} elseif (!function_exists('paintops_render_job_pulse')) {
+			// Free build: the whole feature is stripped, so the route
+			// exists but has nothing to render. Say so plainly rather
+			// than 404-ing a link the user just clicked.
+			echo '<p>Job Pulse is a PaintClarity Pro feature.</p>';
+		} else {
+			// Completion-date correction, the no-JavaScript path. The
+			// normal path is a fetch to paintops_save_job_completed_date
+			// followed by a reload, so this only runs with scripts off.
+			// It does not redirect afterwards: by the time a shortcode
+			// runs the app canvas has already sent output, so a header
+			// cannot be set here. Setting a date is idempotent, so
+			// rendering in place is safe.
+			// ?hoursBasis= from the day-length toggle, remembered per user.
+			if (function_exists('paintops_job_pulse_apply_hours_basis')) {
+				paintops_job_pulse_apply_hours_basis();
+			}
+
+			$pulseDateNotice = paintops_job_pulse_save_completion_date($pulseJobId);
+			if ($pulseDateNotice !== '') {
+				echo wp_kses($pulseDateNotice, paintops_kses_allowed_html(), paintops_kses_protocols());
+			}
+
+			$pulseJobRow = $wpdb->get_row($wpdb->prepare(
+				"SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $pulseJobId));
+
+			if (!$pulseJobRow) {
+				echo '<p>Job not found.</p>';
+			} else {
+				echo wp_kses(paintops_render_job_actions_bar($pulseJobRow, 'pulse'), paintops_kses_allowed_html(), paintops_kses_protocols());
+				paintops_render_job_pulse($pulseJobId);
+			}
+		}
+
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
 	// Paint Colors used to be its own destination page (?jobPaintColors=X,
 	// same "own page" pattern as Financials/Photos above). Mike's call was
 	// that a simple color/area/quantity table didn't need a whole extra
@@ -1900,6 +2011,35 @@ else{
 		$master_notes  = sanitize_textarea_field(wp_unslash($_POST['master_notes'] ?? ''));
 		// Exclude this job from the Business Financial Report + tax totals.
 		$exclude_from_reports = !empty($_POST['exclude_from_reports']) ? 1 : 0;
+		// Per-job tax tag. The form posts a checkbox plus, when the
+		// business has more than one rate configured, which rate. What is
+		// STORED is the rate and the name themselves, not a pointer into
+		// the settings, so a rate change or a renamed jurisdiction never
+		// rewrites a job that was already tagged (see the PER-JOB SALES
+		// TAX block in paintops.php). A rate the settings no longer offer
+		// is rejected here rather than trusted off the form.
+		$tax_rate  = 0.0;
+		$tax_label = '';
+		if (!empty($_POST['has_job_tax']) && function_exists('paintops_tax_rates')) {
+			$po_rates    = paintops_tax_rates();
+			$po_rate_in  = (float) sanitize_text_field(wp_unslash((string) ($_POST['job_tax_rate'] ?? '')));
+			$po_picked   = null;
+			foreach ($po_rates as $po_rate) {
+				if (abs((float) $po_rate['percent'] - $po_rate_in) < 0.00005) {
+					$po_picked = $po_rate;
+					break;
+				}
+			}
+			// No rate posted (the single-rate checkbox case) or a rate
+			// that is no longer configured: fall back to the default.
+			if ($po_picked === null && !empty($po_rates)) {
+				$po_picked = $po_rates[0];
+			}
+			if ($po_picked !== null) {
+				$tax_rate  = (float) $po_picked['percent'];
+				$tax_label = (string) $po_picked['label'];
+			}
+		}
         $estimateID = intval($_POST['estimateID'] ?? 0);
         $invoiceID  = intval($_POST['invoiceID'] ?? 0);
         $startTime  = sanitize_text_field(wp_unslash($_POST['startTime'] ?? ''));
@@ -1962,6 +2102,34 @@ else{
             $formErr .= "Day must be greater than or equal to 1<br>";
         } elseif ($startDay > 31) {
             $formErr .= "Day must be less than or equal to 31<br>";
+        }
+
+        // APPROVED TIME OFF IS A HARD BLOCK (Mike 2026-09-17). Booking
+        // someone over a day the business already promised them is the
+        // one scheduling mistake a tool must not launder, so this refuses
+        // the save rather than warning about it, and does so HERE on the
+        // server, where a browser with scripts off or a stale form cannot
+        // get around it. Being on another job is deliberately NOT checked
+        // here: that one is a warning on the form and a save is allowed,
+        // because callbacks and supervisors legitimately run two or three
+        // jobs in a day. See includes/crew-availability.php.
+        if (function_exists('paintops_crew_availability') && !empty($reqWorkersArr)) {
+            $po_avail = paintops_crew_availability(
+                $reqWorkersArr,
+                (int) $startYear, (int) $startMonth, (int) $startDay,
+                max(1, (int) $reqDays),
+                isset($editJobId) ? (int) $editJobId : 0
+            );
+            foreach ($po_avail as $po_av_uid => $po_av_entry) {
+                if (empty($po_av_entry['off'])) {
+                    continue;
+                }
+                $po_av_user = get_userdata((int) $po_av_uid);
+                $po_av_name = $po_av_user ? $po_av_user->display_name : ('Worker #' . (int) $po_av_uid);
+                $formErr .= esc_html($po_av_name) . ' has approved time off on these days ('
+                    . esc_html(paintops_availability_date_list($po_av_entry['off']))
+                    . '), so they cannot be scheduled for this job. Remove them, or change the dates.<br>';
+            }
         }
 
         if ($formErr) {
@@ -2040,6 +2208,8 @@ else{
 				'scopeExterior'    => $scopeExterior,
 				'master_notes'     => $master_notes,
 				'exclude_from_reports' => $exclude_from_reports,
+				'tax_rate'         => $tax_rate,
+				'tax_label'        => $tax_label,
 				'startTime'        => $startTime,
 				'startDay'         => $startDay,
 				'startMonth'       => $startMonth,
@@ -2079,6 +2249,8 @@ else{
 				'scopeExterior'    => '%d',
 				'master_notes'     => '%s',
 				'exclude_from_reports' => '%d',
+				'tax_rate'         => '%f',
+				'tax_label'        => '%s',
 				'startTime'        => '%s',
 				'startDay'         => '%d',
 				'startMonth'       => '%d',
@@ -2115,7 +2287,11 @@ else{
 			// already-notified crew isn't re-spammed (see
 			// paintops_run_job_notifications in job-manager-notifications.php).
 			$prior_dates = $wpdb->get_row($wpdb->prepare(
-				"SELECT startYear, startMonth, startDay FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $editJobId));
+				"SELECT startYear, startMonth, startDay, tax_rate FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $editJobId));
+			// Whether this save is CHANGING the tax tag, so the
+			// job's quotes can have their tax line re-derived below.
+			$paintops_tax_changed = $prior_dates
+				&& abs((float) ($prior_dates->tax_rate ?? 0) - (float) $tax_rate) > 0.00005;
 			if ($prior_dates
 				&& ((int) $prior_dates->startYear !== (int) $startYear
 					|| (int) $prior_dates->startMonth !== (int) $startMonth
@@ -2149,6 +2325,16 @@ else{
 				$isJobType = paintops_job_record_label((int) $jobType, (int) $isBid, (string) $quote_label);
 				$bannerStyle = "margin:14px 0;padding:12px 16px;background:#d7f5d7;border-radius:6px;font-size:15px;";
 				$savedJobId = (isset($editJobId) && $editJobId > 0) ? (int) $editJobId : intval($wpdb->insert_id);
+
+				// Tagging a job for tax (or untagging it, or moving
+				// it to another rate) changes how its quote total splits
+				// between revenue and tax, so the quote document's tax
+				// line is re-derived here. The total itself is untouched:
+				// what the customer owes is a pricing decision, not a
+				// side effect of a checkbox. (2026-09-16)
+				if (!empty($paintops_tax_changed) && $savedJobId > 0 && function_exists('paintops_resync_job_estimate_tax')) {
+					paintops_resync_job_estimate_tax($savedJobId, (float) $tax_rate);
+				}
 
 				// Same "does this job already have a quote/estimate/bid
 				// document?" check the job list cards use, offer the
@@ -2217,16 +2403,21 @@ else{
     // ===================================================
     // Handle delete
     // ===================================================
-    if (!empty($_GET['delEid'])) {
-        $event_id = intval($_GET['delEid']);
+    // POST, NOT A LINK (2026-09-20). This is the most destructive route in the
+    // app and it was a URL: anything that fetched it fired it. The service
+    // worker does fetch a navigation twice, which is how the missing delete
+    // confirmations elsewhere were traced. See paintops_post_action_button().
+    if (isset($_POST['paintops_delete_job'])) {
+        $event_id = (int) $_POST['paintops_delete_job'];
         // Administrators only (manage_options), matching the Delete control on
         // the job view. Tightened from the old staff-level gate now that this
         // route triggers the full cascade delete (paintops_delete_job_deep).
         $valid_request = current_user_can('manage_options')
-            && wp_verify_nonce(sanitize_text_field(wp_unslash($_GET['_wpnonce'] ?? '')), 'paintops_delete_job_' . $event_id);
+            && paintops_post_action_id('paintops_delete_job', 'paintops_delete_job_') === $event_id
+            && $event_id > 0;
 
         if (!$valid_request) {
-            echo "<div style=\"color:red\">That delete link is invalid or expired.</div>";
+            echo "<div style=\"color:red\">That delete request is invalid or expired.</div>";
         } else {
             // Deep delete: removes the job AND all of its child records
             // (estimates, financials, expenses, hours, payments, paint
@@ -2426,6 +2617,15 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	// toggleFade is only ever invoked by user clicks on onclick= toggles,
 	// so footer timing is safe).
 	paintops_enqueue_script('job-form');
+	// Live crew availability (2026-09-17). The whole conflict answer is
+	// computed server-side; this only carries the endpoint, a nonce and
+	// which job is being edited (so the job cannot conflict with itself).
+	paintops_enqueue_script('crew-availability',
+		'window.paintopsAvailCfg = ' . wp_json_encode([
+			'ajax'  => admin_url('admin-ajax.php'),
+			'nonce' => wp_create_nonce('paintops_crew_availability'),
+			'jobId' => (string) (int) ($getEditId ?? 0),
+		]) . ';');
 ?>
 
 <div class="job-form">
@@ -2472,6 +2672,13 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	$jobDesc = $jobDesc ?? '';
 	$master_notes = $master_notes ?? '';
 	$exclude_from_reports = isset($exclude_from_reports) ? (int) $exclude_from_reports : 0;
+	// A NEW job inherits whatever Business Settings says new jobs should
+	// do; an existing job shows its own stamp and nothing else.
+	$tax_rate = isset($tax_rate) ? (float) $tax_rate : -1;
+	if ($tax_rate < 0) {
+		$tax_rate = (function_exists('paintops_tax_default_on') && paintops_tax_default_on())
+			? (float) paintops_tax_percent() : 0.0;
+	}
 	$custFirst = $custFirst ?? '';
 	$custLast = $custLast ?? '';
 	$custServiceAddress = $custServiceAddress ?? '';
@@ -2856,6 +3063,43 @@ foreach (($past_jobs ?: []) as $pj) {
     </label>
     <p class="description">When checked, this job's payments, costs, and hours are left out of the Business Financial Report and the Business page's tax-year totals. Use it for a demo, a freebie, or a personal job you don't want in the books. (It still appears normally everywhere else.)</p>
 
+<?php
+    // Per-job tax. Nothing renders at all when the business has no
+    // rate configured, which is the whole Florida case: painting services
+    // aren't taxed there, so the owner should never see a tax control.
+    // One rate configured gives the plain checkbox; more than one adds a
+    // picker beside it for a shop working across a county or state line.
+    // The wording is whatever the owner named the rate, because the same
+    // mechanic is sales tax in South Dakota, gross receipts tax in New
+    // Mexico, and 19% VAT in Germany.
+    $po_tax_rates = function_exists('paintops_tax_rates') ? paintops_tax_rates() : [];
+    if (!empty($po_tax_rates)) :
+        $po_tax_on   = ((float) $tax_rate > 0);
+        $po_tax_multi    = count($po_tax_rates) > 1;
+?>
+    <label style="display:block;margin-top:14px;font-weight:normal;">
+        <input type="checkbox" name="has_job_tax" id="has_job_tax" value="1" <?php checked($po_tax_on, true); ?>>
+        <?php if ($po_tax_multi) : ?>
+            This job is taxed
+        <?php else : ?>
+            Has <?php echo esc_html(paintops_format_tax_percent((float) $po_tax_rates[0]['percent'])); ?>% <?php echo esc_html(strtolower((string) $po_tax_rates[0]['label'])); ?>
+        <?php endif; ?>
+    </label>
+    <?php if ($po_tax_multi) : ?>
+    <p style="margin:6px 0 0 24px;">
+        <label for="job_tax_rate" style="font-weight:normal;">Rate</label>
+        <select name="job_tax_rate" id="job_tax_rate">
+            <?php foreach ($po_tax_rates as $po_rate) : ?>
+                <option value="<?php echo esc_attr(paintops_format_tax_percent((float) $po_rate['percent'])); ?>" <?php selected(abs((float) $po_rate['percent'] - (float) $tax_rate) < 0.00005); ?>>
+                    <?php echo esc_html($po_rate['label'] . ' - ' . paintops_format_tax_percent((float) $po_rate['percent']) . '%'); ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </p>
+    <?php endif; ?>
+    <p class="description">This is charged on top of the quote total and passed through to the taxing authority, so it is <strong>not</strong> income: profit, margin, and every report that measures what the business earned read this job net of it. What the customer owes, the deposit, the invoice, and the balance due all still include it. Rates and what to call them are set under Business Settings &gt; Pricing Rules.</p>
+<?php endif; ?>
+
 <?php ob_start(); ?>
 (function() {
     var pastJobData = <?php echo wp_json_encode($past_job_lookup); ?>;
@@ -2910,12 +3154,10 @@ foreach (($past_jobs ?: []) as $pj) {
 			  echo wp_kses("<option value=\"$time\" $selected>$label</option>", paintops_kses_allowed_html(), paintops_kses_protocols());
 		  }
 	  }
-	  if (empty($startDay)){
-		  $workerConflictMsg = "Please note that scheduling conflicts are not checked until \"Scheduling\" is saved first and this job is added.<br><br>";
-	  }
-	  else{
-		  $workerConflictMsg = "";
-	  }
+	  // The old note here warned that conflicts were not checked until the
+	  // job was saved. That stopped being true in v1.2.014: time off and
+	  // overlapping jobs are now checked live on new and existing jobs
+	  // alike. See includes/crew-availability.php.
 	  ?>
 	</select>
 	<div>
@@ -2966,7 +3208,6 @@ foreach (($past_jobs ?: []) as $pj) {
 			})();
 			');
 		}
-		echo wp_kses($workerConflictMsg, paintops_kses_allowed_html(), paintops_kses_protocols());
 		// Administrators/Editors plus anyone with the Painter/Helper role
 		// (see paintops_get_assignable_workers(), a plain user_level
 		// check alone misses Painter/Helper accounts, which don't carry one).
@@ -2983,24 +3224,16 @@ foreach (($past_jobs ?: []) as $pj) {
 				if ($display_name === '') {
 					$display_name = $row->display_name;
 				}
+				// The conflict badge is rendered by the availability script
+				// below, not baked in here (2026-09-17). What used to sit
+				// at this spot was one query for other jobs sharing the
+				// exact START DAY: it could not see a three-day job
+				// overlapping this one on day two, never ran on a NEW job
+				// because it lived inside the edit branch, never looked at
+				// time off at all, and went stale the moment someone
+				// changed the date, since it was rendered once and never
+				// again. See includes/crew-availability.php.
 				if (!empty($startDay)){
-					// Check other jobs for each worker.
-					$getEditId = intval($getEditId ?? 0);
-					$resultsC = $wpdb->get_results($wpdb->prepare(
-						"SELECT id FROM %i WHERE id != %d AND startDay = %d AND startMonth = %d AND startYear = %d AND reqWorkers LIKE %s LIMIT 1", paintops_table('jobs'), $getEditId, (int) $startDay, (int) $startMonth, (int) $startYear, '%#' . (int) $uid . '#%'));
-			
-					if ($wpdb->last_error) {
-						paintops_report_db_error();
-					}
-					$onJobs = '';
-					if ($resultsC) {
-						foreach ($resultsC as $rowC) {
-							$onJobs .= " Job <a href=\"" . paintops_href(['viewEid' => (int) $rowC->id]) . "\" target=\"_blank\" rel=\"noopener noreferrer\">#".$rowC->id."</a>";
-						}
-					}
-					if (!empty($onJobs)){
-						$display_name .= " <span style='color:red;font-weight: normal;'>Already assigned to $onJobs</span>";
-					}
 					// $reqWorkers stored like #1##5##6#
 					if (in_array((int) $uid, paintops_parse_worker_ids($reqWorkers), true)){
 						$checked = " checked";
@@ -3012,7 +3245,10 @@ foreach (($past_jobs ?: []) as $pj) {
 				else{
 					$checked = "";
 				}
-				$po_tpl_html = "<div style='display: inline-flex; align-items: center; margin-bottom: 8px;'>
+				// data-po-worker is what the availability script hangs its
+				// per-worker badge off; the badge itself is injected into
+				// .po-worker-flags so nothing here has to know about it.
+				$po_tpl_html = "<div class='po-worker-row' data-po-worker='" . (int) $uid . "'>
     <input 
         style='width: 28px; height: 28px; margin: 0 8px 0 0;' 
         type='checkbox' 
@@ -3020,7 +3256,8 @@ foreach (($past_jobs ?: []) as $pj) {
         value='$uid' 
         name='reqWorkers[]' $checked>
     <label for='worker_$uid' style='margin: 0; line-height: 28px;'>$display_name</label>
-</div><br>";
+    <span class='po-worker-flags'></span>
+</div>";
 				echo wp_kses($po_tpl_html, paintops_kses_allowed_html(), paintops_kses_protocols());
 			}
 		}
@@ -3123,6 +3360,10 @@ foreach (($past_jobs ?: []) as $pj) {
 				['%d', '%d', '%d'],
 				['%d']
 			);
+			// completed goes back to 0 above, so a completion stamp left
+			// over from a previous life would outlive the state it
+			// described.
+			paintops_set_job_completion_date($getJobID, false);
 			if (function_exists('paintops_mark_estimate_accepted_on_win')) {
 				paintops_mark_estimate_accepted_on_win($getJobID);
 			}
@@ -3160,22 +3401,15 @@ foreach (($past_jobs ?: []) as $pj) {
 		// flipping the job and flipping it right back, which matches the
 		// stale-state symptom Mike reported on 1.0.273. A form post is
 		// never prefetched.
-		if (isset($_POST['paintopsToggleComplete'])
-			&& paintops_user_can_manage()
-			&& wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_toggle_nonce'] ?? '')), 'paintops_toggle_complete_' . $getJobID)) {
-			$toggleRow = $wpdb->get_row($wpdb->prepare("SELECT id, jobType, completed FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $getJobID));
-			if ($toggleRow && (int) $toggleRow->jobType === 2) {
-				$toggleNew = ((int) $toggleRow->completed === 1) ? 0 : 1;
-				$wpdb->update(paintops_table('jobs'), ['completed' => $toggleNew], ['id' => $getJobID], ['%d'], ['%d']);
-				// Redirect-after-write (2026-08-31, Mike's stale-state report):
-				// landing back on a CLEAN ?viewEid= URL means refresh/back can
-				// never re-fire the toggle, and the fresh param defeats any
-				// page cache holding the old state (paired with the new
-				// DONOTCACHEPAGE guard in paintops_enqueue_app_style()).
-				wp_safe_redirect(paintops_admin_url(['viewEid' => $getJobID, 'completeToggled' => $toggleNew === 1 ? 'yes' : 'no']));
-				exit;
-			}
-		}
+		// The write + redirect MOVED OUT to paintops_handle_complete_toggle()
+		// on template_redirect priority 1 (2026-09-16). It cannot live here:
+		// the app canvas renders at priority 5 and has already sent output by
+		// the time this shortcode runs, so the redirect-after-write could
+		// never fire. It flipped the job and then emitted "Cannot modify
+		// header information" and a truncated page with no success notice.
+		// Nothing replaces it here on purpose; the handler owns the whole
+		// action, and the ?completeToggled= notice below is what the owner
+		// lands on afterwards.
 		if (isset($_GET['completeToggled'])) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only notice flag set by the nonce-verified toggle redirect above, value compared against fixed strings
 			echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">' . (sanitize_key(wp_unslash($_GET['completeToggled'])) === 'yes' ? 'Marked complete.' : 'Marked as not complete.') . '</div>';
@@ -3229,13 +3463,21 @@ foreach (($past_jobs ?: []) as $pj) {
 
 				// Administrators-only permanent delete. Only on the full job
 				// view (never the shared card, so workers and non-admins never
-				// see it). Triggers the ?delEid= route, which runs the cascade
+				// see it). Posts paintops_delete_job, which runs the cascade
 				// delete (paintops_delete_job_deep) and lands back on the list.
 				if (current_user_can('manage_options')) {
 					$del_label = function_exists('paintops_job_record_label')
 						? paintops_job_record_label((int) $row->jobType, (int) $row->isBid, (string) $row->quote_label)
 						: 'job';
-					$del_url = wp_nonce_url(paintops_admin_url(['delEid' => (int) $row->id]), 'paintops_delete_job_' . (int) $row->id);
+					$del_btn = paintops_post_action_button([
+						'action'  => 'paintops_delete_job',
+						'value'   => (int) $row->id,
+						'nonce'   => 'paintops_delete_job_' . (int) $row->id,
+						'label'   => 'Permanently Delete',
+						'confirm' => 'Permanently delete this ' . $del_label . ' and everything attached to it? This cannot be undone.',
+						'url'     => paintops_admin_url([]),
+						'tone'    => 'btn-danger',
+					]);
 					// Neutral drawer (Mike 2026-07-22): with the drawer AND the
 					// confirm() as two deliberate steps, an always-red box read
 					// as an alarm on every visit. White card, gray border, muted
@@ -3245,8 +3487,8 @@ foreach (($past_jobs ?: []) as $pj) {
 					echo '<details style="border:1px solid var(--po-card-border,#ccd0d4);background:var(--po-card-bg,#fff);border-radius:8px;margin:26px 0 20px;max-width:560px;overflow:hidden;">';
 					echo '<summary style="cursor:pointer;padding:12px 16px;font-weight:600;color:var(--po-text-muted,#666);list-style:none;">Delete this ' . esc_html($del_label) . '</summary>';
 					echo '<div style="padding:2px 16px 16px;color:var(--po-text,#444);font-size:14px;">';
-					echo '<p style="margin:8px 0;"><strong>Permanently deletes this ' . esc_html($del_label) . '</strong> and everything attached to it: quote and estimate revisions, financials, expenses, hours, payments, paint colors, photos and receipts, check-ins, invoices, and any follow-up visits. This cannot be undone.</p>';
-					echo '<p style="margin:12px 0 4px;"><a href="' . esc_url($del_url) . '" onclick="return confirm(\'Permanently delete this ' . esc_js($del_label) . ' and everything attached to it? This cannot be undone.\');" class="paintops-btn" style="background:#c0392b;border-color:#a5281b;color:#fff;">Permanently Delete</a></p>';
+					echo '<p style="margin:8px 0;"><strong>Permanently deletes this ' . esc_html($del_label) . '</strong> and everything attached to it: quotes and their add-ons, financials, expenses, hours, payments, paint colors, photos, notes and receipts, check-ins, invoices, logged messages, and any follow-up visits. This cannot be undone.</p>';
+					echo '<p style="margin:12px 0 4px;">' . wp_kses($del_btn, paintops_kses_allowed_html(), paintops_kses_protocols()) . '</p>';
 					echo '</div></details>';
 				}
 			}
@@ -3259,42 +3501,119 @@ foreach (($past_jobs ?: []) as $pj) {
     // Show job list
     // ===================================================
 	elseif ($actionSelected!=1){
+		// THE VIEW TOGGLE IS HANDLED FIRST, BEFORE ANY OUTPUT (Mike
+		// 2026-09-20: "clicking it does not update the link text").
+		//
+		// It used to run AFTER the title row had already been echoed, so the
+		// label was drawn from the OLD stored view and the body from the new
+		// one. Clicking "Switch to Board view" gave you the board under a
+		// link still offering to switch to it. The state was always correct;
+		// only the label was one click behind.
+		//
+		// ANY READ OF paintops_jobs_view() MUST HAPPEN AFTER THIS CALL.
+		if (function_exists('paintops_handle_jobs_view_toggle')) {
+			paintops_handle_jobs_view_toggle();
+		}
 		echo wp_kses(paintops_render_app_nav('dashboard'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		// The job search now lives app-wide in the top bar (Mike 2026-09-10:
 		// "remove the search bar from the jobs page since that is now on the
 		// app-wide header"), so the Jobs page just shows its title.
+		// TITLE, THEN AN ACTION ROW UNDER IT (Mike 2026-09-20: "the new jobs
+		// button is misaligned on desktop and mobile").
+		//
+		// The title used to be a FLEX ITEM in the same row as the button and
+		// the links, and that is what looked broken. paintops_screen_title()
+		// returns a .po-page-head masthead that carries the header rule as
+		// its own border-bottom, so as a flex item the rule only spanned the
+		// title's share of the row and stopped dead before the button. The
+		// links bring a second rule of their own (.po-jrows-foot has a
+		// border-bottom too), sitting at a different height again. Two part
+		// rules at two heights with a tall solid button straddling them.
+		//
+		// So the masthead is back on its own line, full width, with one rule
+		// under it, and the actions sit in a plain row beneath. This is the
+		// SAME SHAPE AS ?expenses=1, which Mike called out as looking right:
+		// title and rule, then "File a Receipt" left with the year tabs
+		// pushed right by margin-left:auto. Do not put the title back in the
+		// flex row.
 		echo wp_kses(paintops_screen_title('Jobs'), paintops_kses_allowed_html(), paintops_kses_protocols());
-		// The standalone "+ New Request" button that used to sit here was
-		// removed 2026-07-19 (Mike's call): the unified app bar now puts a
-		// prominent raised "+ New" item on EVERY page (top bar on desktop,
-		// center of the bottom bar on phones), so the extra button was
-		// pure duplication at the top of the list.
+		echo '<div class="po-jobs-actions">';
+		// A NEW JOB ACTION AT THE TOP OF THE LIST (Mike 2026-09-20: "there
+		// needs to be an action to create a new job at the top").
+		//
+		// A standalone button sat here until 2026-07-19, when it was removed
+		// on the grounds that the app bar puts a raised "+ New" on every page
+		// and this was duplication. That argument was about the CHROME; this
+		// is about the PAGE. The one screen whose whole subject is jobs should
+		// name the action in its own words rather than making you find a
+		// generic "+" that could mean six things, and on a phone the bottom
+		// bar's "+" is at the far end of the screen from the list you are
+		// reading. Gated exactly as that "+" is, so nobody sees an action
+		// they cannot take.
+		// The gate is written out in full rather than borrowed: $is_staff_nav
+		// is local to paintops_render_app_nav() and does not exist in this
+		// scope, which the first version of this line assumed and got an
+		// "Undefined variable" warning printed onto the page for.
+		if ((function_exists('paintops_user_can_manage') && paintops_user_can_manage())
+			|| (function_exists('paintops_user_can_create_job') && paintops_user_can_create_job())) {
+			echo '<a class="paintops-btn paintops-btn-primary po-jobs-newbtn" href="' . esc_url(paintops_admin_url(['newJob' => 1])) . '"><span class="dashicons dashicons-plus-alt2" aria-hidden="true"></span>New Job</a>';
+		}
+		echo wp_kses((function_exists('paintops_render_jobs_footer') ? paintops_render_jobs_footer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		echo '</div>';
 		// "Finish setting up" banner (admins only, dismissible, renders
 		// nothing once the core Business identity items are filled in).
 		if (function_exists('paintops_render_setup_banner')) {
 			paintops_render_setup_banner();
 		}
-		if (function_exists('paintops_handle_jobs_view_toggle')) {
-			paintops_handle_jobs_view_toggle();
-		}
-		echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-		// Review Requests card, premium build only (see pro-services.php).
-		echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-		echo wp_kses((function_exists('paintops_render_todays_crew_widget') ? paintops_render_todays_crew_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-		// "Completed & all jobs" + the Board/Rows switch, ABOVE the list
-		// rather than after it (Mike 2026-09-15: "small and hard to find if
-		// scanning for it"). One call for BOTH views, so the two can never
-		// disagree about where it sits or what it looks like; the rows
-		// renderer and the board branch no longer emit it themselves.
-		echo wp_kses((function_exists('paintops_render_jobs_footer') ? paintops_render_jobs_footer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
-		// Rows view (2026-08-31 redesign) is the default; the board stays
-		// available behind the toggle. See includes/job-rows.php.
+		// (The view toggle is handled at the top of this branch now, before
+		// the title row that draws its label.)
+		// PAGE ORDER (Mike 2026-09-19). The work you are doing comes first.
+		//   1. Active jobs, then Upcoming, as two tables with column headers
+		//   2. Quotes Out, folded  ] both inside paintops_render_job_rows()
+		//   3. Needs Your Attention, folded
+		//   4. Today's crew
+		//   5. Communication, last contact per job
+		//   6. Request Performance, a one-line teaser to its own page
+		//
+		// Needs Your Attention used to open the page and ran its scans on
+		// every load whether or not anyone read them. It is now an accordion
+		// UNDER the lists, and it summarizes itself in its summary line.
+		//
+		// The board branch keeps the old shape: it is not part of this
+		// reorganization and its own renderer draws what it needs.
 		if (function_exists('paintops_jobs_view') && paintops_jobs_view() === 'rows' && function_exists('paintops_render_job_rows')) {
 			echo wp_kses(paintops_render_job_rows(), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			// Review Requests card, premium build only (see pro-services.php).
+			echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_jobs_comms_section') ? paintops_render_jobs_comms_section() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
+			echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 			echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		}
-		echo wp_kses((function_exists('paintops_render_quote_stats_widget') ? paintops_render_quote_stats_widget() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		// TODAY'S CREW IS NOT ON THIS PAGE EITHER (Mike 2026-09-20). It
+		// drew a heading with today's date and, under it, the jobs
+		// scheduled for today. Every one of those was already in Active
+		// Jobs at the top of the same page, with more about it: the
+		// customer, the crew, the value and an Actions menu. A card whose
+		// whole content is a subset of the first thing on the page is a
+		// second place to look, not a second piece of information. On the
+		// commonest day, nothing scheduled, it was a card that existed to
+		// say nothing.
+		//
+		// paintops_render_todays_crew_widget() and its stylesheet went with
+		// it rather than being left behind unreferenced, so it is two
+		// deletes at wp.org: includes/todays-crew-widget.php and
+		// assets/css/todays-crew-widget.css.
+
+		// REQUEST PERFORMANCE IS NOT ON THIS PAGE (Mike 2026-09-19). It was
+		// an always-open card at the bottom running three whole-table
+		// aggregates over cs_estimates on every Jobs load, for a figure
+		// nobody opens Jobs to read. The teaser now sits on the New Quote
+		// screen, where the acceptance rate is actually relevant, and the
+		// full report is its own page at ?requestPerf=1. Nothing about the
+		// calculation moved: see includes/quote-stats-widget.php.
 	}
 
 	return ob_get_clean();
@@ -3724,8 +4043,12 @@ function paintops_render_job_search_page(): string {
 					$perHourReturn = round($perHourReturn, 2);
 					$returnProfit = number_format($summary['profit'], 2);
 					$returnProfitMargin = 0;
-					if ($summary['gross'] > 0){
-						$returnProfitMargin = round((($summary['profit'] / $summary['gross']) * 100),2);
+					// Margin is measured against revenue (billed less any
+					// tax collected), matching the Financials page
+					// and every profit report. (2026-09-16)
+					$po_card_revenue = (float) ($summary['revenue'] ?? $summary['gross']);
+					if ($po_card_revenue > 0){
+						$returnProfitMargin = round((($summary['profit'] / $po_card_revenue) * 100),2);
 					}
 						 if ($perHourReturn==0){
 							 $perHourReturnRes = "Per hour return: ?";

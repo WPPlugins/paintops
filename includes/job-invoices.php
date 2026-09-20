@@ -78,14 +78,15 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     $job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), (int) $invoice->job_id ) );
     $company = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [] );
     $currency = ( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' );
-    // Invoice-centric numbers: the invoice charges its own amount_cents (frozen
-    // at issue). Once it's marked paid, that amount is settled and the balance
-    // is zero, deliberately NOT mixing in the job's live payment total, which
-    // drifts as other payments land and would leave a paid invoice still
-    // showing a balance (the bug this replaced).
+    // The invoice's own amount stays the frozen face value (what was
+    // billed), but Balance Due is what is still owed after everything in
+    // the job's Payments log, allocated across the job's sent invoices.
+    // A paid invoice is settled and shows zero. See
+    // paintops_invoice_balance_due() for why the face value alone was
+    // wrong (2026-09-16 audit).
     $invoice_amount = (int) $invoice->amount_cents / 100;
     $is_paid = (string) $invoice->status === 'paid';
-    $balance_due = ( $is_paid ? 0.0 : $invoice_amount );
+    $balance_due = ( $is_paid ? 0.0 : paintops_invoice_balance_due( $invoice ) );
     // Selected photos/notes.
     $photo_ids = array_filter( array_map( 'intval', explode( ',', (string) $invoice->photo_ids ) ) );
     $note_ids = array_filter( array_map( 'intval', explode( ',', (string) $invoice->note_ids ) ) );
@@ -353,14 +354,24 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     ?></td>
                 </tr>
                 <?php 
-    if ( $is_paid ) {
+    // The deduction row used to appear only when the whole
+    // invoice was settled, so a part-paid invoice printed a
+    // line item, no deduction, and a smaller Balance Due with
+    // nothing to explain the gap. It is a money document
+    // handed to a customer; it has to add up (2026-09-16
+    // audit). Any amount already received against this
+    // invoice now shows as its own line.
+    $po_inv_received = round( $invoice_amount - $balance_due, 2 );
+    ?>
+                <?php 
+    if ( $po_inv_received > 0.005 ) {
         ?>
                 <tr>
-                    <td>Paid<?php 
-        echo esc_html( ( !empty( $invoice->paid_at ) ? ' on ' . date( 'M j, Y', strtotime( (string) $invoice->paid_at ) ) : '' ) );
+                    <td><?php 
+        echo esc_html( ( $is_paid ? 'Paid' . (( !empty( $invoice->paid_at ) ? ' on ' . date( 'M j, Y', strtotime( (string) $invoice->paid_at ) ) : '' )) : 'Payments received' ) );
         ?></td>
                     <td class="amt">&minus;<?php 
-        echo esc_html( $currency . number_format( $invoice_amount, 2 ) );
+        echo esc_html( $currency . number_format( $po_inv_received, 2 ) );
         ?></td>
                 </tr>
                 <?php 
@@ -491,14 +502,122 @@ function paintops_reconcile_paid_invoices_for_job(  int $job_id  ) : void {
 }
 
 /**
+ * The other half of the reconciliation above, added with refunds
+ * (2026-09-16). That function only ever moved an invoice FORWARD, sent to
+ * paid, which was fine while money only ever came in. A refund re-opens
+ * the job's balance, so an invoice sitting at "paid" would then contradict
+ * a job that is owed money again, on the invoice itself, in the customer's
+ * emailed copy, and on the receivables list.
+ *
+ * Only invoices this plugin marked paid by reconciliation are moved back,
+ * and only while the job genuinely owes money again. paid_at is cleared so
+ * nothing downstream reads a payment date on an unpaid invoice.
+ */
+function paintops_reopen_invoices_for_job(  int $job_id  ) : void {
+    if ( $job_id <= 0 || !function_exists( 'paintops_job_financial_summary' ) ) {
+        return;
+    }
+    global $wpdb;
+    $fin = paintops_job_financial_summary( $job_id );
+    $gross = (float) ($fin['gross'] ?? 0);
+    $remaining = round( (float) ($fin['remaining_balance'] ?? 0), 2 );
+    if ( $gross <= 0 || $remaining <= 0.005 ) {
+        return;
+        // nothing owed: the invoices are right as they stand
+    }
+    $ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE job_id = %d AND status = 'paid'", paintops_table( 'job_invoices' ), $job_id ) );
+    foreach ( (array) $ids as $iid ) {
+        $wpdb->update(
+            paintops_table( 'job_invoices' ),
+            [
+                'status'  => 'sent',
+                'paid_at' => null,
+            ],
+            [
+                'id' => (int) $iid,
+            ],
+            ['%s', '%s'],
+            ['%d']
+        );
+    }
+}
+
+/**
+ * What is actually still owed on ONE invoice, in whole currency units.
+ *
+ * The public invoice used to print, and charge, its frozen face value
+ * (`amount_cents`), which is right only when nothing else has been
+ * collected on the job. A customer who paid a deposit and then opened
+ * the emailed invoice was shown the full amount and, if they paid it, was
+ * charged for the deposit a second time (2026-09-16 audit).
+ *
+ * The model matches the receivables list on the dashboard: what is owed
+ * on invoices is the total face value of the job's SENT invoices minus
+ * everything in its Payments log, floored at zero, assigned to the newest
+ * invoices first, because payments retire the oldest ones first. A job
+ * with one invoice and no other payments therefore still returns the full
+ * face value, which is the common case and is unchanged.
+ */
+function paintops_invoice_balance_due(  $invoice  ) : float {
+    global $wpdb;
+    if ( !$invoice ) {
+        return 0.0;
+    }
+    if ( (string) $invoice->status === 'paid' ) {
+        return 0.0;
+    }
+    $face = (int) $invoice->amount_cents / 100;
+    $job_id = (int) $invoice->job_id;
+    if ( $job_id <= 0 || !function_exists( 'paintops_job_amount_paid' ) ) {
+        return $face;
+    }
+    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, amount_cents, COALESCE(sent_at, created_on) AS owed_since\n           FROM %i\n          WHERE job_id = %d AND status = 'sent'\n       ORDER BY owed_since ASC, id ASC", paintops_table( 'job_invoices' ), $job_id ) );
+    if ( empty( $rows ) ) {
+        return $face;
+    }
+    $invoiced = 0.0;
+    foreach ( $rows as $r ) {
+        $invoiced += (int) $r->amount_cents / 100;
+    }
+    $owed = round( max( 0.0, $invoiced - (float) paintops_job_amount_paid( $job_id ) ), 2 );
+    foreach ( array_reverse( $rows ) as $r ) {
+        $row_face = (int) $r->amount_cents / 100;
+        $alloc = min( $row_face, $owed );
+        $owed = round( $owed - $alloc, 2 );
+        if ( (int) $r->id === (int) $invoice->id ) {
+            return round( $alloc, 2 );
+        }
+    }
+    return 0.0;
+}
+
+/**
  * Mark an invoice paid and log the payment into the job's Payments log so
  * Total Paid / Remaining Balance reflect it. Idempotent (Stripe retries the
  * webhook), guarded both by the status check and the session-id dedupe.
  */
-function paintops_mark_invoice_paid(  int $invoice_id, string $session_id, string $method = 'Stripe'  ) : void {
+function paintops_mark_invoice_paid(
+    int $invoice_id,
+    string $session_id,
+    string $method = 'Stripe',
+    ?float $charged = null
+) : void {
     global $wpdb;
     $inv = paintops_get_invoice( $invoice_id );
-    if ( !$inv || (string) $inv->status === 'paid' ) {
+    if ( !$inv ) {
+        return;
+    }
+    // An already-paid invoice used to return here unconditionally. That is
+    // right for a webhook RETRY of the same session, and wrong for a
+    // genuinely different session: every hit of the public pay link
+    // creates a NEW Checkout session, so a customer who opened the link
+    // on two devices and paid on both had the second real payment
+    // silently discarded, money in the bank that the books never saw
+    // (2026-09-16 audit). Idempotency belongs on the payment's identity,
+    // which is the session id, so a paid invoice now falls through to the
+    // session-keyed dedupe below and only a manual re-click (no session
+    // id) short-circuits here.
+    if ( (string) $inv->status === 'paid' && $session_id === '' ) {
         return;
     }
     // Two callers since 2026-07-19 (pre-launch audit P0 #3): the Stripe
@@ -535,19 +654,52 @@ function paintops_mark_invoice_paid(  int $invoice_id, string $session_id, strin
         $already = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM %i WHERE stripe_checkout_session_id = %s LIMIT 1", $payments_table, $session_id ) );
     }
     if ( !$already ) {
-        $wpdb->insert( $payments_table, [
-            'job_id'                     => (int) $inv->job_id,
-            'payment_date'               => current_time( 'Y-m-d' ),
-            'amount'                     => (int) $inv->amount_cents / 100,
-            'method'                     => $method,
-            'stripe_checkout_session_id' => $session_id,
-        ], [
-            '%d',
-            '%s',
-            '%f',
-            '%s',
-            '%s'
-        ] );
+        $po_face = (int) $inv->amount_cents / 100;
+        // What Stripe actually captured, when the webhook could tell us.
+        // The pay link charges the live balance, which can be less than
+        // the invoice's frozen face value, so logging the face value would
+        // over-record the payment.
+        $po_amount = ( $charged !== null && $charged > 0 ? round( (float) $charged, 2 ) : $po_face );
+        // MANUAL "Mark as Paid" logs what is actually still owed on the
+        // job, not the invoice's frozen face value. An invoice raised for
+        // the full job and then partly settled by a deposit logged
+        // elsewhere would otherwise insert the whole face value on top of
+        // that deposit, pushing amount_paid past gross and the balance
+        // negative (2026-09-16 audit). The dashboard's own Mark as Paid
+        // has always logged the remaining balance; this is the same rule.
+        //
+        // The Stripe path keeps the face value, because that is the amount
+        // the customer was actually charged.
+        if ( $session_id === '' && function_exists( 'paintops_job_financial_summary' ) ) {
+            $po_fin = paintops_job_financial_summary( (int) $inv->job_id );
+            // Clamp UNCONDITIONALLY, not only when a balance remains. The
+            // first version of this guard skipped the clamp when the
+            // balance was already zero, which is the one case where the
+            // face value is guaranteed wrong: a job cleared from the
+            // dashboard and then Marked as Paid again on its own invoice
+            // logged the whole face value a second time and drove the
+            // balance to minus the job. Only clamp where there is a gross
+            // to clamp against; a job with no Payout and no quote has no
+            // meaningful balance, so the face value stands.
+            if ( (float) ($po_fin['gross'] ?? 0) > 0 ) {
+                $po_amount = min( $po_face, max( 0.0, round( (float) ($po_fin['remaining_balance'] ?? 0), 2 ) ) );
+            }
+        }
+        if ( $po_amount > 0.005 ) {
+            $wpdb->insert( $payments_table, [
+                'job_id'                     => (int) $inv->job_id,
+                'payment_date'               => current_time( 'Y-m-d' ),
+                'amount'                     => $po_amount,
+                'method'                     => $method,
+                'stripe_checkout_session_id' => $session_id,
+            ], [
+                '%d',
+                '%s',
+                '%f',
+                '%s',
+                '%s'
+            ] );
+        }
     }
 }
 
@@ -563,7 +715,10 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
     $biz = ( trim( (string) ($company['name'] ?? '') ) !== '' ? (string) $company['name'] : get_bloginfo( 'name' ) );
     $currency = ( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' );
     $url = paintops_invoice_public_url( $invoice );
-    $amount = $currency . number_format( (int) $invoice->amount_cents / 100, 2 );
+    // What is still OWED, not the frozen face value: a customer who had
+    // already paid a deposit was emailed the full amount and then shown a
+    // smaller Balance Due when they followed the link (2026-09-16 audit).
+    $amount = $currency . number_format( paintops_invoice_balance_due( $invoice ), 2 );
     $cust = trim( (string) ($job->custFirst ?? '') );
     $subject = 'Invoice ' . $invoice->invoice_number . ' from ' . $biz;
     $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Here's your invoice from {$biz} for {$amount}.\n\n" . "You can view it and pay online here:\n{$url}\n\n" . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "Thank you!\n{$biz}";
@@ -596,16 +751,30 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
                 'subject'    => $subject,
             ] );
         }
+        // sent_at is WHEN THE CUSTOMER WAS FIRST BILLED, not when we last
+        // touched the invoice: it is the age the dashboard prints ("sent
+        // 46 days ago", overdue past 14) and the ordering key the
+        // receivables allocation uses. Overwriting it on a reminder
+        // re-send reset a 46-day-old receivable to 0 days and moved it to
+        // the front of the allocation, so every per-invoice figure landed
+        // on the wrong invoice. A re-send is already recorded in
+        // comm_log, which is the right home for "last touched"
+        // (2026-09-16 audit).
+        $po_send_update = [
+            'status' => ( (string) $invoice->status === 'paid' ? 'paid' : 'sent' ),
+        ];
+        $po_send_fmt = ['%s'];
+        if ( empty( $invoice->sent_at ) || (string) $invoice->sent_at === '0000-00-00 00:00:00' ) {
+            $po_send_update['sent_at'] = current_time( 'mysql' );
+            $po_send_fmt[] = '%s';
+        }
         $wpdb->update(
             paintops_table( 'job_invoices' ),
-            [
-                'status'  => ( (string) $invoice->status === 'paid' ? 'paid' : 'sent' ),
-                'sent_at' => current_time( 'mysql' ),
-            ],
+            $po_send_update,
             [
                 'id' => (int) $invoice->id,
             ],
-            ['%s', '%s'],
+            $po_send_fmt,
             ['%d']
         );
     }
@@ -749,9 +918,13 @@ function paintops_handle_public_invoice_request() : void {
         );
         $invoice = paintops_get_invoice( $inv_id );
     }
-    // Pay action -> Stripe Checkout for the full invoice amount.
+    // Pay action -> Stripe Checkout for what is still OWED on this
+    // invoice, not its frozen face value, so a customer who already paid a
+    // deposit is not charged for it twice (2026-09-16 audit).
     if ( isset( $_GET['pay'] ) && (string) $invoice->status !== 'paid' ) {
-        $can_pay = function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && (int) $invoice->amount_cents > 0;
+        $po_pay_due = paintops_invoice_balance_due( $invoice );
+        $po_pay_cents = (int) round( $po_pay_due * 100 );
+        $can_pay = function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $po_pay_cents > 0;
         if ( $can_pay ) {
             global $wpdb;
             $job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), (int) $invoice->job_id ) );
@@ -762,7 +935,8 @@ function paintops_handle_public_invoice_request() : void {
                 'estimate_id'    => 0,
                 'invoice_id'     => (int) $invoice->id,
                 'job_id'         => (int) $invoice->job_id,
-                'amount_cents'   => (int) $invoice->amount_cents,
+                'amount_cents'   => $po_pay_cents,
+                'fee_cents'      => ( function_exists( 'paintops_card_fee_on' ) ? (int) round( paintops_card_fee_on( $po_pay_due ) * 100 ) : 0 ),
                 'description'    => 'Invoice ' . $invoice->invoice_number . ' - ' . $biz,
                 'customer_email' => ( $job ? (string) $job->custEmail : '' ),
                 'success_url'    => add_query_arg( 'paid', '1', $url ),
@@ -813,12 +987,26 @@ function paintops_handle_public_invoice_request() : void {
     // no data-po-poll element is on the page)
     $pay_html = '';
     if ( !$paid ) {
-        $can_pay = function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && (int) $invoice->amount_cents > 0;
+        // Both the gate and the label read what is actually owed. The
+        // button used to advertise the frozen face value while the click
+        // charged the live balance, so a customer with a deposit on file
+        // saw "Pay $10,000.00 online" directly above a "Balance Due
+        // $7,000.00" line; and once a job was settled by check the button
+        // still rendered, and clicking it just re-rendered the same page
+        // forever (2026-09-16 audit).
+        $po_btn_due = paintops_invoice_balance_due( $invoice );
+        $can_pay = function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && $po_btn_due > 0.005;
         if ( $can_pay ) {
             $currency = ( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' );
-            $amount = $currency . number_format( (int) $invoice->amount_cents / 100, 2 );
+            $amount = $currency . number_format( $po_btn_due, 2 );
             $pay_url = esc_url( add_query_arg( 'pay', '1', paintops_invoice_public_url( $invoice ) ) );
-            $pay_html = '<div style="text-align:center;margin:22px 0;"><a href="' . $pay_url . '" style="display:inline-block;background:#2f8f4e;color:#fff;font-weight:700;font-size:17px;padding:14px 30px;border-radius:8px;text-decoration:none;">Pay ' . esc_html( $amount ) . ' online</a><p style="font-size:12px;color:#777;margin:8px 0 0;">Secure payment powered by Stripe.</p></div>';
+            // Disclose the card fee ON the button, not only on the Stripe
+            // page, so the customer is never surprised by a total larger
+            // than the balance the button advertises (2026-09-16). Absent
+            // whenever the fee is switched off in Pricing Rules.
+            $po_btn_fee = ( function_exists( 'paintops_card_fee_on' ) ? paintops_card_fee_on( $po_btn_due ) : 0.0 );
+            $po_btn_note = ( $po_btn_fee > 0.005 ? 'A ' . esc_html( rtrim( rtrim( number_format( paintops_card_fee_percent(), 2 ), '0' ), '.' ) ) . '% card processing fee of ' . esc_html( $currency . number_format( $po_btn_fee, 2 ) ) . ' is added at checkout. Secure payment powered by Stripe.' : 'Secure payment powered by Stripe.' );
+            $pay_html = '<div style="text-align:center;margin:22px 0;"><a href="' . $pay_url . '" style="display:inline-block;background:#2f8f4e;color:#fff;font-weight:700;font-size:17px;padding:14px 30px;border-radius:8px;text-decoration:none;">Pay ' . esc_html( $amount ) . ' online</a><p style="font-size:12px;color:#777;margin:8px 0 0;">' . $po_btn_note . '</p></div>';
         }
     }
     paintops_render_invoice_shell( $banner . $pay_html . $doc, true );

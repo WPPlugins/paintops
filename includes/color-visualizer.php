@@ -161,8 +161,32 @@ function paintops_render_color_visualizer(): void {
         </div>
 
         <div class="po-vis-bar no-print">
-            <button id="poVisLoad" class="paintops-btn paintops-btn-primary" type="button">Load a photo</button>
+            <?php // ONE LOAD CONTROL ON SCREEN AT A TIME (Mike 2026-09-20: the
+                  // toolbar button and the empty area's "Choose a Photo" were
+                  // both offering the same thing at the same time).
+                  //
+                  // While the stage is EMPTY the stage itself is the control,
+                  // so this starts hidden. Once a photo is in, the stage
+                  // becomes the painting surface and this comes back as
+                  // "Change photo", which is what it actually does at that
+                  // point. color-visualizer.js flips it in setImage().
+                  //
+                  // hidden= alone is not enough: .paintops-btn sets its own
+                  // display, and an author display beats the UA sheet's
+                  // [hidden]. The rule in paintops-app.css is what makes this
+                  // work, so do not remove it thinking it is redundant. ?>
+            <button id="poVisLoad" class="paintops-btn paintops-btn-primary" type="button" hidden>Change photo</button>
             <input id="poVisFile" type="file" accept="image/*" class="po-vis-hidden" aria-label="Choose a photo">
+            <?php // A SECOND INPUT, FOR THE CAMERA (Mike 2026-09-20: "is it
+                  // possible to take a picture instead of hd storage only").
+                  // capture="environment" opens the rear camera straight away
+                  // on a phone. It has to be its OWN input: putting capture on
+                  // the one above would take the photo library away from
+                  // everyone, which is the opposite trade. On a desktop the
+                  // attribute is ignored and this would just open a file
+                  // dialog, so the control that triggers it is hidden there by
+                  // CSS rather than by sniffing the browser. ?>
+            <input id="poVisCamera" type="file" accept="image/*" capture="environment" class="po-vis-hidden" aria-label="Take a photo">
             <span class="po-vis-gap"></span>
             <button id="poVisCompare" class="paintops-btn" type="button" title="Press and hold to see the original">Hold to compare</button>
             <button id="poVisUndo" class="paintops-btn" type="button" disabled>Undo</button>
@@ -175,9 +199,66 @@ function paintops_render_color_visualizer(): void {
                     <canvas id="poVisView" width="900" height="620" tabindex="0"
                             aria-label="The photo. Select the surface you want to paint."></canvas>
                     <div class="po-vis-band" id="poVisBand" hidden></div>
-                    <p class="po-vis-placeholder">Load a photo of the house or the room to get started.</p>
+                    <?php // THE EMPTY STAGE IS THE BUTTON (Mike 2026-09-20:
+                          // "this is where I want to click each time,
+                          // especially on mobile"). It is the biggest, most
+                          // obvious thing on the screen and it was inert, so
+                          // every load meant travelling back up to a small
+                          // button in the toolbar. Clicking anywhere in the
+                          // empty area now opens the photo library, and the
+                          // two buttons inside make the choice explicit and
+                          // keyboard reachable. It also accepts a dragged
+                          // file on a desktop.
+                          //
+                          // The toolbar button stays: once a photo IS loaded
+                          // the stage is the painting surface, not a file
+                          // picker, so there has to be another way to swap. ?>
+                    <div class="po-vis-placeholder" id="poVisDrop">
+                        <span class="po-vis-drop-inner">
+                            <?php // No decorative icon here. The first attempt used
+                                  // a dashicon and it rendered as a missing-glyph
+                                  // box on the front end, and an empty state does
+                                  // not need a picture of a picture to be
+                                  // understood. Words and two buttons. ?>
+                            <span class="po-vis-drop-lead">Load a photo of the house or the room to get started.</span>
+                            <span class="po-vis-drop-btns">
+                                <button type="button" id="poVisDropCam" class="paintops-btn paintops-btn-primary po-vis-cam"><span class="dashicons dashicons-camera" aria-hidden="true" style="vertical-align:text-bottom;margin-right:6px;"></span>Take a Photo</button>
+                                <button type="button" id="poVisDropPick" class="paintops-btn">Choose a Photo</button>
+                            </span>
+                            <span class="po-vis-drop-hint">or drop one here</span>
+                        </span>
+                    </div>
                 </div>
                 <div class="po-vis-stagenote" id="poVisNote">No photo loaded</div>
+                <?php // TOLERANCE LIVES UNDER THE PHOTO (Mike 2026-09-19), moved out
+                      // of the Surface panel in the rail. It is dragged over and
+                      // over while cutting a surface out, and on a phone the rail
+                      // stacks BELOW the photo, so in the rail it meant dragging
+                      // a slider you could not see the effect of without
+                      // scrolling back up. Directly under the canvas the painter
+                      // sees the selection change as they drag, on any width.
+                      // ONLY the tolerance moved: the rest of Surface stayed in
+                      // the rail so the area under the photo does not turn into
+                      // a second control panel.
+                      //
+                      // MOVED AGAIN 2026-09-20 (Mike: "still too far down"),
+                      // from below the blue hint to directly below the file
+                      // name. The hint is read once; the tolerance is dragged
+                      // all day, so the control you touch repeatedly now sits
+                      // closest to the picture it changes. Its mobile `order`
+                      // in paintops-app.css was swapped with the hint's to
+                      // match, or the two would disagree below 900px.
+                      //
+                      // Keep the row and the input ADJACENT SIBLINGS. The
+                      // disabled styling is `.po-vis-row.is-off + input[type=range]`,
+                      // which breaks the moment anything is inserted between them. ?>
+                <div class="po-vis-panel po-vis-panel-tol no-print" id="poVisTolPanel">
+                    <div class="po-vis-row" id="poVisTolRow">
+                        <span class="po-vis-lab">Selection tolerance</span>
+                        <span class="po-vis-val" id="poVisTolVal">32</span>
+                    </div>
+                    <input id="poVisTol" type="range" min="1" max="90" value="32" aria-label="Selection tolerance">
+                </div>
                 <div class="po-vis-hint no-print" id="poVisHint">
                     <b>Load a photo to start.</b> Then select the surface you want to paint, and turn the
                     wheel until it is the color you are proposing.
@@ -216,56 +297,12 @@ function paintops_render_color_visualizer(): void {
 
             <div class="po-vis-side">
 
-                <?php // SURFACE SITS ABOVE COLOR ON PURPOSE (Mike 2026-09-15).
-                      // Tolerance is dragged over and over while picking out
-                      // areas; the wheel is touched once per surface. With
-                      // Color first its 525px panel, 236px of that the wheel,
-                      // pushed the tolerance row to y963, BELOW THE FOLD on
-                      // 1400x900, 1512x820 and 1280x800 alike. If these are
-                      // ever reordered again, measure the tolerance row
-                      // against the viewport before deciding. ?>
-                <?php // Back in the rail (Mike 2026-09-15). These sat under the
-                      // photo for one release and he preferred them here. ?>
-                <div class="po-vis-panel no-print">
-                    <h3 class="po-vis-h">Surface</h3>
-                    <label for="poVisType">What is this</label>
-                    <?php // data-mode is how the surface map reaches the browser.
-                          // It USED TO NOT: this list was built with array_keys()
-                          // and the mode each type needs was thrown away, so
-                          // picking Brick changed nothing but the label. Carrying
-                          // it on the option keeps the script free of an inline
-                          // config blob, which is the shape this file is meant
-                          // to have. (2026-09-15) ?>
-                    <select id="poVisType">
-                        <?php foreach (paintops_visualizer_surface_types() as $type => $mode) : ?>
-                            <option value="<?php echo esc_attr($type); ?>" data-mode="<?php echo esc_attr($mode); ?>"><?php echo esc_html($type); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-
-                    <?php // The note is a tooltip rather than a permanent line because it
-                          // changes with the mode and is read once, not kept. setMode()
-                          // in color-visualizer.js writes to poVisModeNote. ?>
-                    <label id="poVisModeLab">How you select it <?php echo wp_kses(paintops_tooltip('One continuous surface, stopping at any edge. Right for stucco, siding and a wall plane. With a surface selected, dragging the tolerance re-cuts it straight away.', 'poVisModeNote'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
-                    <div class="po-vis-seg po-vis-seg-3" role="radiogroup" aria-labelledby="poVisModeLab">
-                        <button type="button" class="po-vis-segbtn is-on" id="poVisModeConnected" role="radio" aria-checked="true">Connected</button>
-                        <button type="button" class="po-vis-segbtn" id="poVisModeSimilar" role="radio" aria-checked="false">Similar color</button>
-                        <button type="button" class="po-vis-segbtn" id="poVisModeRect" role="radio" aria-checked="false">Box</button>
-                    </div>
-
-                    <div class="po-vis-row" id="poVisTolRow">
-                        <span class="po-vis-lab">Selection tolerance</span>
-                        <span class="po-vis-val" id="poVisTolVal">32</span>
-                    </div>
-                    <input id="poVisTol" type="range" min="4" max="90" value="32" aria-label="Selection tolerance">
-
-                    <div class="po-vis-row po-vis-row-gap">
-                        <span class="po-vis-lab">Texture carried through</span>
-                        <span class="po-vis-val" id="poVisTexVal">100%</span>
-                    </div>
-                    <input id="poVisTex" type="range" min="0" max="160" value="100"
-                           aria-label="How much of the original shading and texture carries through">
-                </div>
-
+                <?php // The wheel itself stays a collapsed disclosure inside this
+                      // panel: 236px is the tallest thing in the rail, and with
+                      // Color first an always-open wheel would push Surface off
+                      // the fold on a laptop. Collapsed, both panels fit
+                      // together, and the swatch plus hex field are enough to
+                      // work with until someone wants to pick a new color. ?>
                 <div class="po-vis-panel no-print">
                     <h3 class="po-vis-h">Color</h3>
 
@@ -307,6 +344,56 @@ function paintops_render_color_visualizer(): void {
 
                     <label for="poVisProduct">Paint color code <?php echo wp_kses(paintops_tooltip('Whatever the customer should see on the quote: a Sherwin-Williams or Benjamin Moore number, a name, or your own shorthand. It prints with the render.'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
                     <input id="poVisProduct" type="text" placeholder="Paint code or name, e.g. SW 6244" autocomplete="off">
+                </div>
+
+                <?php // COLOR NOW SITS ABOVE SURFACE (Mike 2026-09-19). This used to
+                      // be the other way round, and the old note here argued for
+                      // it on the grounds that tolerance got dragged constantly
+                      // while the wheel was touched once per surface, so Color's
+                      // tall panel must not push tolerance below the fold.
+                      //
+                      // That argument is dead because tolerance is no longer in
+                      // this rail at all; it moved under the photo. What is left
+                      // in Surface is set once and left alone, while colors get
+                      // changed over and over when a painter is trying options on
+                      // a customer. So the thing touched most is now nearest the
+                      // top, which is what the old note was really asking for.
+                      //
+                      // If these are ever reordered again, the question to ask is
+                      // which panel the painter actually touches most, not which
+                      // one is shorter. ?>
+                <div class="po-vis-panel no-print">
+                    <h3 class="po-vis-h">Surface</h3>
+                    <label for="poVisType">What is this</label>
+                    <?php // data-mode is how the surface map reaches the browser.
+                          // It USED TO NOT: this list was built with array_keys()
+                          // and the mode each type needs was thrown away, so
+                          // picking Brick changed nothing but the label. Carrying
+                          // it on the option keeps the script free of an inline
+                          // config blob, which is the shape this file is meant
+                          // to have. (2026-09-15) ?>
+                    <select id="poVisType">
+                        <?php foreach (paintops_visualizer_surface_types() as $type => $mode) : ?>
+                            <option value="<?php echo esc_attr($type); ?>" data-mode="<?php echo esc_attr($mode); ?>"><?php echo esc_html($type); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+
+                    <?php // The note is a tooltip rather than a permanent line because it
+                          // changes with the mode and is read once, not kept. setMode()
+                          // in color-visualizer.js writes to poVisModeNote. ?>
+                    <label id="poVisModeLab">How you select it <?php echo wp_kses(paintops_tooltip('One continuous surface, stopping at any edge. Right for stucco, siding and a wall plane. With a surface selected, dragging the tolerance re-cuts it straight away.', 'poVisModeNote'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></label>
+                    <div class="po-vis-seg po-vis-seg-3" role="radiogroup" aria-labelledby="poVisModeLab">
+                        <button type="button" class="po-vis-segbtn is-on" id="poVisModeConnected" role="radio" aria-checked="true">Connected</button>
+                        <button type="button" class="po-vis-segbtn" id="poVisModeSimilar" role="radio" aria-checked="false">Similar color</button>
+                        <button type="button" class="po-vis-segbtn" id="poVisModeRect" role="radio" aria-checked="false">Box</button>
+                    </div>
+
+                    <div class="po-vis-row po-vis-row-gap">
+                        <span class="po-vis-lab">Texture carried through</span>
+                        <span class="po-vis-val" id="poVisTexVal">100%</span>
+                    </div>
+                    <input id="poVisTex" type="range" min="0" max="160" value="100"
+                           aria-label="How much of the original shading and texture carries through">
                 </div>
 
             </div>

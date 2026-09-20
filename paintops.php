@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.009
+ * Version: 1.2.038
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.009' );
+    define( 'PAINTOPS_VERSION', '1.2.038' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -312,7 +312,13 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( $description !== '' ) {
             echo '<p>' . esc_html( $description ) . '</p>';
         }
-        echo wp_kses( '<p><a class="button button-primary" href="' . esc_url( $upgrade_url ) . '">Upgrade to Pro</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
+        // paintops-btn, NOT the wp-admin "button button-primary" pair (Mike 2026-09-19).
+        // This notice renders on the FRONT-END app canvas (Profits, Expenses,
+        // Business, Vehicle, job financials), where wp-admin's button styling is
+        // not loaded at all, so the anchor fell through to the browser default
+        // link colors and turned PURPLE once visited. paintops-btn-primary carries
+        // its own :visited rule and is styled on both the canvas and wp-admin.
+        echo wp_kses( '<p><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $upgrade_url ) . '">Upgrade to Pro</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '</div>';
     }
 
@@ -512,6 +518,85 @@ if ( function_exists( 'paintops_fs' ) ) {
         return '<input type="hidden" name="paintops_once" value="' . esc_attr( wp_generate_password( 20, false, false ) ) . '">';
     }
 
+    /**
+     * A DESTRUCTIVE ACTION RENDERED AS A FORM POST THAT LOOKS LIKE A LINK.
+     *
+     * Every delete in this app used to be a nonce'd <a href>. Driving one in a
+     * browser on 2026-09-20 showed why that is wrong: the PWA service worker
+     * fetches the same navigation a SECOND time. The first request deletes the row
+     * and prints its confirmation, the second finds nothing to delete and prints
+     * nothing, and the second response is the one the browser paints. The row goes
+     * and the screen says nothing, which looks exactly like a click that failed.
+     * Two hits on one URL, a second apart, from different ports, are visible in
+     * the access log.
+     *
+     * A POST is fetched once. It is also never prefetched by a browser, never
+     * fired by pasting the URL into a chat window, and never replayed by a crawler
+     * following links, all of which a GET that deletes rows invites.
+     *
+     * USE THIS FOR ANYTHING THAT DESTROYS DATA. Read it back with
+     * paintops_post_action_id().
+     *
+     * @param array $a action, value, nonce, label, confirm, url, tone, extra.
+     */
+    function paintops_post_action_button(  array $a  ) : string {
+        $action = (string) ($a['action'] ?? '');
+        $value = (string) ($a['value'] ?? '1');
+        $nonce = (string) ($a['nonce'] ?? '');
+        $label = (string) ($a['label'] ?? 'Delete');
+        $confirm = (string) ($a['confirm'] ?? '');
+        $url = (string) ($a['url'] ?? '');
+        $tone = (string) ($a['tone'] ?? 'link');
+        // 'link' | 'btn' | 'btn-danger'
+        $extra = (string) ($a['extra'] ?? '');
+        // extra inline style on the control
+        if ( $action === '' || $nonce === '' ) {
+            return '';
+        }
+        // The control carries the look; the form is invisible scaffolding.
+        if ( $tone === 'btn' || $tone === 'btn-danger' ) {
+            $cls = 'paintops-btn';
+            $style = (( $tone === 'btn-danger' ? 'background:#c0392b;border-color:#a5281b;color:#fff;' : '' )) . $extra;
+        } else {
+            // Matches a plain content link, underline included, so the row reads
+            // the way it always has.
+            $cls = '';
+            $style = 'background:none;border:0;padding:0;font:inherit;color:#b32d2e;cursor:pointer;text-decoration:underline;text-underline-offset:0.16em;' . $extra;
+        }
+        $out = '<form method="post"' . (( $url !== '' ? ' action="' . esc_url( $url ) . '"' : '' )) . ' style="display:inline;margin:0;"';
+        $out .= ( $confirm !== '' ? ' onsubmit="return confirm(\'' . esc_js( $confirm ) . '\');"' : '' );
+        $out .= '>';
+        $out .= wp_nonce_field(
+            $nonce,
+            $action . '_nonce',
+            true,
+            false
+        );
+        $out .= '<button type="submit" name="' . esc_attr( $action ) . '" value="' . esc_attr( $value ) . '"';
+        $out .= ( $cls !== '' ? ' class="' . esc_attr( $cls ) . '"' : '' );
+        $out .= ' style="' . esc_attr( $style ) . '">' . esc_html( $label ) . '</button>';
+        $out .= '</form>';
+        return $out;
+    }
+
+    /**
+     * The id a paintops_post_action_button() submitted, or 0 when this request is
+     * not that action or its nonce does not check out. Callers still apply their
+     * own capability check: this answers "which row", never "may you".
+     */
+    function paintops_post_action_id(  string $action, string $nonce_action_prefix  ) : int {
+        if ( !isset( $_POST[$action] ) ) {
+            return 0;
+        }
+        $id = (int) $_POST[$action];
+        if ( $id <= 0 ) {
+            return 0;
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- this IS the nonce check
+        $sent = sanitize_text_field( wp_unslash( $_POST[$action . '_nonce'] ?? '' ) );
+        return ( wp_verify_nonce( $sent, $nonce_action_prefix . $id ) ? $id : 0 );
+    }
+
     function paintops_once_check() : bool {
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the once token is a replay guard that always travels with a nonce, every consuming form handler verifies its own nonce first
         $paintops_once = sanitize_text_field( wp_unslash( $_POST['paintops_once'] ?? '' ) );
@@ -588,6 +673,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'job_expenses'      => 'cs_job_expenses',
             'job_worker_hours'  => 'cs_job_worker_hours',
             'job_payments'      => 'cs_job_payments',
+            'estimate_upsells'  => 'cs_estimate_upsells',
             'customers'         => 'cs_customers',
             'job_paint_colors'  => 'cs_job_paint_colors',
             'job_photos'        => 'cs_job_photos',
@@ -596,6 +682,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'job_invoices'      => 'cs_job_invoices',
             'business_expenses' => 'cs_business_expenses',
             'business_notes'    => 'cs_business_notes',
+            'vendor_meta'       => 'cs_vendor_meta',
             'crews'             => 'cs_crews',
             'comm_log'          => 'cs_comm_log',
         ];
@@ -793,6 +880,248 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * Whether this team member is paid as a SUBCONTRACTOR rather than through
+     * payroll. Set on PaintClarity > Painters/Helpers.
+     *
+     * This flag does exactly one thing: it decides whether their paid hours
+     * (hours x the rate STAMPED on each row, never the current rate) roll up
+     * as vendor spend on the 1099 report. It changes nothing about how they
+     * use the app, what they can see, or how labor cost is calculated
+     * anywhere else. It is the owner's own classification of a person they
+     * already pay, not the plugin deciding anyone's employment status.
+     */
+    function paintops_worker_is_subcontractor(  int $user_id  ) : bool {
+        if ( $user_id <= 0 ) {
+            return false;
+        }
+        return get_user_meta( $user_id, 'paintops_is_subcontractor', true ) === '1';
+    }
+
+    /**
+     * The matching key for a free-text vendor name.
+     *
+     * Vendor is typed by hand on job receipts and on overhead expenses, so
+     * the same supply house arrives as "Sherwin Williams", "sherwin williams"
+     * and "Sherwin  Williams". Lowercasing and collapsing runs of whitespace
+     * folds those three into one row with nobody editing a receipt, and it is
+     * the same normalization the duplicate-receipt finder already uses, so
+     * the two features agree about what "the same vendor" means.
+     *
+     * It deliberately stops there. "Sherwin-Williams" with the hyphen is a
+     * DIFFERENT key, because a rule that threw away punctuation would also
+     * merge vendors that really are different ("A-1 Painting" and "A1
+     * Painting" can be two companies). Those are folded by hand instead, see
+     * merged_into on cs_vendor_meta, which is a decision that then sticks.
+     */
+    function paintops_vendor_key(  string $name  ) : string {
+        $key = strtolower( trim( stripslashes( $name ) ) );
+        $key = (string) preg_replace( '/\\s+/u', ' ', $key );
+        if ( function_exists( 'mb_substr' ) ) {
+            return mb_substr( $key, 0, 191 );
+        }
+        return substr( $key, 0, 191 );
+    }
+
+    /**
+     * A LOOSER vendor key, for SUGGESTING a match. Never for storing one.
+     *
+     * paintops_vendor_key() above is the identity: case and whitespace only,
+     * deliberately keeping punctuation, because "A-1 Painting" and "A1 Painting"
+     * can be two companies and a rule that merged them automatically would be
+     * wrong in a way nobody would notice. That decision stands.
+     *
+     * This key throws punctuation and the usual legal tails away so the app can
+     * ASK. "sherwin-williams", "Sherwin Williams" and "SHERWIN WILLIAMS" all land
+     * on the same loose key, and the painter is offered the spelling already on
+     * the books. Accepting the offer saves the EXISTING name, so the next receipt
+     * is an exact match and no suggestion is needed again (Mike 2026-09-20).
+     *
+     * Nothing is ever merged on a loose key alone.
+     */
+    function paintops_vendor_loose_key(  string $name  ) : string {
+        $k = strtolower( trim( stripslashes( $name ) ) );
+        $k = str_replace( '&', ' and ', $k );
+        // Legal tails and a leading article, which people type inconsistently on
+        // the same vendor. Word-bounded, so "Costco" keeps its "co".
+        $k = (string) preg_replace( '/\\b(the|inc|incorporated|llc|l\\.l\\.c|ltd|co|corp|corporation|company)\\b/u', ' ', $k );
+        $k = (string) preg_replace( '/[^a-z0-9]+/', '', $k );
+        return $k;
+    }
+
+    /**
+     * Every vendor already on the books, one entry per identity, with the
+     * spelling to offer. Reads job receipts and overhead, follows any merge the
+     * owner set on the Vendors screen, and prefers a display name they typed.
+     *
+     * @return array<int, array{key:string,label:string,loose:string}>
+     */
+    function paintops_vendor_directory() : array {
+        global $wpdb;
+        $names = [];
+        foreach ( [paintops_table( 'job_expenses' ), paintops_table( 'business_expenses' )] as $t ) {
+            $col = (array) $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT vendor FROM %i WHERE vendor != ''", $t ) );
+            foreach ( $col as $n ) {
+                $names[] = (string) $n;
+            }
+        }
+        $meta = ( function_exists( 'paintops_vendor_meta_map' ) ? paintops_vendor_meta_map() : [] );
+        $by_key = [];
+        foreach ( $names as $raw ) {
+            $key = paintops_vendor_key( $raw );
+            if ( $key === '' ) {
+                continue;
+            }
+            if ( function_exists( 'paintops_vendor_resolve_key' ) ) {
+                $key = paintops_vendor_resolve_key( $key, $meta );
+            }
+            if ( !isset( $by_key[$key] ) ) {
+                $by_key[$key] = [];
+            }
+            $by_key[$key][] = $raw;
+        }
+        // A merge target the owner named may have no receipts of its own yet.
+        foreach ( $meta as $key => $row ) {
+            if ( !isset( $by_key[$key] ) && (string) ($row['display_name'] ?? '') !== '' ) {
+                $by_key[$key] = [(string) $row['display_name']];
+            }
+        }
+        $out = [];
+        foreach ( $by_key as $key => $aliases ) {
+            $saved = (string) ($meta[$key]['display_name'] ?? '');
+            $label = ( function_exists( 'paintops_vendor_best_label' ) ? paintops_vendor_best_label( $aliases, $saved ) : (( $saved !== '' ? $saved : (string) reset( $aliases ) )) );
+            if ( $label === '' ) {
+                continue;
+            }
+            $out[] = [
+                'key'   => $key,
+                'label' => $label,
+                'loose' => paintops_vendor_loose_key( $label ),
+            ];
+        }
+        usort( $out, function ( $a, $b ) {
+            return strcasecmp( $a['label'], $b['label'] );
+        } );
+        return $out;
+    }
+
+    /**
+     * The spelling to STORE for a vendor name someone just typed.
+     *
+     * Only an EXACT identity match snaps, which is the same rule the rest of the
+     * app already uses to decide two receipts name one vendor, so this changes
+     * nothing about who is who. It just stops the books collecting three
+     * capitalizations of one paint store. A near match is the browser's job to
+     * offer and the painter's to accept; if they typed something genuinely new it
+     * is stored exactly as typed.
+     */
+    function paintops_vendor_resolve_typed(  string $typed  ) : string {
+        $typed = trim( $typed );
+        if ( $typed === '' ) {
+            return '';
+        }
+        $key = paintops_vendor_key( $typed );
+        if ( $key === '' ) {
+            return $typed;
+        }
+        // Follow any merge the owner already set, or a name they merged away by
+        // hand would never match the vendor it was merged INTO and would come
+        // straight back on the next receipt. (Caught 2026-09-20: typing
+        // "sherwin-williams" kept its own spelling because that key had been
+        // merged into "sherwin williams" and no directory entry carried it.)
+        if ( function_exists( 'paintops_vendor_resolve_key' ) && function_exists( 'paintops_vendor_meta_map' ) ) {
+            $key = paintops_vendor_resolve_key( $key, paintops_vendor_meta_map() );
+        }
+        foreach ( paintops_vendor_directory() as $v ) {
+            if ( $v['key'] === $key ) {
+                return $v['label'];
+            }
+        }
+        return $typed;
+    }
+
+    /**
+     * Enqueue the "did you mean" helper for a vendor select / new-name input pair.
+     * Free build included: logging a job receipt is a free feature.
+     */
+    function paintops_enqueue_vendor_suggest(  string $select_id, string $other_id  ) : void {
+        $vendors = [];
+        foreach ( paintops_vendor_directory() as $v ) {
+            $vendors[] = [
+                'label' => $v['label'],
+                'loose' => $v['loose'],
+            ];
+        }
+        paintops_enqueue_script( 'vendor-suggest', 'window.paintopsVendorSuggest = (window.paintopsVendorSuggest || []); window.paintopsVendorSuggest.push(' . wp_json_encode( [
+            'select'  => $select_id,
+            'other'   => $other_id,
+            'vendors' => $vendors,
+        ] ) . ');' );
+    }
+
+    /**
+     * The statutory 1099-NEC reporting threshold for a given tax year, in cents.
+     *
+     * $600 held from 1954 until the One Big Beautiful Bill Act raised it to
+     * $2,000 for payments made on or after 2026-01-01, indexed for inflation
+     * after that. So this is a function of the YEAR, not a single number: a 2025
+     * report and a 2026 report are correctly judged against different figures,
+     * and running last year's totals in January must not use this year's number.
+     *
+     * The inflation indexing means 2027 and later will drift above $2,000. Until
+     * the IRS publishes each figure there is nothing to hardcode, so later years
+     * hold at $2,000 and the site owner can type the real number when it lands.
+     */
+    function paintops_vendor_1099_statutory_cents(  int $year  ) : int {
+        return ( $year >= 2026 ? 200000 : 60000 );
+    }
+
+    /**
+     * The 1099 reporting threshold actually in force, in cents.
+     *
+     * A saved value always wins: the owner typed it, and this plugin ships
+     * outside the United States too, where the report is still useful as plain
+     * "who did we pay the most". With nothing saved it follows the statutory
+     * figure for the year being reported.
+     *
+     * $year defaults to the current year for callers that have no year in hand.
+     */
+    function paintops_vendor_1099_threshold_cents(  int $year = 0  ) : int {
+        if ( $year <= 0 ) {
+            $year = (int) wp_date( 'Y' );
+        }
+        $saved = get_option( 'paintops_1099_threshold_cents', null );
+        $cents = ( $saved === null || $saved === '' ? paintops_vendor_1099_statutory_cents( $year ) : (int) $saved );
+        if ( $cents < 0 ) {
+            $cents = 0;
+        }
+        return (int) apply_filters( 'paintops_1099_threshold_cents', $cents, $year );
+    }
+
+    /**
+     * Clear a stored 1099 threshold that is only there because it was the old
+     * shipped default.
+     *
+     * Until 2026-09-19 the threshold was a plain option defaulting to $600, and
+     * the Vendors form wrote it back on EVERY vendor save, so most sites have
+     * 60000 sitting in the database without anyone having chosen it. Left alone,
+     * that stale value would override the new statutory $2,000 and quietly
+     * under-report who needs a 1099 for 2026.
+     *
+     * Only the exact old default is cleared, and only once. A site that genuinely
+     * typed some other figure keeps it, and a site that clears this and then wants
+     * a fixed number can type one, which sticks.
+     */
+    function paintops_migrate_1099_threshold() : void {
+        if ( get_option( 'paintops_1099_threshold_migrated_2026' ) ) {
+            return;
+        }
+        if ( (int) get_option( 'paintops_1099_threshold_cents', 0 ) === 60000 ) {
+            delete_option( 'paintops_1099_threshold_cents' );
+        }
+        update_option( 'paintops_1099_threshold_migrated_2026', 1 );
+    }
+
+    /**
      * A team member's contact phone number, if they've agreed to be reached
      * by phone/SMS by others on their jobs. Set on PaintClarity > Painters/
      * Helpers and surfaced as Call/Text links on the job view (see
@@ -896,6 +1225,51 @@ if ( function_exists( 'paintops_fs' ) ) {
             return strcasecmp( $a->display_name, $b->display_name );
         } );
         return array_values( $by_id );
+    }
+
+    /**
+     * Stamp (or clear) a job's completion date.
+     *
+     * `completed_date` has been in the schema since the follow-up work but
+     * nothing ever wrote to it, so "how long did this job actually take"
+     * could not be answered and the only proxy, `updated_on`, moves on any
+     * later edit. This is the one place that writes it, called from all
+     * three sites that flip `completed`: the worker's field Mark Complete,
+     * staff's Complete / Not Complete pill, and the Job Board's column move
+     * (Mike 2026-09-16).
+     *
+     * Marking complete always writes TODAY, so un-completing and completing
+     * again records the real second finish rather than keeping a stale first
+     * one. Clearing writes NULL, which is also what every job completed
+     * before this shipped still reads: consumers must treat an empty stamp
+     * as "not recorded" and say so rather than guessing a date.
+     *
+     * Free-shipping code. Deliberately writes nothing else, no status, no
+     * flags: `completed` stays the one source of truth for the lifecycle.
+     */
+    function paintops_set_job_completion_date(  int $job_id, bool $completed  ) : void {
+        global $wpdb;
+        if ( $job_id <= 0 ) {
+            return;
+        }
+        if ( !$completed ) {
+            // %s with a literal NULL is not a thing in $wpdb->update(), so the
+            // clear goes through a direct prepared statement.
+            $wpdb->query( $wpdb->prepare( "UPDATE %i SET completed_date = NULL WHERE id = %d", paintops_table( 'jobs' ), $job_id ) );
+            return;
+        }
+        $today = ( function_exists( 'paintops_today_local' ) ? paintops_today_local() : current_time( 'Y-m-d' ) );
+        $wpdb->update(
+            paintops_table( 'jobs' ),
+            [
+                'completed_date' => $today,
+            ],
+            [
+                'id' => $job_id,
+            ],
+            ['%s'],
+            ['%d']
+        );
     }
 
     /**
@@ -1052,6 +1426,20 @@ if ( function_exists( 'paintops_fs' ) ) {
             }
         }
         // Child rows keyed by job_id.
+        //
+        // THE AUDIT THAT PRODUCED THIS LIST (Mike 2026-09-20, "ensure the following
+        // items are removed and do not touch other items"): every table in the
+        // schema was checked for a reference back to a job. What lands here is
+        // everything a job OWNS. Scheduling is deliberately absent because it is
+        // not a table: startTime / startDay / startMonth / startYear / crew_id /
+        // notified_worker_ids are columns ON the job row and go when it does. The
+        // cs_calendar table holds named date entries with no job link at all, so it
+        // is correctly untouched. Job notes are cs_job_photos rows with
+        // context='note' (and jobDesc / scope_notes / master_notes on the row), so
+        // they travel with the photos. Time clock is job_checkins plus
+        // job_worker_hours. Receipts are job_expenses plus their images, which are
+        // cs_job_photos rows with context='receipt' carrying the same job_id, which
+        // is also why the attachment sweep above catches the receipt files.
         foreach ( [
             'job_financials',
             'job_expenses',
@@ -1060,7 +1448,8 @@ if ( function_exists( 'paintops_fs' ) ) {
             'job_paint_colors',
             'job_photos',
             'job_checkins',
-            'job_invoices'
+            'job_invoices',
+            'comm_log'
         ] as $slug ) {
             $t = paintops_table( $slug );
             // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
@@ -1068,8 +1457,39 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         // Estimates link back via the legacy camelCase jobID column, not job_id.
         $est_t = paintops_table( 'estimates' );
+        // ADD-ONS FIRST, BECAUSE THEY HANG OFF THE ESTIMATE, NOT THE JOB.
+        // cs_estimate_upsells.estID points at cs_estimates.estID, so deleting the
+        // estimates first strands every add-on line belonging to them, with no
+        // remaining way to find the rows. They were orphaned this way until
+        // 2026-09-20. Collect the estimate ids, clear their add-ons, then delete
+        // the estimates. DO NOT REORDER THESE THREE STATEMENTS.
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
+        $est_ids = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT estID FROM %i WHERE jobID IN ({$id_in})", array_merge( [$est_t], $id_args ) ) ) );
+        $est_ids = array_values( array_filter( $est_ids ) );
+        if ( !empty( $est_ids ) ) {
+            $est_in = implode( ',', array_fill( 0, count( $est_ids ), '%d' ) );
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
+            $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE estID IN ({$est_in})", array_merge( [paintops_table( 'estimate_upsells' )], $est_ids ) ) );
+        }
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
         $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE jobID IN ({$id_in})", array_merge( [$est_t], $id_args ) ) );
+        // NOT CLEARING cs_estimates.converted_to_job, on purpose. It looks like a
+        // pointer at a job and is not one: the column is TINYINT(1) NOT NULL
+        // DEFAULT 0, it can only hold a flag, and nothing in the plugin reads or
+        // writes it. Treating it as an id here would match every estimate flagged 1
+        // the day job #1 is deleted. If it is ever wired up as a real id it needs a
+        // widened type first, and only then a clear here. (2026-09-20 audit.)
+        // NOT THE JOB'S MONEY, SO THE ROWS STAY (Mike: "do not touch other items").
+        // A business overhead expense and a vehicle trip can each be TAGGED to a
+        // job without belonging to it: the overhead is still overhead and the trip
+        // was still driven. Only the tag is cleared, so neither record is left
+        // claiming to belong to a job that no longer exists and nothing that later
+        // joins on that id can mislabel or silently drop it.
+        foreach ( ['business_expenses', 'vehicle_log'] as $slug ) {
+            $t = paintops_table( $slug );
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
+            $wpdb->query( $wpdb->prepare( "UPDATE %i SET job_id = NULL WHERE job_id IN ({$id_in})", array_merge( [$t], $id_args ) ) );
+        }
         // Finally the job rows themselves.
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
         return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE id IN ({$id_in})", array_merge( [$jobs_t], $id_args ) ) );
@@ -2352,13 +2772,113 @@ if ( function_exists( 'paintops_fs' ) ) {
         ] );
     }
 
-    /** Newest-first communications for one job (capped, the log is append-only). */
-    function paintops_get_job_communications(  int $job_id  ) : array {
+    /**
+     * Newest-first communications for one job.
+     *
+     * Ordered by WHEN THE CONTACT HAPPENED, not when the row was written,
+     * which is why occurred_at falls back to sent_at: a call remembered on
+     * Friday belongs on Tuesday where it happened, while every row logged
+     * before occurred_at existed is NULL and keeps its old position exactly.
+     *
+     * $limit 0 means no cap. The job view's drawer keeps the historic 50;
+     * the Communications page passes 0 because a log you cannot see all of
+     * is not a log.
+     */
+    function paintops_get_job_communications(  int $job_id, int $limit = 50  ) : array {
         global $wpdb;
         if ( $job_id <= 0 ) {
             return [];
         }
-        return ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d ORDER BY sent_at DESC, id DESC LIMIT 50", paintops_table( 'comm_log' ), $job_id ) ) ?: [] );
+        $table = paintops_table( 'comm_log' );
+        if ( $limit > 0 ) {
+            return ( $wpdb->get_results( $wpdb->prepare(
+                "SELECT * FROM %i WHERE job_id = %d ORDER BY COALESCE(occurred_at, sent_at) DESC, id DESC LIMIT %d",
+                $table,
+                $job_id,
+                $limit
+            ) ) ?: [] );
+        }
+        return ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d ORDER BY COALESCE(occurred_at, sent_at) DESC, id DESC", $table, $job_id ) ) ?: [] );
+    }
+
+    /**
+     * One log row, or null. Used by the edit and delete paths, which must
+     * confirm the row belongs to the job in the URL before touching it.
+     */
+    function paintops_get_communication(  int $id  ) : ?object {
+        global $wpdb;
+        if ( $id <= 0 ) {
+            return null;
+        }
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d", paintops_table( 'comm_log' ), $id ) );
+        return ( $row ?: null );
+    }
+
+    /**
+     * Correct a hand-written entry.
+     *
+     * Refuses anything the platform wrote. That refusal is the integrity of
+     * the whole log: if a confirmed send could be rewritten afterwards, no
+     * row in the table would mean anything, and "confirmed" would be a
+     * label rather than a fact. The correction stamps edited_at/edited_by
+     * so the page can show that a row was changed rather than presenting
+     * the new version as if it were the original.
+     */
+    function paintops_update_manual_communication(  int $id, array $args  ) : bool {
+        global $wpdb;
+        $row = paintops_get_communication( $id );
+        if ( !$row || (string) ($row->entry_source ?? 'system') !== 'manual' ) {
+            return false;
+        }
+        $type = sanitize_key( (string) ($args['comm_type'] ?? '') );
+        if ( !array_key_exists( $type, paintops_comm_manual_types() ) ) {
+            return false;
+        }
+        $occurred = trim( (string) ($args['occurred_at'] ?? '') );
+        $ts = ( $occurred !== '' ? strtotime( $occurred ) : false );
+        $now_ts = (int) current_time( 'timestamp' );
+        if ( $ts === false || $ts > $now_ts ) {
+            $ts = ( strtotime( (string) (( $row->occurred_at ?: $row->sent_at )) ) ?: $now_ts );
+        }
+        return (bool) $wpdb->update(
+            paintops_table( 'comm_log' ),
+            [
+                'comm_type'   => $type,
+                'direction'   => ( (string) ($args['direction'] ?? 'out') === 'in' ? 'in' : 'out' ),
+                'recipient'   => mb_substr( sanitize_text_field( (string) ($args['recipient'] ?? '') ), 0, 191 ),
+                'subject'     => mb_substr( sanitize_text_field( (string) ($args['subject'] ?? '') ), 0, 255 ),
+                'note'        => sanitize_textarea_field( (string) ($args['note'] ?? '') ),
+                'occurred_at' => gmdate( 'Y-m-d H:i:s', $ts ),
+                'edited_at'   => current_time( 'mysql' ),
+                'edited_by'   => get_current_user_id(),
+            ],
+            [
+                'id' => $id,
+            ],
+            [
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%d'
+            ],
+            ['%d']
+        );
+    }
+
+    /** Remove a hand-written entry. Platform rows are refused, as above. */
+    function paintops_delete_manual_communication(  int $id  ) : bool {
+        global $wpdb;
+        $row = paintops_get_communication( $id );
+        if ( !$row || (string) ($row->entry_source ?? 'system') !== 'manual' ) {
+            return false;
+        }
+        return (bool) $wpdb->delete( paintops_table( 'comm_log' ), [
+            'id' => $id,
+        ], ['%d'] );
     }
 
     /** Human label for a comm_type slug. */
@@ -2373,8 +2893,158 @@ if ( function_exists( 'paintops_fs' ) ) {
             'call_click'     => 'Called',
             'text_click'     => 'Texted',
             'email_click'    => 'Emailed',
+            'manual_call'    => 'Phone call',
+            'manual_sms'     => 'Text message',
+            'manual_email'   => 'Email',
+            'manual_person'  => 'In person',
+            'manual_other'   => 'Other contact',
         ];
         return $labels[$type] ?? ucwords( str_replace( '_', ' ', $type ) );
+    }
+
+    /**
+     * The kinds of contact someone can record by hand.
+     *
+     * These are the ways a painting business actually talks to a customer
+     * that the platform has no way to witness: a call from a personal
+     * phone, a text thread, an email pasted into Gmail, a conversation in
+     * the driveway. Recording them is the whole point of the log; the value
+     * is in HAVING the history, and the page is careful never to present a
+     * hand-written row as though the platform had confirmed it.
+     */
+    function paintops_comm_manual_types() : array {
+        return [
+            'manual_call'   => 'Phone call',
+            'manual_sms'    => 'Text message',
+            'manual_email'  => 'Email',
+            'manual_person' => 'In person',
+            'manual_other'  => 'Other',
+        ];
+    }
+
+    /**
+     * How much a log row is actually worth as evidence.
+     *
+     * This is the distinction Mike drew and the reason the page exists:
+     * "There are confirmed system messages... There are also unconfirmed
+     * ways of communicating... All are good ways to communicate, but no way
+     * to verify." Before this, a review request the platform genuinely sent
+     * and a tel: link somebody tapped rendered as identical rows.
+     *
+     * Three levels, derived rather than stored, because for every existing
+     * row the comm_type already determines the answer and a stored column
+     * would just be a second copy that could disagree:
+     *
+     *   confirmed  the platform composed it and handed it to wp_mail
+     *   opened     a link was tapped; what happened after is unknowable
+     *   recorded   a person says it happened
+     *
+     * Note "confirmed" means SENT, not delivered and certainly not read.
+     * Nothing in this plugin can know either, and the page says so.
+     */
+    function paintops_comm_confidence(  $row  ) : array {
+        $type = (string) ($row->comm_type ?? '');
+        $source = (string) ($row->entry_source ?? 'system');
+        if ( $source === 'manual' ) {
+            return [
+                'key'       => 'recorded',
+                'label'     => 'Recorded by hand',
+                'confirmed' => false,
+            ];
+        }
+        if ( in_array( $type, [
+            'call_click',
+            'text_click',
+            'email_click',
+            'quote_text'
+        ], true ) ) {
+            return [
+                'key'       => 'opened',
+                'label'     => 'Link opened',
+                'confirmed' => false,
+            ];
+        }
+        return [
+            'key'       => 'confirmed',
+            'label'     => 'Sent by PaintClarity',
+            'confirmed' => true,
+        ];
+    }
+
+    /**
+     * Which channel a row travelled on, for grouping and for the icon.
+     * Derived from comm_type so legacy rows classify without a backfill.
+     */
+    function paintops_comm_channel(  string $type  ) : string {
+        if ( in_array( $type, ['manual_call', 'call_click'], true ) ) {
+            return 'phone';
+        }
+        if ( in_array( $type, ['manual_sms', 'text_click', 'quote_text'], true ) ) {
+            return 'sms';
+        }
+        if ( in_array( $type, ['manual_person'], true ) ) {
+            return 'person';
+        }
+        if ( in_array( $type, ['manual_other'], true ) ) {
+            return 'other';
+        }
+        return 'email';
+    }
+
+    /**
+     * Record a contact that happened outside the platform.
+     *
+     * Deliberately separate from paintops_log_communication(): that one is
+     * called by code that just did something and knows it, this one is
+     * called on behalf of a person who is telling us what they did. They
+     * write different rows and they must never be confused, so the
+     * entry_source stamp is set here and nowhere else.
+     *
+     * $args: job_id, comm_type (one of paintops_comm_manual_types()),
+     * direction ('in'|'out'), recipient, subject, note, occurred_at.
+     * Returns the new row id, or 0 when the input was not usable.
+     */
+    function paintops_log_manual_communication(  array $args  ) : int {
+        global $wpdb;
+        $job_id = (int) ($args['job_id'] ?? 0);
+        $type = sanitize_key( (string) ($args['comm_type'] ?? '') );
+        if ( $job_id <= 0 || !array_key_exists( $type, paintops_comm_manual_types() ) ) {
+            return 0;
+        }
+        $direction = ( (string) ($args['direction'] ?? 'out') === 'in' ? 'in' : 'out' );
+        // A remembered call is dated by the caller, so the date is theirs to
+        // set. It is clamped to "not in the future" because a log entry for
+        // next Tuesday is a typo every time, and left at now when blank.
+        $occurred = trim( (string) ($args['occurred_at'] ?? '') );
+        $ts = ( $occurred !== '' ? strtotime( $occurred ) : false );
+        $now_ts = (int) current_time( 'timestamp' );
+        if ( $ts === false || $ts > $now_ts ) {
+            $ts = $now_ts;
+        }
+        $ok = $wpdb->insert( paintops_table( 'comm_log' ), [
+            'job_id'       => $job_id,
+            'comm_type'    => $type,
+            'direction'    => $direction,
+            'recipient'    => mb_substr( sanitize_text_field( (string) ($args['recipient'] ?? '') ), 0, 191 ),
+            'subject'      => mb_substr( sanitize_text_field( (string) ($args['subject'] ?? '') ), 0, 255 ),
+            'note'         => sanitize_textarea_field( (string) ($args['note'] ?? '') ),
+            'occurred_at'  => gmdate( 'Y-m-d H:i:s', $ts ),
+            'entry_source' => 'manual',
+            'sent_by'      => get_current_user_id(),
+            'sent_at'      => current_time( 'mysql' ),
+        ], [
+            '%d',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%s',
+            '%d',
+            '%s'
+        ] );
+        return ( $ok ? (int) $wpdb->insert_id : 0 );
     }
 
     /**
@@ -2564,8 +3234,13 @@ if ( function_exists( 'paintops_fs' ) ) {
             'deposit_mid_threshold'  => 1000,
             'deposit_mid_percent'    => 35,
             'card_fee_percent'       => 3.0,
-            'tax_label'              => 'Sales Tax',
+            'card_fee_charge'        => 0,
+            'hourly_earnings_goal'   => 50,
+            'workday_hours'          => 8,
+            'tax_label'              => 'Tax',
             'tax_percent'            => 0,
+            'tax_rates'              => [],
+            'tax_default_on'         => 0,
         ];
     }
 
@@ -3262,9 +3937,9 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
-     * Sales Tax / VAT, see the 'tax_label'/'tax_percent' fields on
+     * Tax on the work, see the 'tax_label'/'tax_percent' fields on
      * PaintClarity > Business > Pricing Rules (paintops_default_pricing_rules()).
-     * Both default to a no-op (0%, "Sales Tax") so a business that's never
+     * Both default to a no-op (0%, "Tax") so a business that's never
      * touched this setting sees no change at all, no tax line, no
      * behavior difference on quotes, PDFs, or the customer view.
      */
@@ -3272,7 +3947,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         function paintops_tax_label() : string {
             $rules = paintops_pricing_rules();
             $label = trim( (string) ($rules['tax_label'] ?? '') );
-            return ( $label !== '' ? $label : 'Sales Tax' );
+            return ( $label !== '' ? $label : 'Tax' );
         }
 
     }
@@ -3288,18 +3963,687 @@ if ( function_exists( 'paintops_fs' ) ) {
      * cost field in this app, see supplyCost1-5/estTotal) for a given
      * pre-tax base. Applied to the MARKED-UP quote total (subtotal x
      * markup, i.e. what the itemize card already labels "Total Suggested"),
-     * not the raw line-item subtotal, sales tax/VAT is charged on the
+     * not the raw line-item subtotal, tax is charged on the
      * actual sale price, not a pre-markup internal cost figure. Rounded to
      * the nearest whole unit to match how every other amount here is
      * stored (intval on save, see estTax on cs_estimates).
      */
     if ( !function_exists( 'paintops_calc_tax_amount' ) ) {
-        function paintops_calc_tax_amount(  float $preTaxTotal  ) : int {
-            $percent = paintops_tax_percent();
+        function paintops_calc_tax_amount(  float $preTaxTotal, ?float $percent = null  ) : int {
+            $percent = ( $percent === null ? paintops_tax_percent() : max( 0, $percent ) );
             if ( $percent <= 0 || $preTaxTotal <= 0 ) {
                 return 0;
             }
             return (int) round( $preTaxTotal * ($percent / 100) );
+        }
+
+    }
+    /**
+     * ---------------------------------------------------------------------
+     * PER-JOB TAX
+     * ---------------------------------------------------------------------
+     * Tax on painting work exists in some places and not others, and goes by
+     * different names where it does: none in Florida, sales tax in California
+     * and South Dakota, gross receipts tax in New Mexico, 19% VAT in Germany.
+     * A shop near a line can work both sides of one. So the rate is NOT a
+     * property of the business, it's a property of the JOB. The label is the
+     * owner's word for it ('tax_label'), which is why nothing below hardcodes
+     * "sales tax".
+     *
+     * Two columns carry it, both on cs_jobs (see the ALTER list in
+     * paintops_maybe_upgrade_db()):
+     *
+     *   tax_rate   DECIMAL(7,4)  the percent charged on THIS job, 0 = none
+     *   tax_label  VARCHAR(60)   what it was called when the job was tagged
+     *
+     * Both are STAMPS, written once when the job is saved and never read
+     * back out of the settings afterwards, exactly like
+     * cs_job_worker_hours.hourly_rate. A county raising its rate, or an
+     * owner renaming or deleting a rate, must not silently restate last
+     * year's books.
+     *
+     * The money consequence lives in paintops_job_financial_summary()
+     * (job-financials-addon.php): `gross` stays TAX-INCLUSIVE, because that
+     * is what the customer owes and what invoices, deposits, payments, and
+     * the remaining balance are all measured against. `revenue` is gross
+     * minus the tax, and that is the figure profit and margin are built on.
+     * Tax collected is money held for the taxing authority, never income.
+     */
+    /**
+     * ---------------------------------------------------------------------
+     * QUOTE ADD-ONS (UPSELLS)
+     * ---------------------------------------------------------------------
+     * A homeowner on a budget wants the living room and the kitchen now and
+     * is not sure about the bedrooms (Mike 2026-09-16). Quoting the decided
+     * work and attaching the rest as options they tick when they sign beats
+     * either quoting everything (sticker shock) or quoting twice.
+     *
+     * Each option carries a title, a description, a PRICE and a COST, both
+     * tax-exclusive whole currency units, the same convention as
+     * supplyCost1-5. Carrying the cost is what keeps the books honest: an
+     * accepted option raises revenue, and without a matching cost line the
+     * quote's expected profit would jump by the entire add-on price.
+     *
+     * WHAT HAPPENS ON ACCEPTANCE, and it is deliberately the simplest thing
+     * that could work: the ticked options are folded INTO estTotal (with tax
+     * added at the job's stamped rate) and their costs are appended to the
+     * itemize card's line items. So every consumer downstream, the deposit,
+     * the gross fallback, the invoice, the balance, Job Pulse, reads one
+     * total that is already correct, and none of them needs to know add-ons
+     * exist. The audit trail lives on the rows themselves (which option, at
+     * what price, accepted when) plus estimates.upsell_accepted_total.
+     */
+    if ( !function_exists( 'paintops_estimate_upsell_max' ) ) {
+        /**
+         * How many options one quote may offer. Small on purpose: past a
+         * handful this stops being a quote with options and becomes a menu,
+         * and the customer-facing page has to stay a decision, not a catalog.
+         */
+        function paintops_estimate_upsell_max() : int {
+            return max( 1, (int) apply_filters( 'paintops_estimate_upsell_max', 6 ) );
+        }
+
+    }
+    if ( !function_exists( 'paintops_estimate_upsells' ) ) {
+        /**
+         * Every option offered on an estimate, in display order. Returns a
+         * list of rows as arrays; empty when the quote offers none, which is
+         * the normal case and is what keeps the whole feature invisible for
+         * anyone who never uses it.
+         */
+        function paintops_estimate_upsells(  int $est_id  ) : array {
+            global $wpdb;
+            if ( $est_id <= 0 ) {
+                return [];
+            }
+            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, estID, sort_order, title, description, price, cost, accepted, accepted_at, accepted_amount\n             FROM %i WHERE estID = %d ORDER BY sort_order ASC, id ASC", paintops_table( 'estimate_upsells' ), $est_id ), ARRAY_A );
+            return ( is_array( $rows ) ? $rows : [] );
+        }
+
+    }
+    if ( !function_exists( 'paintops_estimate_accepted_upsells' ) ) {
+        /** Only the options the customer actually ticked. */
+        function paintops_estimate_accepted_upsells(  int $est_id  ) : array {
+            return array_values( array_filter( paintops_estimate_upsells( $est_id ), static function ( $row ) {
+                return (int) ($row['accepted'] ?? 0) === 1;
+            } ) );
+        }
+
+    }
+    if ( !function_exists( 'paintops_save_estimate_upsells' ) ) {
+        /**
+         * Replace an estimate's options from a posted set of rows.
+         *
+         * Delete-and-reinsert, like the Payments and Hours tables, and for
+         * the same reason: the form posts no row ids, so a removed row has to
+         * stay removed. ACCEPTED options are the exception and are left
+         * alone: once a customer has ticked and signed for something, the
+         * quote editor must not be able to silently reprice or delete it.
+         */
+        function paintops_save_estimate_upsells(  int $est_id, array $rows  ) : void {
+            global $wpdb;
+            if ( $est_id <= 0 ) {
+                return;
+            }
+            $table = paintops_table( 'estimate_upsells' );
+            $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE estID = %d AND accepted = 0", $table, $est_id ) );
+            $max = paintops_estimate_upsell_max();
+            $sort = 0;
+            foreach ( $rows as $row ) {
+                $title = trim( sanitize_text_field( (string) ($row['title'] ?? '') ) );
+                $price = max( 0, (int) round( (float) ($row['price'] ?? 0) ) );
+                // A row with no title and no price is an empty form row.
+                if ( $title === '' && $price <= 0 ) {
+                    continue;
+                }
+                $wpdb->insert( $table, [
+                    'estID'       => $est_id,
+                    'sort_order'  => $sort++,
+                    'title'       => ( $title !== '' ? $title : 'Optional add-on' ),
+                    'description' => sanitize_textarea_field( (string) ($row['description'] ?? '') ),
+                    'price'       => $price,
+                    'cost'        => max( 0, (int) round( (float) ($row['cost'] ?? 0) ) ),
+                    'accepted'    => 0,
+                ], [
+                    '%d',
+                    '%d',
+                    '%s',
+                    '%s',
+                    '%d',
+                    '%d',
+                    '%d'
+                ] );
+                if ( $sort >= $max ) {
+                    break;
+                }
+            }
+        }
+
+    }
+    if ( !function_exists( 'paintops_copy_estimate_upsells' ) ) {
+        /**
+         * Carry options onto a new estimate revision. Every quote save writes
+         * a NEW estimates row, so without this an edit would silently drop
+         * the options the customer was about to be shown. Copies come across
+         * as NOT accepted: acceptance belongs to the revision that was signed.
+         */
+        function paintops_copy_estimate_upsells(  int $from_est_id, int $to_est_id  ) : void {
+            global $wpdb;
+            if ( $from_est_id <= 0 || $to_est_id <= 0 || $from_est_id === $to_est_id ) {
+                return;
+            }
+            foreach ( paintops_estimate_upsells( $from_est_id ) as $row ) {
+                $wpdb->insert( paintops_table( 'estimate_upsells' ), [
+                    'estID'       => $to_est_id,
+                    'sort_order'  => (int) $row['sort_order'],
+                    'title'       => (string) $row['title'],
+                    'description' => (string) ($row['description'] ?? ''),
+                    'price'       => (int) $row['price'],
+                    'cost'        => (int) $row['cost'],
+                    'accepted'    => 0,
+                ], [
+                    '%d',
+                    '%d',
+                    '%s',
+                    '%s',
+                    '%d',
+                    '%d',
+                    '%d'
+                ] );
+            }
+        }
+
+    }
+    if ( !function_exists( 'paintops_upsell_price_with_tax' ) ) {
+        /**
+         * What an option adds to the quote TOTAL, which is tax-inclusive.
+         * The price is entered tax-exclusive (it is a price for work, the
+         * same as the marked-up subtotal the itemize card produces), so tax
+         * goes on top at the job's own stamped rate. A job tagged at rate 0
+         * gets the price back unchanged.
+         */
+        function paintops_upsell_price_with_tax(  float $price, float $tax_rate  ) : float {
+            if ( $price <= 0 ) {
+                return 0.0;
+            }
+            return ( $tax_rate > 0 ? round( $price * (1 + $tax_rate / 100), 2 ) : $price );
+        }
+
+    }
+    if ( !function_exists( 'paintops_accept_estimate_upsells' ) ) {
+        /**
+         * Fold the options a customer ticked into the quote they just signed.
+         *
+         * The ONLY place add-on money enters the system. Everything it writes
+         * is derived from the STORED rows, never from the request: the posted
+         * ids are intersected with this estimate's own options and the price
+         * and cost come out of the database, so a tampered form can at worst
+         * tick a different one of this quote's own options, never invent an
+         * amount, reprice one, or reach another customer's quote.
+         *
+         * Only rows currently NOT accepted are folded, so a re-accept from an
+         * old link cannot add the same option's money a second time.
+         *
+         * Returns ['count', 'net', 'tax', 'gross', 'cost', 'uncosted'].
+         */
+        function paintops_accept_estimate_upsells(  int $est_id, array $chosen_ids, float $tax_rate  ) : array {
+            global $wpdb;
+            $out = [
+                'count'    => 0,
+                'net'      => 0.0,
+                'tax'      => 0.0,
+                'gross'    => 0.0,
+                'cost'     => 0.0,
+                'uncosted' => 0,
+            ];
+            if ( $est_id <= 0 ) {
+                return $out;
+            }
+            $chosen = array_filter( array_map( 'intval', $chosen_ids ) );
+            if ( !$chosen ) {
+                return $out;
+            }
+            $table = paintops_table( 'estimate_upsells' );
+            $est_t = paintops_table( 'estimates' );
+            $accepted = [];
+            foreach ( paintops_estimate_upsells( $est_id ) as $row ) {
+                if ( (int) $row['accepted'] === 1 ) {
+                    continue;
+                    // already folded in on an earlier acceptance
+                }
+                if ( !in_array( (int) $row['id'], $chosen, true ) ) {
+                    continue;
+                }
+                $accepted[] = $row;
+            }
+            if ( !$accepted ) {
+                return $out;
+            }
+            $now = current_time( 'mysql' );
+            foreach ( $accepted as $row ) {
+                // Stamp what this row added, tax included, at the rate in
+                // force right now. The document prints this figure rather
+                // than recomputing, so a later rate change cannot make the
+                // signed paperwork stop adding up.
+                $row_gross = paintops_upsell_price_with_tax( (float) $row['price'], $tax_rate );
+                $wpdb->update(
+                    $table,
+                    [
+                        'accepted'        => 1,
+                        'accepted_at'     => $now,
+                        'accepted_amount' => (int) round( $row_gross ),
+                    ],
+                    [
+                        'id' => (int) $row['id'],
+                    ],
+                    ['%d', '%s', '%d'],
+                    ['%d']
+                );
+                $out['count']++;
+                $out['net'] += (float) $row['price'];
+                $out['cost'] += (float) $row['cost'];
+                if ( (float) $row['cost'] <= 0 ) {
+                    $out['uncosted']++;
+                }
+            }
+            $out['gross'] = paintops_upsell_price_with_tax( $out['net'], $tax_rate );
+            $out['tax'] = $out['gross'] - $out['net'];
+            // Fold the money into the estimate. estTotal is tax-inclusive, so
+            // it takes the gross; estTax is re-derived from the WHOLE new
+            // total rather than added to, which keeps it exactly consistent
+            // with how estimates.php recomputes it on save.
+            $est = $wpdb->get_row( $wpdb->prepare( "SELECT estTotal, upsell_accepted_total, supplyExtra FROM %i WHERE estID = %d LIMIT 1", $est_t, $est_id ) );
+            if ( !$est ) {
+                return $out;
+            }
+            $new_total = (int) round( (float) $est->estTotal + $out['gross'] );
+            $new_tax = ( $tax_rate > 0 && $new_total > 0 ? (int) round( $new_total * $tax_rate / (100 + $tax_rate) ) : 0 );
+            // Each accepted option's COST joins the itemize card's line items,
+            // so the quote's cost basis covers the work that was actually
+            // sold. Without this, expected profit would rise by the whole
+            // add-on price. An option priced with no cost is left out and
+            // counted in 'uncosted', and the basis reports itself as partial
+            // rather than quietly overstating profit.
+            $lines = ( function_exists( 'paintops_decode_supply_extra_items' ) ? paintops_decode_supply_extra_items( $est->supplyExtra ) : [] );
+            foreach ( $accepted as $row ) {
+                if ( (float) $row['cost'] > 0 ) {
+                    $lines[] = [
+                        'desc' => (string) $row['title'],
+                        'cost' => (int) $row['cost'],
+                    ];
+                }
+            }
+            $wpdb->update(
+                $est_t,
+                [
+                    'estTotal'              => $new_total,
+                    'estTax'                => $new_tax,
+                    'upsell_accepted_total' => (int) round( (float) $est->upsell_accepted_total + $out['net'] ),
+                    'supplyExtra'           => wp_json_encode( array_values( $lines ) ),
+                ],
+                [
+                    'estID' => $est_id,
+                ],
+                [
+                    '%d',
+                    '%d',
+                    '%d',
+                    '%s'
+                ],
+                ['%d']
+            );
+            return $out;
+        }
+
+    }
+    if ( !function_exists( 'paintops_edition_label' ) ) {
+        /**
+         * "Free" or "Pro", for the places that say which build this is
+         * (Mike 2026-09-16). Deliberately UNGATED: it ships in both builds and
+         * is one of the few things the free build has to be able to say about
+         * itself, so it is defined here in the always-present half rather than
+         * behind an is__premium_only block.
+         *
+         * The test is paintops_pro_active(), not "is this the premium zip",
+         * and that distinction is the point. The premium build sitting on an
+         * expired or never-activated licence behaves exactly like the free
+         * one: the Pro pages show upgrade notices and the Pro figures are not
+         * computed. Labelling that install "Pro" would be the plugin telling
+         * the owner they have something they cannot use. In the free build
+         * the function does not exist at all, so it falls straight to Free.
+         */
+        function paintops_edition_label() : string {
+            return ( function_exists( 'paintops_pro_active' ) && paintops_pro_active() ? 'Pro' : 'Free' );
+        }
+
+    }
+    if ( !function_exists( 'paintops_payment_methods' ) ) {
+        /**
+         * The payment methods the Financials form offers. One list, read by
+         * the save handler's allowlist and by the dropdown that renders, so
+         * they can never drift.
+         */
+        function paintops_payment_methods() : array {
+            return [
+                'Stripe',
+                'Cash',
+                'Check',
+                'Other'
+            ];
+        }
+
+    }
+    if ( !function_exists( 'paintops_normalize_payment_method' ) ) {
+        /**
+         * Canonical casing for a payment method (2026-09-16).
+         *
+         * A row stored as "check" did not match the dropdown's "Check", so the
+         * select fell through to its first option and the next save of the
+         * Financials form silently rewrote that row's method to "Stripe".
+         * Matching case-insensitively fixes it at the source.
+         *
+         * A value that is not one of ours at all, such as the "Marked as paid"
+         * the dashboard writes, is NOT forced into the list: it is returned as
+         * it came, and the renderer keeps it as its own selected option, the
+         * same way the Hours row keeps a deleted worker selectable so history
+         * survives. Only genuinely empty input falls back to Other.
+         */
+        function paintops_normalize_payment_method(  string $method  ) : string {
+            $method = trim( $method );
+            if ( $method === '' ) {
+                return 'Other';
+            }
+            foreach ( paintops_payment_methods() as $known ) {
+                if ( strcasecmp( $method, $known ) === 0 ) {
+                    return $known;
+                }
+            }
+            return $method;
+        }
+
+    }
+    if ( !function_exists( 'paintops_card_fee_percent' ) ) {
+        /**
+         * The card processing fee this business actually charges, or 0.
+         *
+         * Returns 0 whenever the fee is switched off, so every consumer,
+         * the quote language, the Stripe line item, and the payment handlers,
+         * agrees by construction. Before this, the quote disclosed a fee on
+         * every card-payable job and the Checkout session never collected it.
+         */
+        function paintops_card_fee_percent() : float {
+            $rules = paintops_pricing_rules();
+            if ( empty( $rules['card_fee_charge'] ) ) {
+                return 0.0;
+            }
+            return max( 0, (float) ($rules['card_fee_percent'] ?? 0) );
+        }
+
+    }
+    if ( !function_exists( 'paintops_card_fee_on' ) ) {
+        /**
+         * The fee on a given card amount, in whole currency units, rounded to
+         * cents. Added ON TOP of what the customer owes; it never changes the
+         * quote total, the deposit, the invoice, or the job's balance, since
+         * it buys nothing from the painter. The job is credited with the base
+         * payment and the fee simply offsets what the processor takes.
+         */
+        function paintops_card_fee_on(  float $base  ) : float {
+            $percent = paintops_card_fee_percent();
+            if ( $percent <= 0 || $base <= 0 ) {
+                return 0.0;
+            }
+            return round( $base * $percent / 100, 2 );
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_rates' ) ) {
+        /**
+         * Every rate this business can tag a job with: the default
+         * ('tax_percent') first, then any extra named rates. Rates at 0 are
+         * dropped, there is nothing to tag. Returns a list of
+         * ['label' => string, 'percent' => float].
+         */
+        function paintops_tax_rates() : array {
+            $rules = paintops_pricing_rules();
+            $out = [];
+            $seen = [];
+            $default = max( 0, (float) ($rules['tax_percent'] ?? 0) );
+            if ( $default > 0 ) {
+                $out[] = [
+                    'label'   => paintops_tax_label(),
+                    'percent' => $default,
+                ];
+                $seen[] = number_format(
+                    $default,
+                    4,
+                    '.',
+                    ''
+                );
+            }
+            foreach ( (array) ($rules['tax_rates'] ?? []) as $rate ) {
+                $percent = max( 0, (float) ($rate['percent'] ?? 0) );
+                if ( $percent <= 0 ) {
+                    continue;
+                }
+                $key = number_format(
+                    $percent,
+                    4,
+                    '.',
+                    ''
+                );
+                if ( in_array( $key, $seen, true ) ) {
+                    continue;
+                }
+                $seen[] = $key;
+                $label = trim( (string) ($rate['label'] ?? '') );
+                $out[] = [
+                    'label'   => ( $label !== '' ? $label : paintops_tax_label() ),
+                    'percent' => $percent,
+                ];
+            }
+            return $out;
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_default_on' ) ) {
+        function paintops_tax_default_on() : bool {
+            $rules = paintops_pricing_rules();
+            return !empty( $rules['tax_default_on'] ) && paintops_tax_percent() > 0;
+        }
+
+    }
+    if ( !function_exists( 'paintops_format_tax_percent' ) ) {
+        /**
+         * "6.5" not "6.5000", "7" not "7.0000". Four decimals kept because
+         * gross-receipts rates are genuinely quoted that finely (New Mexico
+         * runs rates like 7.9375%), trailing zeros then trimmed because a
+         * rate is read by a person on the job form and on the customer's
+         * quote, not by a machine.
+         */
+        function paintops_format_tax_percent(  float $percent  ) : string {
+            return rtrim( rtrim( number_format(
+                $percent,
+                4,
+                '.',
+                ''
+            ), '0' ), '.' );
+        }
+
+    }
+    if ( !function_exists( 'paintops_job_tax' ) ) {
+        /**
+         * This job's stamped rate and label. Static per request, every money
+         * surface asks for it and a job's stamp cannot change mid-page.
+         */
+        function paintops_job_tax(  int $job_id  ) : array {
+            static $cache = [];
+            global $wpdb;
+            if ( $job_id <= 0 ) {
+                return [
+                    'rate'  => 0.0,
+                    'label' => paintops_tax_label(),
+                ];
+            }
+            if ( isset( $cache[$job_id] ) ) {
+                return $cache[$job_id];
+            }
+            $row = $wpdb->get_row( $wpdb->prepare( "SELECT tax_rate, tax_label FROM %i WHERE id = %d", paintops_table( 'jobs' ), $job_id ), ARRAY_A );
+            $label = trim( (string) ($row['tax_label'] ?? '') );
+            return $cache[$job_id] = [
+                'rate'  => max( 0, (float) ($row['tax_rate'] ?? 0) ),
+                'label' => ( $label !== '' ? $label : paintops_tax_label() ),
+            ];
+        }
+
+    }
+    if ( !function_exists( 'paintops_job_tax_rate' ) ) {
+        function paintops_job_tax_rate(  int $job_id  ) : float {
+            return (float) paintops_job_tax( $job_id )['rate'];
+        }
+
+    }
+    if ( !function_exists( 'paintops_job_tax_label' ) ) {
+        function paintops_job_tax_label(  int $job_id  ) : string {
+            return (string) paintops_job_tax( $job_id )['label'];
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_from_inclusive' ) ) {
+        /**
+         * The tax sitting INSIDE a tax-inclusive amount. Every stored money
+         * figure in this app that came off a quote already has the tax in it
+         * (cs_estimates.estTotal, and therefore the gross_amount fallback),
+         * so backing it out is the one operation every report needs:
+         *
+         *     tax = inclusive x rate / (100 + rate)
+         *
+         * Mirrored in SQL by paintops_revenue_sql() below; keep the two in
+         * step. Rounded to cents, the same as everything else that prints.
+         */
+        function paintops_tax_from_inclusive(  float $inclusive, float $rate  ) : float {
+            if ( $rate <= 0 || $inclusive <= 0 ) {
+                return 0.0;
+            }
+            return round( $inclusive * $rate / (100 + $rate), 2 );
+        }
+
+    }
+    if ( !function_exists( 'paintops_resync_job_estimate_tax' ) ) {
+        /**
+         * Re-derive cs_estimates.estTax for every quote on a job from that
+         * job's CURRENT tax stamp. Called when a job's tax tag changes, so
+         * turning tax on (or off, or onto a different rate) is reflected on
+         * the quote document, the customer's quote page, and the PDF, rather
+         * than leaving a stale tax line that matches no rate on the job.
+         *
+         * estTotal itself is deliberately left alone: it is the price that
+         * was agreed, and it is tax-INCLUSIVE. Changing the tag changes how
+         * that same total splits between revenue and tax, not what the
+         * customer owes. An owner who means to raise the price to cover
+         * newly added tax edits the quote total, which is a pricing decision
+         * the plugin has no business making for them.
+         */
+        function paintops_resync_job_estimate_tax(  int $job_id, ?float $rate = null  ) : void {
+            global $wpdb;
+            if ( $job_id <= 0 ) {
+                return;
+            }
+            // The caller passes the rate when it has just written it, since
+            // paintops_job_tax_rate() memoizes per request and would hand
+            // back the value from before the save.
+            $rate = ( $rate === null ? paintops_job_tax_rate( $job_id ) : max( 0, $rate ) );
+            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT estID, estTotal FROM %i WHERE jobID = %d", paintops_table( 'estimates' ), $job_id ) );
+            foreach ( (array) $rows as $row ) {
+                $total = (float) $row->estTotal;
+                $tax = ( $rate > 0 && $total > 0 ? (int) round( $total * $rate / (100 + $rate) ) : 0 );
+                $wpdb->update(
+                    paintops_table( 'estimates' ),
+                    [
+                        'estTax' => $tax,
+                    ],
+                    [
+                        'estID' => (int) $row->estID,
+                    ],
+                    ['%d'],
+                    ['%d']
+                );
+            }
+        }
+
+    }
+    if ( !function_exists( 'paintops_migrate_job_tax_tags' ) ) {
+        /**
+         * One-time move from "one global tax rate applied to every quote" to
+         * "tax is a per-job tag". Runs from paintops_maybe_upgrade_db()
+         * the first time a site loads a build that has the tax_rate column.
+         *
+         * The rule is that nothing about an existing install may change:
+         *
+         *  - A site that never set a rate has nothing to migrate. Every job
+         *    stays at rate 0 and the new per-job checkbox simply never
+         *    appears (there is no rate to offer), exactly the Florida case.
+         *
+         *  - A site that HAS a rate was taxing every quote, so every job
+         *    whose quote actually carried tax gets stamped with that rate,
+         *    and 'tax_default_on' is switched on so new jobs keep being
+         *    taxed. There has only ever been one global rate, so stamping
+         *    the current one onto those jobs restates their books exactly as
+         *    they already read.
+         *
+         * Jobs whose quote carried no tax (written before the rate was set,
+         * or with no quote at all) are deliberately left at 0 rather than
+         * back-dated into a rate they were never charged.
+         */
+        function paintops_migrate_job_tax_tags() : void {
+            global $wpdb;
+            if ( get_option( 'paintops_tax_tags_migrated' ) ) {
+                return;
+            }
+            $percent = paintops_tax_percent();
+            if ( $percent > 0 ) {
+                $rules = get_option( 'paintops_pricing_rules', [] );
+                if ( !is_array( $rules ) ) {
+                    $rules = [];
+                }
+                if ( !isset( $rules['tax_default_on'] ) ) {
+                    $rules['tax_default_on'] = 1;
+                    update_option( 'paintops_pricing_rules', $rules );
+                }
+                // Two steps rather than one UPDATE ... EXISTS: an aliased
+                // UPDATE is not portable across every storage engine this
+                // plugin runs on, and the id list is small enough to walk.
+                $taxed_ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT jobID FROM %i WHERE estTax > 0 AND jobID > 0", paintops_table( 'estimates' ) ) );
+                foreach ( array_chunk( array_map( 'intval', (array) $taxed_ids ), 200 ) as $chunk ) {
+                    $in = implode( ',', array_fill( 0, count( $chunk ), '%d' ) );
+                    $wpdb->query( $wpdb->prepare( "UPDATE %i SET tax_rate = %f, tax_label = %s WHERE tax_rate = 0 AND id IN ({$in})", array_merge( [paintops_table( 'jobs' ), $percent, paintops_tax_label()], $chunk ) ) );
+                }
+            }
+            update_option( 'paintops_tax_tags_migrated', 1 );
+        }
+
+    }
+    if ( !function_exists( 'paintops_revenue_sql' ) ) {
+        /**
+         * SQL for revenue net of tax, for the aggregate report queries
+         * that sum gross straight out of the database instead of walking
+         * jobs through paintops_job_financial_summary(). $gross_expr is any
+         * tax-INCLUSIVE money expression already in the query (a column, a
+         * COALESCE, a SUM argument); $jobs_alias is the cs_jobs alias that
+         * carries tax_rate. A job at rate 0 divides by 100 and yields the
+         * gross back unchanged, so this is safe to apply unconditionally.
+         */
+        function paintops_revenue_sql(  string $gross_expr, string $jobs_alias = 'j'  ) : string {
+            $a = preg_replace( '/[^a-z0-9_]/i', '', $jobs_alias );
+            return "({$gross_expr}) - ROUND(({$gross_expr}) * COALESCE({$a}.tax_rate, 0) / (100 + COALESCE({$a}.tax_rate, 0)), 2)";
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_sql' ) ) {
+        /** The tax half of paintops_revenue_sql(), same arguments. */
+        function paintops_tax_sql(  string $gross_expr, string $jobs_alias = 'j'  ) : string {
+            $a = preg_replace( '/[^a-z0-9_]/i', '', $jobs_alias );
+            return "ROUND(({$gross_expr}) * COALESCE({$a}.tax_rate, 0) / (100 + COALESCE({$a}.tax_rate, 0)), 2)";
         }
 
     }
@@ -3523,8 +4867,28 @@ if ( function_exists( 'paintops_fs' ) ) {
      * amount all call this instead of each re-implementing the threshold
      * percentages from Pricing Rules, so a customer can never be shown one
      * deposit figure and charged another.
+     *
+     * Two corrections, both 2026-09-16:
+     *
+     * 1. THE BASE IS REVENUE, NOT THE TAX-INCLUSIVE TOTAL. A deposit exists to
+     *    buy materials and hold the slot. Tax is collected for the taxing
+     *    authority and is owed when the work is billed, so financing it up
+     *    front with the customer's deposit is not what the deposit is for.
+     *    Callers pass the tax sitting inside $est_total as $tax_included
+     *    (cs_estimates.estTax); leaving it at 0 keeps the old behavior
+     *    exactly, which is what every untaxed job gets. The REMAINING figure
+     *    stays tax-inclusive, because the customer still owes the tax.
+     *
+     * 2. THE SCHEDULE IS MONOTONIC. The shipped defaults take 35% between
+     *    $1,000 and $4,000 but only 30% above it, so a $4,001 job asked for
+     *    $1,200 where a $3,999 job asked for $1,400: pricing the job $2 higher
+     *    took $200 less up front. A tier can now never collect less than the
+     *    tier below it would have collected at its own ceiling, so the deposit
+     *    only ever rises with the job. The percent reported back is the one
+     *    the amount actually represents, so the quote's "(30%)" never
+     *    contradicts its own dollar figure.
      */
-    function paintops_calculate_deposit(  float $est_total, string $payment_plan  ) : array {
+    function paintops_calculate_deposit(  float $est_total, string $payment_plan, float $tax_included = 0.0  ) : array {
         $pricing = paintops_pricing_rules();
         if ( $payment_plan === 'no_deposit' || $est_total <= 0 ) {
             return [
@@ -3532,21 +4896,39 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'percent'          => 0.0,
                 'amount'           => 0,
                 'remaining'        => max( 0, (int) round( $est_total ) ),
+                'base'             => max( 0.0, $est_total - max( 0.0, $tax_included ) ),
+                'tax_excluded'     => max( 0.0, $tax_included ),
             ];
         }
-        if ( $est_total > $pricing['deposit_high_threshold'] ) {
-            $percent = (float) $pricing['deposit_high_percent'];
-        } elseif ( $est_total > $pricing['deposit_mid_threshold'] ) {
-            $percent = (float) $pricing['deposit_mid_percent'];
+        // What the deposit is calculated on: the job itself, without the tax.
+        $base = max( 0.0, $est_total - max( 0.0, $tax_included ) );
+        $high_at = (float) $pricing['deposit_high_threshold'];
+        $high_pct = (float) $pricing['deposit_high_percent'];
+        $mid_at = (float) $pricing['deposit_mid_threshold'];
+        $mid_pct = (float) $pricing['deposit_mid_percent'];
+        if ( $base > $high_at ) {
+            $amount = ( $high_pct > 0 ? (int) round( $base * ($high_pct / 100) ) : 0 );
+            // Never less than the tier below would have taken at its ceiling.
+            if ( $mid_pct > 0 && $high_at > $mid_at ) {
+                $amount = max( $amount, (int) round( $high_at * ($mid_pct / 100) ) );
+            }
+        } elseif ( $base > $mid_at ) {
+            $amount = ( $mid_pct > 0 ? (int) round( $base * ($mid_pct / 100) ) : 0 );
         } else {
-            $percent = 0.0;
+            $amount = 0;
         }
-        $amount = ( $percent > 0 ? (int) round( $est_total * ($percent / 100) ) : 0 );
+        // A deposit can never exceed what the customer owes.
+        $amount = max( 0, min( $amount, (int) round( $est_total ) ) );
+        // Report the percent the amount actually is, so a clamped deposit
+        // does not print a rate that does not match its own dollar figure.
+        $percent = ( $base > 0 ? round( $amount / $base * 100, 2 ) : 0.0 );
         return [
             'requires_deposit' => $amount > 0,
             'percent'          => $percent,
             'amount'           => $amount,
             'remaining'        => (int) round( $est_total ) - $amount,
+            'base'             => $base,
+            'tax_excluded'     => max( 0.0, $tax_included ),
         ];
     }
 
@@ -3631,24 +5013,46 @@ if ( function_exists( 'paintops_fs' ) ) {
      * followed by every data row. Empty table still yields its header row so
      * the schema is visible. $table is a real table name from our own DB.
      */
+    /**
+     * fputcsv() with the escape argument stated.
+     *
+     * PHP 8.4 deprecates calling fputcsv() without $escape, and the notice
+     * is emitted INTO the stream, which for a download means the warning
+     * text lands inside the .csv the user opens. Stating it silences that
+     * and pins the behavior: '' (no backslash escaping) is both the value
+     * PHP is moving to and the one that produces standards-clean CSV, and
+     * it has been accepted since PHP 7.4, which is this plugin's floor.
+     *
+     * @param resource $handle
+     */
+    function paintops_fputcsv(  $handle, array $fields  ) : void {
+        fputcsv(
+            $handle,
+            $fields,
+            ',',
+            '"',
+            ''
+        );
+    }
+
     function paintops_backup_table_csv(  string $table  ) : string {
         global $wpdb;
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory php://temp stream for fputcsv; WP_Filesystem has no streaming CSV writer.
         $fh = fopen( 'php://temp', 'r+' );
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $table ), ARRAY_A );
         if ( !empty( $rows ) ) {
-            fputcsv( $fh, array_keys( $rows[0] ) );
+            paintops_fputcsv( $fh, array_keys( $rows[0] ) );
             foreach ( $rows as $row ) {
                 $out = [];
                 foreach ( $row as $val ) {
                     $out[] = ( $val === null ? '' : $val );
                 }
-                fputcsv( $fh, $out );
+                paintops_fputcsv( $fh, $out );
             }
         } else {
             $cols = $wpdb->get_col( $wpdb->prepare( "DESC %i", $table ), 0 );
             if ( !empty( $cols ) ) {
-                fputcsv( $fh, $cols );
+                paintops_fputcsv( $fh, $cols );
             }
         }
         rewind( $fh );
@@ -3811,6 +5215,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $charset = $wpdb->get_charset_collate();
         $calendar = paintops_table( 'calendar' );
         $estimates = paintops_table( 'estimates' );
+        $estimate_upsells = paintops_table( 'estimate_upsells' );
         $jobs = paintops_table( 'jobs' );
         $expenses = paintops_table( 'job_expenses' );
         $financials = paintops_table( 'job_financials' );
@@ -3825,8 +5230,21 @@ if ( function_exists( 'paintops_fs' ) ) {
         $job_invoices = paintops_table( 'job_invoices' );
         $comm_log = paintops_table( 'comm_log' );
         $business_expenses = paintops_table( 'business_expenses' );
+        $vendor_meta = paintops_table( 'vendor_meta' );
         dbDelta( "CREATE TABLE {$calendar} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        description TEXT NOT NULL,\n        name TEXT NOT NULL,\n        year INT(11) NOT NULL,\n        month INT(11) NOT NULL,\n        day INT(11) NOT NULL,\n        PRIMARY KEY (id)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$estimates} (\n        estID INT(11) NOT NULL AUTO_INCREMENT,\n        jobID INT(11) NOT NULL DEFAULT 0,\n        createdOn DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        createdBy INT(11) NOT NULL DEFAULT 0,\n        quoteTitle TEXT NOT NULL,\n        supplyDesc1 TEXT NOT NULL,\n        supplyDesc2 TEXT NOT NULL,\n        supplyDesc3 TEXT NOT NULL,\n        supplyDesc4 TEXT NOT NULL,\n        supplyDesc5 TEXT NOT NULL,\n        supplyCost1 INT(11) NOT NULL DEFAULT 0,\n        supplyCost2 INT(11) NOT NULL DEFAULT 0,\n        supplyCost3 INT(11) NOT NULL DEFAULT 0,\n        supplyCost4 INT(11) NOT NULL DEFAULT 0,\n        supplyCost5 INT(11) NOT NULL DEFAULT 0,\n        supplyExtra LONGTEXT NULL,\n        estDetails LONGTEXT NOT NULL,\n        estTotal INT(11) NOT NULL DEFAULT 0,\n        estTax INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        show_itemized TINYINT(1) NOT NULL DEFAULT 0,\n        status VARCHAR(30) NOT NULL DEFAULT 'draft',\n        accepted_date DATE NULL,\n        declined_date DATE NULL,\n        converted_to_job TINYINT(1) NOT NULL DEFAULT 0,\n        public_token VARCHAR(64) NULL,\n        deposit_paid TINYINT(1) NOT NULL DEFAULT 0,\n        deposit_paid_at DATETIME NULL,\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (estID),\n        KEY jobID (jobID),\n        KEY status (status),\n        KEY company_id (company_id),\n        KEY public_token (public_token)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$estimates} (\n        estID INT(11) NOT NULL AUTO_INCREMENT,\n        jobID INT(11) NOT NULL DEFAULT 0,\n        createdOn DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        createdBy INT(11) NOT NULL DEFAULT 0,\n        quoteTitle TEXT NOT NULL,\n        supplyDesc1 TEXT NOT NULL,\n        supplyDesc2 TEXT NOT NULL,\n        supplyDesc3 TEXT NOT NULL,\n        supplyDesc4 TEXT NOT NULL,\n        supplyDesc5 TEXT NOT NULL,\n        supplyCost1 INT(11) NOT NULL DEFAULT 0,\n        supplyCost2 INT(11) NOT NULL DEFAULT 0,\n        supplyCost3 INT(11) NOT NULL DEFAULT 0,\n        supplyCost4 INT(11) NOT NULL DEFAULT 0,\n        supplyCost5 INT(11) NOT NULL DEFAULT 0,\n        supplyExtra LONGTEXT NULL,\n        estDetails LONGTEXT NOT NULL,\n        estTotal INT(11) NOT NULL DEFAULT 0,\n        estTax INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        show_itemized TINYINT(1) NOT NULL DEFAULT 0,\n        status VARCHAR(30) NOT NULL DEFAULT 'draft',\n        accepted_date DATE NULL,\n        declined_date DATE NULL,\n        converted_to_job TINYINT(1) NOT NULL DEFAULT 0,\n        public_token VARCHAR(64) NULL,\n        deposit_paid TINYINT(1) NOT NULL DEFAULT 0,\n        deposit_paid_at DATETIME NULL,\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        upsell_accepted_total INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (estID),\n        KEY jobID (jobID),\n        KEY status (status),\n        KEY company_id (company_id),\n        KEY public_token (public_token)\n    ) {$charset};" );
+        // Optional add-ons offered ON a quote (2026-09-16). The homeowner who
+        // wants the living room and kitchen now, and is undecided about the
+        // bedrooms, gets the decided work as the quote and the rest as options
+        // they tick when they sign. One row per option, belonging to ONE
+        // estimate revision; a new revision copies them forward.
+        //
+        // price and cost are BOTH tax-exclusive whole currency units, the same
+        // convention as supplyCost1-5: price is what the customer pays for the
+        // add-on, cost is what it costs to do. Keeping cost here is what lets
+        // an accepted add-on land in the quote's cost basis as well as its
+        // revenue, so expected profit does not jump by the whole add-on price.
+        dbDelta( "CREATE TABLE {$estimate_upsells} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        estID INT(11) NOT NULL DEFAULT 0,\n        sort_order INT(11) NOT NULL DEFAULT 0,\n        title VARCHAR(190) NOT NULL DEFAULT '',\n        description TEXT NULL,\n        price INT(11) NOT NULL DEFAULT 0,\n        cost INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(1) NOT NULL DEFAULT 0,\n        accepted_at DATETIME NULL,\n        accepted_amount INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estID (estID)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceZip VARCHAR(10) NOT NULL DEFAULT '',\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$financials} (\n        job_id BIGINT UNSIGNED NOT NULL,\n        gross_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        other_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        updated_by BIGINT UNSIGNED NULL,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        PRIMARY KEY (job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_date DATE NULL,\n        vendor VARCHAR(150) NOT NULL DEFAULT '',\n        category VARCHAR(80) NOT NULL DEFAULT 'Materials',\n        description TEXT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_date (expense_date)\n    ) {$charset};" );
@@ -3840,7 +5258,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // logged automatically (see paintops_mark_deposit_paid() in
         // customer-payments.php), letting a webhook retry recognize a payment
         // it already logged instead of double-counting it.
-        dbDelta( "CREATE TABLE {$payments} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        payment_date DATE NOT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        method VARCHAR(20) NOT NULL DEFAULT 'Cash',\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY payment_date (payment_date)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$payments} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        payment_date DATE NOT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        method VARCHAR(20) NOT NULL DEFAULT 'Cash',\n        note VARCHAR(190) NULL,\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY payment_date (payment_date)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$timeoff} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        user_id TEXT NOT NULL,\n        day INT(11) NOT NULL,\n        month INT(11) NOT NULL,\n        year INT(11) NOT NULL,\n        daysOff INT(11) NOT NULL DEFAULT 1,\n        isRepeat TINYINT(4) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id)\n    ) {$charset};" );
         // Customers are stored here as data records only, never as WP user
         // accounts. Earlier code (create_customer_user_if_needed(), now
@@ -3893,13 +5311,32 @@ if ( function_exists( 'paintops_fs' ) ) {
         // follow up, and when?". Written by paintops_log_communication();
         // read by paintops_get_job_communications() (staff-only box on the
         // job view). Deliberately plain, no statuses, no editing.
-        dbDelta( "CREATE TABLE {$comm_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        estimate_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        invoice_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        comm_type VARCHAR(40) NOT NULL DEFAULT '',\n        recipient VARCHAR(191) NOT NULL DEFAULT '',\n        subject VARCHAR(255) NOT NULL DEFAULT '',\n        sent_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        sent_at DATETIME NOT NULL,\n        PRIMARY KEY  (id),\n        KEY job_id (job_id)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$comm_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        estimate_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        invoice_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        comm_type VARCHAR(40) NOT NULL DEFAULT '',\n        recipient VARCHAR(191) NOT NULL DEFAULT '',\n        subject VARCHAR(255) NOT NULL DEFAULT '',\n        sent_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        sent_at DATETIME NOT NULL,\n        direction VARCHAR(3) NOT NULL DEFAULT 'out',\n        note TEXT NULL,\n        occurred_at DATETIME NULL,\n        entry_source VARCHAR(10) NOT NULL DEFAULT 'system',\n        edited_at DATETIME NULL,\n        edited_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        PRIMARY KEY  (id),\n        KEY job_id (job_id),\n        KEY occurred_at (occurred_at)\n    ) {$charset};" );
         // Business / overhead expenses (Pro), general operating costs that
         // aren't a job cost or a vehicle cost (marketing, supplies, software,
         // meals, events) plus capital assets (is_asset=1) for the accountant's
         // depreciation. Not job-costed; owner/admin only. Receipt image is a WP
         // attachment id (same pattern as the vehicle log).
         dbDelta( "CREATE TABLE {$business_expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        expense_date DATE NULL,\n        category VARCHAR(80) NOT NULL DEFAULT 'Other',\n        vendor VARCHAR(191) NOT NULL DEFAULT '',\n        amount_cents BIGINT NOT NULL DEFAULT 0,\n        is_asset TINYINT(1) NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NULL,\n        notes TEXT NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY expense_date (expense_date),\n        KEY is_asset (is_asset)\n    ) {$charset};" );
+        // Vendor settings for the 1099 / vendor spend rollup (Pro, 2026-09-17).
+        // The vendor NAME is free text on job receipts and on overhead
+        // expenses, and it stays that way, this table holds only what the
+        // owner has DECIDED about a vendor, keyed by the normalized name
+        // (paintops_vendor_key(): lowercased, whitespace collapsed), so
+        // "Sherwin Williams" and "sherwin  williams" are one row without
+        // anyone touching the receipts.
+        //
+        //   display_name  how to print it, the best-cased spelling seen
+        //   merged_into   another vendor_key this folds into ('' = itself).
+        //                 This is the MANUAL merge, for the cases casing
+        //                 cannot catch ("Sherwin-Williams" vs "Sherwin
+        //                 Williams"). Chains are resolved with a cycle guard.
+        //   tax_status    0 undecided, 1 track for 1099, 2 do not track.
+        //                 Undecided is a real state on purpose: a vendor over
+        //                 the threshold that nobody has ruled on is exactly
+        //                 what the report needs to surface, and defaulting it
+        //                 either way would hide it.
+        dbDelta( "CREATE TABLE {$vendor_meta} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        vendor_key VARCHAR(191) NOT NULL DEFAULT '',\n        display_name VARCHAR(191) NOT NULL DEFAULT '',\n        merged_into VARCHAR(191) NOT NULL DEFAULT '',\n        tax_status TINYINT(1) NOT NULL DEFAULT 0,\n        updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        UNIQUE KEY vendor_key (vendor_key),\n        KEY merged_into (merged_into)\n    ) {$charset};" );
         // Crews (2026-07-19, v1.0.105, "lightweight crews", Mike's pick):
         // a crew is a named, colored GROUP of workers used to bulk-fill the
         // job form's worker checkboxes and to filter/report. member_ids uses
@@ -3938,6 +5375,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( function_exists( 'paintops_migrate_retired_themes' ) ) {
             paintops_migrate_retired_themes();
         }
+        paintops_migrate_1099_threshold();
         update_option( 'paintops_db_version', PAINTOPS_VERSION );
     }
 
@@ -4118,13 +5556,70 @@ if ( function_exists( 'paintops_fs' ) ) {
             'review_dismissed'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN review_dismissed TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'notified_worker_ids'  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN notified_worker_ids TEXT NULL", $jobs ),
             'crew_id'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN crew_id BIGINT UNSIGNED NOT NULL DEFAULT 0", $jobs ),
+            'tax_rate'             => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN tax_rate DECIMAL(7,4) NOT NULL DEFAULT 0.0000", $jobs ),
+            'tax_label'            => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN tax_label VARCHAR(60) NOT NULL DEFAULT ''", $jobs ),
         ];
+        // A refund is a NEGATIVE row in the payments log (see the Payments
+        // section of paintops_render_job_financial_box()), which is what makes
+        // every existing consumer correct for free: they all SUM(amount), so a
+        // refund reduces what was collected, re-opens the remaining balance,
+        // clears Paid in Full, puts the job back on the receivables list, and
+        // reduces the year's income and the tax inside it, with no separate
+        // ledger to keep in step. The one thing the table could not carry was
+        // WHY, so this column does. It doubles as a memo on an ordinary
+        // payment ("check #4021"). Nullable, so it is a no-op for every row
+        // already logged.
+        $upsell_columns = [
+            'accepted_amount' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_amount INT(11) NOT NULL DEFAULT 0", paintops_table( 'estimate_upsells' ) ),
+        ];
+        foreach ( $upsell_columns as $column => $sql ) {
+            if ( !$column_exists( paintops_table( 'estimate_upsells' ), $column ) ) {
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built with $wpdb->prepare() and a %i identifier above
+                $wpdb->query( $sql );
+            }
+        }
+        $payment_columns = [
+            'note' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN note VARCHAR(190) NULL", paintops_table( 'job_payments' ) ),
+        ];
+        foreach ( $payment_columns as $column => $sql ) {
+            if ( !$column_exists( paintops_table( 'job_payments' ), $column ) ) {
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built with $wpdb->prepare() and a %i identifier above
+                $wpdb->query( $sql );
+            }
+        }
+        // One-time casing repair (2026-09-16). Rows written before the method
+        // allowlist existed could hold "check" or "cash", which the Financials
+        // dropdown could not match, so re-saving the form rewrote them to the
+        // first option. The renderer and the save handler now compare
+        // case-insensitively (paintops_normalize_payment_method), and this
+        // brings the stored data up to the same canonical casing so the log
+        // reads consistently. Values that are not ours at all, such as the
+        // dashboard's "Marked as paid", are left exactly as they are.
+        if ( !get_option( 'paintops_payment_methods_normalized' ) ) {
+            // No "AND method <> 'Check'" guard here, deliberately. MySQL's
+            // default collation is case-INSENSITIVE, so that comparison reads
+            // 'check' as equal to 'Check' and excludes exactly the rows this
+            // is meant to fix. (The harness's SQLite layer emulates the same
+            // collation and showed the same zero-row result.) Rewriting a row
+            // that is already canonical is a harmless no-op, so the repair
+            // just writes the canonical value to every case-variant match.
+            foreach ( paintops_payment_methods() as $paintops_pm ) {
+                $wpdb->query( $wpdb->prepare(
+                    "UPDATE %i SET method = %s WHERE LOWER(method) = %s",
+                    paintops_table( 'job_payments' ),
+                    $paintops_pm,
+                    strtolower( $paintops_pm )
+                ) );
+            }
+            update_option( 'paintops_payment_methods_normalized', 1 );
+        }
         foreach ( $job_columns as $column => $sql ) {
             if ( !$column_exists( $jobs, $column ) ) {
                 // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
                 $wpdb->query( $sql );
             }
         }
+        paintops_migrate_job_tax_tags();
         if ( $column_exists( $jobs, 'customer_id' ) ) {
             $customer_id_index_exists = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $jobs, 'customer_id' ) );
             if ( !$customer_id_index_exists ) {
@@ -4149,6 +5644,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'stripe_checkout_session_id' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN stripe_checkout_session_id VARCHAR(120) NULL", $estimates ),
             'company_id'                 => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN company_id BIGINT UNSIGNED NOT NULL DEFAULT 1", $estimates ),
             'show_itemized'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN show_itemized TINYINT(1) NOT NULL DEFAULT 0", $estimates ),
+            'upsell_accepted_total'      => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN upsell_accepted_total INT(11) NOT NULL DEFAULT 0", $estimates ),
             'scope_notes'                => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scope_notes TEXT NULL", $estimates ),
             'viewed_at'                  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN viewed_at DATETIME NULL", $estimates ),
             'view_count'                 => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN view_count INT(11) NOT NULL DEFAULT 0", $estimates ),
@@ -4193,6 +5689,44 @@ if ( function_exists( 'paintops_fs' ) ) {
         ];
         foreach ( $photo_columns as $column => $sql ) {
             if ( !$column_exists( $photos, $column ) ) {
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
+                $wpdb->query( $sql );
+            }
+        }
+        // Communications log, opened up from "what the platform emailed" to
+        // "every way this business talked to this customer" (Mike
+        // 2026-09-17). Every column is additive and every default keeps an
+        // existing row reading exactly as it always has:
+        //
+        //   direction     'out' by default, because every row written before
+        //                 this was something the business sent. 'in' is only
+        //                 ever set by a hand-written entry.
+        //   entry_source  'system' by default for the same reason. This is
+        //                 the column that decides whether a row can be
+        //                 edited, so it is stored rather than inferred from
+        //                 the comm_type prefix: a record whose editability
+        //                 depends on string matching is a record waiting to
+        //                 be wrong.
+        //   occurred_at   WHEN THE CONTACT HAPPENED, which is not sent_at.
+        //                 sent_at is when the row was written, and for a
+        //                 phone call remembered on Friday afternoon those
+        //                 are different days. NULL on every existing row and
+        //                 read with a COALESCE back to sent_at, so nothing
+        //                 already logged moves.
+        //   edited_at /   Stamped when a hand-written entry is corrected, so
+        //   edited_by     the page can say a row was edited and by whom
+        //                 rather than quietly presenting the new version.
+        $comm_log = paintops_table( 'comm_log' );
+        $comm_columns = [
+            'direction'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN direction VARCHAR(3) NOT NULL DEFAULT 'out'", $comm_log ),
+            'note'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN note TEXT NULL", $comm_log ),
+            'occurred_at'  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN occurred_at DATETIME NULL", $comm_log ),
+            'entry_source' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN entry_source VARCHAR(10) NOT NULL DEFAULT 'system'", $comm_log ),
+            'edited_at'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN edited_at DATETIME NULL", $comm_log ),
+            'edited_by'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN edited_by BIGINT UNSIGNED NOT NULL DEFAULT 0", $comm_log ),
+        ];
+        foreach ( $comm_columns as $column => $sql ) {
+            if ( !$column_exists( $comm_log, $column ) ) {
                 // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
                 $wpdb->query( $sql );
             }
@@ -4301,6 +5835,9 @@ if ( function_exists( 'paintops_fs' ) ) {
         // against that specific job.
         if ( isset( $_GET['vehicle'] ) ) {
             return ( isset( $_GET['vjob'] ) && (int) $_GET['vjob'] > 0 ? 'Log Vehicle Expense' : 'Vehicle Log' );
+        }
+        if ( isset( $_GET['jobPulse'] ) ) {
+            return 'Job Pulse';
         }
         if ( isset( $_GET['jobFinancials'] ) ) {
             return 'Job Financials';
@@ -4640,8 +6177,13 @@ if ( function_exists( 'paintops_fs' ) ) {
             ] );
         }
         if ( $pro && function_exists( 'paintops_user_can_view_financials' ) && paintops_user_can_view_financials() ) {
+            // The overhead FORM, not the Expenses ledger (2026-09-20). This URL
+            // is what both the chooser card and the single-destination shortcut
+            // below use, so an owner whose only door is overhead lands on a form
+            // rather than on a list with a button on it.
             $out['business'] = paintops_admin_url( [
-                'expenses' => 1,
+                'newReceipt' => 1,
+                'type'       => 'business',
             ] );
         }
         // The job list is what decides whether the job door exists at all, and it
@@ -4678,6 +6220,15 @@ if ( function_exists( 'paintops_fs' ) ) {
      */
     function paintops_maybe_skip_receipt_chooser() : void {
         if ( is_admin() || empty( $_GET['newReceipt'] ) || !paintops_is_app_page_request() ) {
+            return;
+        }
+        // A request that already names its destination has made the choice, so
+        // there is nothing to skip. THIS IS LOAD-BEARING: since 2026-09-20 the
+        // business destination is itself a ?newReceipt= URL, so without this the
+        // shortcut would redirect an overhead-only owner to a URL that re-enters
+        // this same function and redirects again, forever.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: which screen of this route was asked for
+        if ( !empty( $_GET['type'] ) ) {
             return;
         }
         $dest = paintops_receipt_destinations();
@@ -4783,6 +6334,73 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     add_action( 'template_redirect', 'paintops_handle_update_dismiss', 1 );
+    /**
+     * The Complete / Not Complete pill on the job view, handled BEFORE any
+     * output (2026-09-16).
+     *
+     * This lived inside the shortcode, which is too late: the app canvas
+     * renders on template_redirect priority 5 and has already sent output by
+     * the time the shortcode runs, so the `wp_safe_redirect()` after the
+     * write could never fire. Reproduced exactly: the toggle DID flip the job
+     * and stamp the completion date, then emitted two "Cannot modify header
+     * information" warnings and returned a truncated 200 with no closing
+     * </html> and no success notice. The owner saw a broken page and had to
+     * guess whether the click had worked.
+     *
+     * Moving it to priority 1 is the same fix, and the same pattern, as
+     * paintops_handle_update_dismiss() above: do the write while headers are
+     * still open, then redirect to a clean URL. That redirect is not cosmetic,
+     * it is what stops a refresh or a back button from re-firing the toggle
+     * and flipping the job straight back (Mike's stale-state report, 1.0.273).
+     *
+     * Every guard the in-shortcode version had is kept and in the same order:
+     * app page, staff, nonce bound to this job id, jobs only (never a quote).
+     */
+    function paintops_handle_complete_toggle() : void {
+        if ( is_admin() || !paintops_is_app_page_request() || empty( $_POST['paintopsToggleComplete'] ) ) {
+            return;
+        }
+        if ( !function_exists( 'paintops_user_can_manage' ) || !paintops_user_can_manage() ) {
+            return;
+        }
+        $job_id = ( isset( $_GET['viewEid'] ) ? (int) $_GET['viewEid'] : 0 );
+        if ( $job_id <= 0 ) {
+            return;
+        }
+        $nonce = sanitize_text_field( wp_unslash( (string) ($_POST['paintops_toggle_nonce'] ?? '') ) );
+        if ( !wp_verify_nonce( $nonce, 'paintops_toggle_complete_' . $job_id ) ) {
+            return;
+        }
+        global $wpdb;
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT id, jobType, completed FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), $job_id ) );
+        if ( !$row || (int) $row->jobType !== 2 ) {
+            return;
+        }
+        $new = ( (int) $row->completed === 1 ? 0 : 1 );
+        $wpdb->update(
+            paintops_table( 'jobs' ),
+            [
+                'completed' => $new,
+            ],
+            [
+                'id' => $job_id,
+            ],
+            ['%d'],
+            ['%d']
+        );
+        // Stamps on completion, clears on un-completion, so the date can never
+        // describe a job that is open again. Single writer, see the function.
+        if ( function_exists( 'paintops_set_job_completion_date' ) ) {
+            paintops_set_job_completion_date( $job_id, $new === 1 );
+        }
+        wp_safe_redirect( paintops_admin_url( [
+            'viewEid'         => $job_id,
+            'completeToggled' => ( $new === 1 ? 'yes' : 'no' ),
+        ] ) );
+        exit;
+    }
+
+    add_action( 'template_redirect', 'paintops_handle_complete_toggle', 1 );
     /**
      * "This site is not receiving updates." Shown in the app when the premium
      * build is running without an active license, which is the one failure mode
@@ -4891,7 +6509,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '<div class="po-update-banner" role="status">';
         echo '<span class="po-update-mark" aria-hidden="true">&uarr;</span>';
         echo '<div class="po-update-text"><strong>PaintClarity ' . esc_html( $new ) . ' is available.</strong> ';
-        echo 'This site is running ' . esc_html( PAINTOPS_VERSION ) . '.</div>';
+        echo 'This site is running PaintClarity ' . esc_html( paintops_edition_label() ) . ' ' . esc_html( PAINTOPS_VERSION ) . '.</div>';
         echo '<a class="po-update-go" href="' . esc_url( paintops_update_now_url() ) . '">Update now</a>';
         if ( paintops_auto_updates_supported() && !paintops_auto_updates_enabled() ) {
             echo '<a class="po-update-alt" href="' . esc_url( $settings_url ) . '">Update automatically from now on</a>';
@@ -5854,7 +7472,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             $upd_stat,
             $po_upd_blocked || $po_pending_update !== ''
         );
-        echo '<p class="description">PaintClarity is on version <strong>' . esc_html( PAINTOPS_VERSION ) . '</strong>. Updates carry fixes, new features, and WordPress compatibility work.</p>';
+        echo '<p class="description">This is <strong>PaintClarity ' . esc_html( paintops_edition_label() ) . '</strong> on version <strong>' . esc_html( PAINTOPS_VERSION ) . '</strong>. Updates carry fixes, new features, and WordPress compatibility work.</p>';
         if ( $po_upd_blocked ) {
             echo '<div class="paintops-settings-info" style="border-left-color:#a94442;background:#fdecea;color:#8a1f1a;">';
             echo '<strong>This site is not receiving updates.</strong> It is running PaintClarity Pro without an active license. ';
@@ -6002,1341 +7620,6 @@ if ( function_exists( 'paintops_fs' ) ) {
         echo '</form>';
         $close_entry();
         echo '</div></details>';
-    }
-
-    function paintops_render_settings_page() : void {
-        if ( !current_user_can( 'manage_options' ) ) {
-            wp_die( esc_html__( 'You do not have permission to manage PaintClarity settings.', 'paintops' ) );
-        }
-        if ( isset( $_POST['paintops_recreate_page'] ) && check_admin_referer( 'paintops_recreate_page_action' ) ) {
-            delete_option( 'paintops_app_page_id' );
-            $page_id = paintops_get_app_page_id();
-            echo '<div class="notice notice-success"><p>PaintClarity app page checked. Page ID: ' . esc_html( (string) $page_id ) . '</p></div>';
-        }
-        if ( isset( $_POST['paintops_save_maps_key'] ) && check_admin_referer( 'paintops_save_maps_key_action' ) ) {
-            update_option( 'paintops_maps_api_key', sanitize_text_field( wp_unslash( $_POST['paintops_maps_api_key'] ?? '' ) ) );
-            echo '<div class="notice notice-success"><p>Maps API key saved.</p></div>';
-        }
-        if ( isset( $_POST['paintops_regen_token'] ) && check_admin_referer( 'paintops_regen_token_action' ) ) {
-            update_option( 'paintops_notif_token', wp_generate_password( 32, false, false ) );
-            echo '<div class="notice notice-success"><p>Notification trigger token regenerated. Update any external cron/uptime pinger with the new URL below.</p></div>';
-        }
-        if ( isset( $_POST['paintops_save_notifications_enabled'] ) && check_admin_referer( 'paintops_save_notifications_enabled_action' ) ) {
-            update_option( 'paintops_notifications_enabled', ( !empty( $_POST['notifications_enabled'] ) ? '1' : '0' ) );
-            echo '<div class="notice notice-success"><p>Job Notification setting saved.</p></div>';
-        }
-        if ( isset( $_POST['paintops_save_auto_updates'] ) && check_admin_referer( 'paintops_save_auto_updates_action' ) ) {
-            // Second capability check on top of the page-level manage_options
-            // gate: writing core's auto-update list is an update_plugins
-            // action, and on multisite that is a super admin only power.
-            if ( !current_user_can( 'update_plugins' ) ) {
-                echo '<div class="notice notice-error"><p>You do not have permission to change update settings on this site.</p></div>';
-            } else {
-                $po_auto_on = !empty( $_POST['paintops_auto_updates'] );
-                paintops_set_auto_updates( $po_auto_on );
-                echo '<div class="notice notice-success"><p>' . (( $po_auto_on ? 'PaintClarity will now install its own updates automatically.' : 'Automatic updates for PaintClarity are off. You will need to update manually.' )) . '</p></div>';
-            }
-        }
-        if ( isset( $_POST['paintops_save_appearance'] ) && check_admin_referer( 'paintops_save_appearance_action' ) ) {
-            // One combined handler for the merged Appearance section: theme +
-            // navigation + app page display, one form and one Save button
-            // (2026-07-19, Mike's request; replaced the three separate
-            // paintops_save_app_theme / paintops_save_nav_style /
-            // paintops_save_app_chrome handlers). Each group only updates when
-            // its field is present in the POST, so a subsection that did not
-            // render (function_exists guard) can never reset its options.
-            if ( isset( $_POST['paintops_app_theme'] ) ) {
-                $theme_input = sanitize_key( wp_unslash( $_POST['paintops_app_theme'] ) );
-                if ( !function_exists( 'paintops_app_themes' ) || !isset( paintops_app_themes()[$theme_input] ) ) {
-                    $theme_input = 'seaside';
-                }
-                update_option( 'paintops_app_theme', $theme_input );
-            }
-            if ( isset( $_POST['paintops_nav_fields'] ) ) {
-                // The checkboxes are absent from POST when unchecked, so they
-                // are keyed off this hidden marker field (always posted when
-                // the Navigation subsection rendered). The old menu-style
-                // radios are gone (Pills/Tabs retired 2026-07-19, unified app
-                // bar).
-                update_option( 'paintops_nav_sticky', ( !empty( $_POST['paintops_nav_sticky'] ) ? '1' : '0' ) );
-                update_option( 'paintops_hide_admin_bar', ( !empty( $_POST['paintops_hide_admin_bar'] ) ? '1' : '0' ) );
-                update_option( 'paintops_app_shell', ( !empty( $_POST['paintops_app_shell'] ) ? '1' : '0' ) );
-            }
-            if ( isset( $_POST['paintops_app_chrome_mode'] ) ) {
-                // Two values since 2026-07-19 ('all' retired): show on mobile
-                // ('off') or hide on mobile ('mobile'). Desktop always shows
-                // the theme chrome.
-                $chrome_in = sanitize_key( wp_unslash( $_POST['paintops_app_chrome_mode'] ) );
-                if ( !in_array( $chrome_in, ['off', 'mobile'], true ) ) {
-                    $chrome_in = 'off';
-                }
-                update_option( 'paintops_app_chrome_mode', $chrome_in );
-            }
-            if ( isset( $_POST['paintops_app_chrome_desktop'] ) ) {
-                $chrome_desk_in = sanitize_key( wp_unslash( $_POST['paintops_app_chrome_desktop'] ) );
-                if ( !in_array( $chrome_desk_in, ['show', 'hide'], true ) ) {
-                    $chrome_desk_in = 'show';
-                }
-                update_option( 'paintops_app_chrome_desktop', $chrome_desk_in );
-            }
-            echo '<div class="notice notice-success"><p>Appearance settings saved.</p></div>';
-        }
-        if ( isset( $_POST['paintops_holiday_action'] ) && check_admin_referer( 'paintops_save_holidays_action' ) ) {
-            // Start from the current effective list (this seeds the defaults into
-            // the option the first time the admin adds/removes anything).
-            $holidays = ( function_exists( 'paintops_calendar_holidays' ) ? paintops_calendar_holidays() : [] );
-            $action = sanitize_key( (string) ($_POST['paintops_holiday_action'] ?? '') );
-            if ( $action === 'add' ) {
-                $label = sanitize_text_field( wp_unslash( (string) ($_POST['holiday_label'] ?? '') ) );
-                $type = ( sanitize_key( (string) ($_POST['holiday_type'] ?? 'fixed') ) === 'float' ? 'float' : 'fixed' );
-                if ( $label === '' ) {
-                    echo '<div class="notice notice-error"><p>Enter a label for the holiday.</p></div>';
-                } elseif ( $type === 'float' ) {
-                    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-                    $m = (int) ($_POST['holiday_fmonth'] ?? 0);
-                    $week = sanitize_key( (string) ($_POST['holiday_week'] ?? '') );
-                    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- accepted only if in_array() matches a fixed weekday name below
-                    $weekday = (string) ($_POST['holiday_weekday'] ?? '');
-                    if ( $m >= 1 && $m <= 12 && in_array( $week, paintops_holiday_week_ordinals(), true ) && in_array( $weekday, paintops_holiday_weekday_names(), true ) ) {
-                        $holidays[] = [
-                            'type'    => 'float',
-                            'month'   => $m,
-                            'week'    => $week,
-                            'weekday' => $weekday,
-                            'label'   => $label,
-                        ];
-                        update_option( 'paintops_calendar_holidays', array_values( $holidays ) );
-                        echo '<div class="notice notice-success"><p>Holiday added.</p></div>';
-                    } else {
-                        echo '<div class="notice notice-error"><p>Pick a week, weekday, and month for the repeating rule.</p></div>';
-                    }
-                } else {
-                    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-                    $m = (int) ($_POST['holiday_month'] ?? 0);
-                    // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-                    $d = (int) ($_POST['holiday_day'] ?? 0);
-                    if ( $m >= 1 && $m <= 12 && $d >= 1 ) {
-                        // Clamp the day to the chosen month's length (2024 is a leap
-                        // year so February allows 29), so e.g. "Feb 31" can't be saved.
-                        $maxDay = (int) date( 't', mktime(
-                            0,
-                            0,
-                            0,
-                            $m,
-                            1,
-                            2024
-                        ) );
-                        if ( $d > $maxDay ) {
-                            $d = $maxDay;
-                        }
-                        $holidays[] = [
-                            'type'  => 'fixed',
-                            'month' => $m,
-                            'day'   => $d,
-                            'label' => $label,
-                        ];
-                        update_option( 'paintops_calendar_holidays', array_values( $holidays ) );
-                        echo '<div class="notice notice-success"><p>Holiday added.</p></div>';
-                    } else {
-                        echo '<div class="notice notice-error"><p>Pick a month and day.</p></div>';
-                    }
-                }
-            } elseif ( $action === 'preset' ) {
-                $key = sanitize_key( (string) ($_POST['holiday_preset'] ?? '') );
-                $presets = paintops_us_holiday_presets();
-                if ( isset( $presets[$key] ) ) {
-                    $new = $presets[$key];
-                    // Skip if a holiday with the same label is already present, so
-                    // clicking a preset twice doesn't duplicate it.
-                    $exists = false;
-                    foreach ( $holidays as $h ) {
-                        if ( strcasecmp( (string) $h['label'], (string) $new['label'] ) === 0 ) {
-                            $exists = true;
-                            break;
-                        }
-                    }
-                    if ( $exists ) {
-                        echo '<div class="notice notice-info"><p>' . esc_html( $new['label'] ) . ' is already in the list.</p></div>';
-                    } else {
-                        $holidays[] = $new;
-                        update_option( 'paintops_calendar_holidays', array_values( $holidays ) );
-                        echo '<div class="notice notice-success"><p>Added ' . esc_html( $new['label'] ) . '.</p></div>';
-                    }
-                }
-            } elseif ( $action === 'remove' ) {
-                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-                $idx = (int) ($_POST['holiday_index'] ?? -1);
-                if ( isset( $holidays[$idx] ) ) {
-                    array_splice( $holidays, $idx, 1 );
-                    update_option( 'paintops_calendar_holidays', array_values( $holidays ) );
-                    echo '<div class="notice notice-success"><p>Holiday removed.</p></div>';
-                }
-            }
-        }
-        $test_email_result = null;
-        if ( isset( $_POST['paintops_send_test_email'] ) && check_admin_referer( 'paintops_send_test_email_action' ) ) {
-            $test_email_result = paintops_send_test_email();
-        }
-        // Stripe and OpenAI key saves, premium build only.
-        if ( function_exists( 'paintops_handle_pro_settings_saves' ) ) {
-            paintops_handle_pro_settings_saves();
-        }
-        $page_id = paintops_get_app_page_id();
-        $app_url = esc_url( paintops_app_url() );
-        $last_error = get_option( 'paintops_app_page_last_error', '' );
-        echo '<div class="wrap paintops-admin-wrap">';
-        echo '<h1>PaintClarity Settings</h1>';
-        echo '<p class="description">Click a section below to open it.</p>';
-        paintops_echo_settings_accordion_styles();
-        // Setup Health: one consolidated, status-driven board at the very top,
-        // folding in what used to be the separate App Page, Date & Time,
-        // Security (HTTPS), Offline, Google Maps, Job Notification, and Email
-        // Deliverability sections. Same POST fields + nonces, so the save
-        // handlers above are unchanged. (Stripe and AI keep their own sections.)
-        paintops_render_setup_health_section(
-            (int) $page_id,
-            $app_url,
-            (string) $last_error,
-            $test_email_result
-        );
-        // Appearance: the app theme library (see includes/app-themes.php) PLUS
-        // the Navigation style and App Page Display choices, folded into this
-        // one section with a single Save button (2026-07-19, Mike's request;
-        // they are all "how the app looks" settings). Any nav style works with
-        // any theme. See paintops_render_app_nav() (manage-jobs.php) and
-        // paintops_app_chrome_mode()/paintops_render_app_canvas_if_hidden().
-        // Theme picker stays radio cards with color swatches rather than a bare
-        // dropdown, so an admin can see roughly what they're picking.
-        $app_themes = ( function_exists( 'paintops_app_themes' ) ? paintops_app_themes() : [] );
-        $active_theme = ( function_exists( 'paintops_app_theme' ) ? paintops_app_theme() : 'classic' );
-        $nav_sticky = ( function_exists( 'paintops_nav_sticky' ) ? paintops_nav_sticky() : false );
-        $chrome_mode = paintops_app_chrome_mode();
-        $appearance_meta = [];
-        if ( $app_themes ) {
-            $appearance_meta[] = $app_themes[$active_theme]['label'] ?? ucfirst( $active_theme );
-        }
-        $appearance_meta[] = 'App bar' . (( $nav_sticky ? ' (sticky)' : '' ));
-        $appearance_meta[] = ( $chrome_mode === 'mobile' ? 'full screen on mobile' : 'header shown' );
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Appearance' . paintops_settings_summary_right( esc_html( implode( ', ', $appearance_meta ) ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">How the app looks for everyone on the team: color theme, menu style, and whether your site\'s header and footer wrap the app page. Customer-facing quote pages keep their own clean look and are not affected.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_appearance_action' );
-        if ( $app_themes ) {
-            echo '<h3 style="margin:18px 0 4px;">Theme</h3>';
-            echo '<p class="description">The app\'s color scheme and styling, applies to the whole PaintClarity app (nav, cards, forms, Job Board).</p>';
-            echo '<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;">';
-            foreach ( $app_themes as $theme_key => $theme_def ) {
-                $vars = (array) ($theme_def['vars'] ?? []);
-                // Swatch strip: nav bar, accent, card surface, page/tile
-                // surface, enough to convey the personality at a glance.
-                // Classic's accent var references --nv-primary-accent, which
-                // has no value in wp-admin, so show its fallback color.
-                $swatches = [
-                    $vars['--po-nav-bg'] ?? '#4682B4',
-                    $vars['--po-accent'] ?? '#4682B4',
-                    $vars['--po-card-bg'] ?? '#fff',
-                    $vars['--po-tile-bg'] ?? '#fafbfc'
-                ];
-                foreach ( $swatches as $i => $sw ) {
-                    if ( strpos( $sw, 'var(' ) === 0 ) {
-                        $swatches[$i] = '#4682B4';
-                    }
-                }
-                $checked = ( $theme_key === $active_theme ? ' checked' : '' );
-                $border = ( $theme_key === $active_theme ? '2px solid #4682B4' : '1px solid #ccd0d4' );
-                echo wp_kses( '<label style="border:' . esc_attr( $border ) . ';border-radius:8px;padding:12px 14px;cursor:pointer;min-width:220px;max-width:280px;background:#fff;color:#3c434a;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-                echo wp_kses( '<input type="radio" name="paintops_app_theme" value="' . esc_attr( $theme_key ) . '"' . $checked . ' style="margin-right:6px;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-                echo '<strong>' . esc_html( $theme_def['label'] ?? ucfirst( $theme_key ) ) . '</strong>';
-                echo '<span style="display:flex;gap:4px;margin:8px 0 6px;">';
-                foreach ( $swatches as $sw ) {
-                    echo '<span style="display:inline-block;width:34px;height:18px;border-radius:3px;border:1px solid rgba(0,0,0,.15);background:' . esc_attr( $sw ) . ';"></span>';
-                }
-                echo '</span>';
-                echo '<span class="description" style="display:block;font-size:12px;">' . esc_html( $theme_def['description'] ?? '' ) . '</span>';
-                echo '</label>';
-            }
-            echo '</div>';
-        }
-        // Navigation subsection (same form). The Pills/Tabs menu-style radios
-        // are gone (retired 2026-07-19): the app now has ONE navigation, an
-        // app-style bar, fixed to the bottom on phones (Jobs, a raised center
-        // New Request, and More) and shown as a matching bar at the top on
-        // larger screens. Only the sticky preference remains.
-        if ( function_exists( 'paintops_nav_sticky' ) ) {
-            echo '<h3 style="margin:22px 0 4px;">Navigation</h3>';
-            echo '<p class="description">The app uses one unified menu bar: fixed to the bottom on phones (Jobs, New Request, and More), and the same style across the top on larger screens.</p>';
-            echo '<input type="hidden" name="paintops_nav_fields" value="1">';
-            echo '<table class="form-table" role="presentation">';
-            echo '<tr><th scope="row">Sticky</th><td>';
-            echo '<p><label><input type="checkbox" name="paintops_nav_sticky" value="1"' . checked( $nav_sticky, true, false ) . '> Keep the bar pinned to the top while scrolling on large screens. (Phones are unaffected, the bottom bar is always in reach.)</label></p>';
-            echo '</td></tr>';
-            echo '<tr><th scope="row">WordPress admin bar</th><td>';
-            echo '<p><label><input type="checkbox" name="paintops_hide_admin_bar" value="1"' . checked( ( function_exists( 'paintops_hide_admin_bar_on_app' ) ? paintops_hide_admin_bar_on_app() : true ), true, false ) . '> Hide the WordPress admin bar on the app page wherever the site header &amp; footer are hidden (see App Page Display below). The rest of your site and wp-admin keep it.</label></p>';
-            echo '</td></tr>';
-            $app_shell_on = ( function_exists( 'paintops_app_shell_enabled' ) ? paintops_app_shell_enabled() : false );
-            echo '<tr><th scope="row">Layout</th><td>';
-            echo '<p><label><input type="checkbox" name="paintops_app_shell" value="1"' . checked( $app_shell_on, true, false ) . '> <strong>Sidebar layout (full screen).</strong> Show the app with a left sidebar menu and no site header or footer, on every device. This replaces the top menu bar with a sidebar and takes over the App Page Display setting below while it is on.</label></p>';
-            echo '<p class="description" style="margin-top:4px;">A cleaner, app-style layout with more room. Your business logo (Company Profile) appears in the sidebar when set. Leave off to keep the classic top-bar layout.</p>';
-            echo '</td></tr>';
-            echo '</table>';
-        }
-        // App Page Display subsection (same form). Split per device class
-        // (2026-07-22, Mike's request): mobile and desktop each get their own
-        // choice; new installs default to hide-on-mobile + show-on-desktop.
-        $chrome_desktop = ( function_exists( 'paintops_app_chrome_desktop_mode' ) ? paintops_app_chrome_desktop_mode() : 'show' );
-        echo '<h3 style="margin:22px 0 4px;">App Page Display</h3>';
-        echo '<p class="description">Your theme\'s header and footer can be hidden on the PaintClarity app page so the app gets the whole screen. Phones and desktops are set separately; this only affects the app page, not the rest of your site.</p>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row">Site header &amp; footer on mobile</th><td>';
-        echo '<p><label><input type="radio" name="paintops_app_chrome_mode" value="mobile"' . checked( $chrome_mode, 'mobile', false ) . '> <strong>Hide on mobile</strong> (recommended) - phones get the full-screen app.</label></p>';
-        echo '<p><label><input type="radio" name="paintops_app_chrome_mode" value="off"' . checked( $chrome_mode, 'off', false ) . '> <strong>Show on mobile</strong> - phones see the theme header and footer.</label></p>';
-        echo '</td></tr>';
-        echo '<tr><th scope="row">Site header &amp; footer on desktop</th><td>';
-        echo '<p><label><input type="radio" name="paintops_app_chrome_desktop" value="show"' . checked( $chrome_desktop, 'show', false ) . '> <strong>Show on desktop</strong> (recommended) - the app sits inside your normal site layout.</label></p>';
-        echo '<p><label><input type="radio" name="paintops_app_chrome_desktop" value="hide"' . checked( $chrome_desktop, 'hide', false ) . '> <strong>Hide on desktop</strong> - desktops also get the full-screen app canvas.</label></p>';
-        echo '</td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_appearance" value="1" class="button button-primary">Save Appearance</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Calendar Holidays, display-only labels shown on their date in the
-        // Calendar (paintops_calendar_holidays() + includes/calendar.php). Notes
-        // only, not time off/scheduling. Each recurs every year; fixed dates or
-        // floating "Nth weekday of month" rules (e.g. Thanksgiving).
-        if ( function_exists( 'paintops_calendar_holidays' ) ) {
-            $holidays = paintops_calendar_holidays();
-            $holYear = (int) gmdate( 'Y', current_time( 'timestamp' ) );
-            echo wp_kses( '<details class="paintops-settings-section"><summary>Calendar Holidays' . paintops_settings_summary_right( esc_html( (string) count( $holidays ) ) . ' shown' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<p class="description">Labels shown on their date in the Calendar - display-only notes, not time off or scheduling. Each repeats every year. Use a fixed date (e.g. Dec 25), or a repeating weekday for holidays that move, like Thanksgiving (4th Thursday of November).</p>';
-            if ( $holidays ) {
-                echo '<table class="form-table" role="presentation"><tbody>';
-                foreach ( $holidays as $i => $h ) {
-                    $when = esc_html( paintops_calendar_holiday_when_label( $h ) );
-                    $yearNote = '';
-                    if ( ($h['type'] ?? 'fixed') === 'float' ) {
-                        $rd = paintops_calendar_holiday_day( $h, $holYear );
-                        if ( $rd !== null ) {
-                            $yearNote = ' <span style="color:#787c82;">(' . esc_html( date( 'M j, Y', mktime(
-                                0,
-                                0,
-                                0,
-                                (int) $h['month'],
-                                $rd,
-                                $holYear
-                            ) ) ) . ')</span>';
-                        }
-                    }
-                    echo '<tr><th scope="row" style="font-weight:400;">' . esc_html( $h['label'] ) . '</th><td>';
-                    echo wp_kses( '<span style="display:inline-block;min-width:190px;color:#50575e;">' . $when . $yearNote . '</span> ', paintops_kses_allowed_html(), paintops_kses_protocols() );
-                    echo '<form method="post" style="display:inline;">';
-                    paintops_nonce_field( 'paintops_save_holidays_action' );
-                    echo '<input type="hidden" name="paintops_holiday_action" value="remove">';
-                    echo '<input type="hidden" name="holiday_index" value="' . esc_attr( (string) $i ) . '">';
-                    echo '<button type="submit" class="button-link" style="color:#b32d2e;">Remove</button>';
-                    echo '</form></td></tr>';
-                }
-                echo '</tbody></table>';
-            } else {
-                echo '<p><em>No holidays yet - add one below.</em></p>';
-            }
-            // One-click US presets (Thanksgiving, Memorial Day, etc.).
-            echo '<h4 style="margin:16px 0 6px;">Quick add (US holidays)</h4>';
-            echo '<form method="post" style="margin-bottom:6px;">';
-            paintops_nonce_field( 'paintops_save_holidays_action' );
-            echo '<input type="hidden" name="paintops_holiday_action" value="preset">';
-            echo '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
-            foreach ( paintops_us_holiday_presets() as $pkey => $pdef ) {
-                echo '<button type="submit" name="holiday_preset" value="' . esc_attr( $pkey ) . '" class="button">' . esc_html( $pdef['label'] ) . '</button>';
-            }
-            echo '</div>';
-            echo '</form>';
-            // Add your own, fixed date OR a floating "Nth weekday of month" rule.
-            echo '<h4 style="margin:16px 0 6px;">Add your own</h4>';
-            echo '<form method="post" id="paintops-add-holiday">';
-            paintops_nonce_field( 'paintops_save_holidays_action' );
-            echo '<input type="hidden" name="paintops_holiday_action" value="add">';
-            echo '<table class="form-table" role="presentation">';
-            echo '<tr><th scope="row"><label for="holiday_label">Label</label></th><td><input type="text" id="holiday_label" name="holiday_label" class="regular-text" placeholder="e.g. Independence Day" required></td></tr>';
-            echo '<tr><th scope="row">When</th><td>';
-            echo '<p style="margin-top:0;"><label><input type="radio" name="holiday_type" value="fixed" checked> Fixed date (same day every year)</label> &nbsp; ';
-            echo '<label><input type="radio" name="holiday_type" value="float"> Repeating weekday (moves each year)</label></p>';
-            echo '</td></tr>';
-            echo '<tr class="paintops-hol-fixed"><th scope="row">Date</th><td>';
-            echo '<select name="holiday_month" aria-label="Month">';
-            for ($mm = 1; $mm <= 12; $mm++) {
-                echo wp_kses( '<option value="' . (int) $mm . '">' . esc_html( date( 'F', mktime(
-                    0,
-                    0,
-                    0,
-                    $mm,
-                    1,
-                    2024
-                ) ) ) . '</option>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            }
-            echo '</select> ';
-            echo '<input type="number" name="holiday_day" min="1" max="31" step="1" placeholder="Day" style="width:80px;" aria-label="Day of month">';
-            echo '</td></tr>';
-            echo '<tr class="paintops-hol-float" style="display:none;"><th scope="row">Rule</th><td>';
-            echo '<select name="holiday_week" aria-label="Week">';
-            foreach ( paintops_holiday_week_ordinals() as $ord ) {
-                echo '<option value="' . esc_attr( $ord ) . '">' . esc_html( ucfirst( $ord ) ) . '</option>';
-            }
-            echo '</select> ';
-            echo '<select name="holiday_weekday" aria-label="Weekday">';
-            foreach ( paintops_holiday_weekday_names() as $wd ) {
-                echo '<option value="' . esc_attr( $wd ) . '">' . esc_html( $wd ) . '</option>';
-            }
-            echo '</select> of ';
-            echo '<select name="holiday_fmonth" aria-label="Month">';
-            for ($mm = 1; $mm <= 12; $mm++) {
-                echo wp_kses( '<option value="' . (int) $mm . '"' . (( $mm === 11 ? ' selected' : '' )) . '>' . esc_html( date( 'F', mktime(
-                    0,
-                    0,
-                    0,
-                    $mm,
-                    1,
-                    2024
-                ) ) ) . '</option>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            }
-            echo '</select> <span class="description">e.g. Fourth Thursday of November</span>';
-            echo '</td></tr>';
-            echo '</table>';
-            echo '<p><button type="submit" class="button button-primary">Add Holiday</button></p>';
-            echo '</form>';
-            // Progressive enhancement: show only the field row matching the chosen
-            // type. Both rows work without JS (the handler reads holiday_type).
-            paintops_enqueue_script( 'settings-holiday-form' );
-            echo '</div></details>';
-        }
-        // Email Deliverability now lives in the Setup Health board at the top of
-        // this page (folded in with its Send Test Email control; the test result
-        // is passed to the board via $test_email_result).
-        // Stripe settings section, premium build only.
-        if ( function_exists( 'paintops_render_stripe_settings_section' ) ) {
-            paintops_render_stripe_settings_section();
-        }
-        // AI settings section, premium build only.
-        if ( function_exists( 'paintops_render_ai_settings_section' ) ) {
-            paintops_render_ai_settings_section();
-        }
-        // Google Reviews settings section, premium build only.
-        if ( function_exists( 'paintops_render_review_settings_section' ) ) {
-            paintops_render_review_settings_section();
-        }
-        echo '</div>';
-    }
-
-    /**
-     * Render the Business settings page: company profile, job categories,
-     * and pricing rules. This is what makes the plugin usable for any
-     * painting business rather than one specific company.
-     */
-    function paintops_render_business_settings_page() : void {
-        if ( !current_user_can( 'manage_options' ) ) {
-            wp_die( esc_html__( 'You do not have permission to manage PaintClarity business settings.', 'paintops' ) );
-        }
-        // --- Save: company profile ---
-        if ( isset( $_POST['paintops_save_company_profile'] ) && check_admin_referer( 'paintops_save_company_profile_action' ) ) {
-            // Sanitized dropdown reads, validated against the fixed option
-            // lists in the profile array below (unknown values fall back).
-            $po_country_in = sanitize_text_field( wp_unslash( (string) ($_POST['company_country'] ?? '') ) );
-            $po_currency_in = strtoupper( sanitize_text_field( wp_unslash( (string) ($_POST['company_currency'] ?? '') ) ) );
-            $po_units_in = sanitize_text_field( wp_unslash( (string) ($_POST['company_units'] ?? '') ) );
-            // Normalize a user-typed URL (Mike 2026-09-12): people enter a bare
-            // domain like "evergreenhousepainting.co" with no scheme. Prepend
-            // https:// so esc_url_raw keeps it (and it works as a real click-through
-            // link), rather than silently dropping a schemeless value. The Website
-            // and Logo inputs were also relaxed from type=url to type=text so the
-            // browser stops rejecting a schemeless domain before the form can save.
-            $po_norm_url = static function ( $raw ) : string {
-                $u = trim( (string) wp_unslash( $raw ) );
-                if ( $u === '' ) {
-                    return '';
-                }
-                if ( !preg_match( '#^https?://#i', $u ) ) {
-                    $u = 'https://' . $u;
-                }
-                return esc_url_raw( $u );
-            };
-            $profile = [
-                'name'     => sanitize_text_field( wp_unslash( $_POST['company_name'] ?? '' ) ),
-                'address1' => sanitize_text_field( wp_unslash( $_POST['company_address1'] ?? '' ) ),
-                'address2' => sanitize_text_field( wp_unslash( $_POST['company_address2'] ?? '' ) ),
-                'phone'    => sanitize_text_field( wp_unslash( $_POST['company_phone'] ?? '' ) ),
-                'email'    => sanitize_email( wp_unslash( $_POST['company_email'] ?? '' ) ),
-                'website'  => $po_norm_url( $_POST['company_website'] ?? '' ),
-                'logo'     => ( ($po_logo_builtin = ( isset( $_POST['company_logo_builtin'] ) ? sanitize_key( (string) wp_unslash( $_POST['company_logo_builtin'] ) ) : '' )) !== '' && isset( paintops_builtin_logos()[$po_logo_builtin] ) ? 'builtin:' . $po_logo_builtin : $po_norm_url( $_POST['company_logo'] ?? '' ) ),
-                'country'  => ( array_key_exists( $po_country_in, paintops_address_format_options() ) ? $po_country_in : 'US' ),
-                'currency' => ( array_key_exists( $po_currency_in, paintops_supported_currencies() ) ? $po_currency_in : 'USD' ),
-                'units'    => ( array_key_exists( $po_units_in, paintops_measurement_units_options() ) ? $po_units_in : 'imperial' ),
-            ];
-            update_option( 'paintops_company_profile', $profile );
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-            update_option( 'paintops_job_photo_limit', max( 1, (int) ($_POST['job_photo_limit'] ?? 15) ) );
-            // Quote T&C (v1.0.105): plain text with line breaks, kses'd on
-            // save AND on output. Saving an empty box is a deliberate "show
-            // no terms" (stores '', distinct from never-saved null).
-            update_option( 'paintops_quote_terms', wp_kses_post( wp_unslash( $_POST['paintops_quote_terms'] ?? '' ) ) );
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-            update_option( 'paintops_quote_valid_days', max( 0, (int) ($_POST['paintops_quote_valid_days'] ?? 30) ) );
-            echo '<div class="notice notice-success"><p>Company profile saved.</p></div>';
-        }
-        // Vehicle & Mileage save, premium build only.
-        if ( function_exists( 'paintops_handle_vehicle_settings_save' ) ) {
-            paintops_handle_vehicle_settings_save();
-        }
-        // --- Save: Quote & Invoice branding credit, opt-in on every tier ---
-        if ( isset( $_POST['paintops_save_branding'] ) && check_admin_referer( 'paintops_save_branding_action' ) ) {
-            update_option( 'paintops_show_powered_by', ( !empty( $_POST['paintops_show_powered_by'] ) ? '1' : '0' ) );
-            echo '<div class="notice notice-success"><p>Quote &amp; invoice branding saved.</p></div>';
-        }
-        // --- Save: pricing rules ---
-        if ( isset( $_POST['paintops_save_pricing'] ) && check_admin_referer( 'paintops_save_pricing_action' ) ) {
-            $rules = [
-                'labor_rate_per_day'     => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['labor_rate_per_day'] ?? 0) ) ) ),
-                'markup_percent'         => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['markup_percent'] ?? 0) ) ) ),
-                'deposit_high_threshold' => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['deposit_high_threshold'] ?? 0) ) ) ),
-                'deposit_high_percent'   => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['deposit_high_percent'] ?? 0) ) ) ),
-                'deposit_mid_threshold'  => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['deposit_mid_threshold'] ?? 0) ) ) ),
-                'deposit_mid_percent'    => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['deposit_mid_percent'] ?? 0) ) ) ),
-                'card_fee_percent'       => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['card_fee_percent'] ?? 0) ) ) ),
-                'tax_label'              => ( sanitize_text_field( wp_unslash( (string) ($_POST['tax_label'] ?? 'Sales Tax') ) ) ?: 'Sales Tax' ),
-                'tax_percent'            => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['tax_percent'] ?? 0) ) ) ),
-            ];
-            update_option( 'paintops_pricing_rules', $rules );
-            echo '<div class="notice notice-success"><p>Pricing rules saved.</p></div>';
-        }
-        // --- Save: job categories ---
-        if ( isset( $_POST['paintops_save_categories'] ) && check_admin_referer( 'paintops_save_categories_action' ) ) {
-            $categories = [];
-            $ids = map_deep( wp_unslash( $_POST['cat_id'] ?? [] ), 'sanitize_textarea_field' );
-            $names = map_deep( wp_unslash( $_POST['cat_name'] ?? [] ), 'sanitize_textarea_field' );
-            $standards = map_deep( wp_unslash( $_POST['cat_standards'] ?? [] ), 'sanitize_textarea_field' );
-            // Calculators is a checkbox list built from
-            // paintops_calculator_options() (includes/trade-calculators.php)
-            //, a category can have more than one checked at once (e.g. an
-            // interior residential category offering Paint, Cabinet & Trim,
-            // and Labor Days together). $cat_calculators[$i] arrives as its
-            // own array of checked keys (or missing entirely if none are
-            // checked), validated against the registry below rather than
-            // trusted as free text, same reasoning as any other checkbox/
-            // select: nothing stops a crafted POST from sending a key that
-            // was never actually in the list.
-            $calculatorKeysByRow = map_deep( wp_unslash( $_POST['cat_calculators'] ?? [] ), 'sanitize_textarea_field' );
-            $validCalculatorKeys = array_filter( ( function_exists( 'paintops_calculator_options' ) ? array_keys( paintops_calculator_options() ) : [] ), static function ( string $key ) : bool {
-                return $key !== '';
-                // '' is the "None" placeholder, not a real selectable calculator
-            } );
-            $supplyHint1 = map_deep( wp_unslash( $_POST['cat_supply_hint_1'] ?? [] ), 'sanitize_textarea_field' );
-            $supplyHint2 = map_deep( wp_unslash( $_POST['cat_supply_hint_2'] ?? [] ), 'sanitize_textarea_field' );
-            $supplyHint3 = map_deep( wp_unslash( $_POST['cat_supply_hint_3'] ?? [] ), 'sanitize_textarea_field' );
-            $supplyHint4 = map_deep( wp_unslash( $_POST['cat_supply_hint_4'] ?? [] ), 'sanitize_textarea_field' );
-            $supplyHint5 = map_deep( wp_unslash( $_POST['cat_supply_hint_5'] ?? [] ), 'sanitize_textarea_field' );
-            $deletes = map_deep( wp_unslash( $_POST['cat_delete'] ?? [] ), 'sanitize_textarea_field' );
-            // Scope Components: a per-category checklist, so these arrive
-            // nested one level deeper than the fields above, keyed first by
-            // the category's row index ($i, same as everything else here),
-            // then by the component's own stable id (same reasoning as
-            // sit_delete[]/term_delete[] elsewhere in this file: a delete
-            // checkbox or edit must target the actual row, not whatever
-            // position it happens to render in after an earlier row was
-            // deleted).
-            $compIds = map_deep( wp_unslash( $_POST['cat_comp_id'] ?? [] ), 'sanitize_textarea_field' );
-            $compLabels = map_deep( wp_unslash( $_POST['cat_comp_label'] ?? [] ), 'sanitize_textarea_field' );
-            $compTexts = map_deep( wp_unslash( $_POST['cat_comp_text'] ?? [] ), 'sanitize_textarea_field' );
-            $compAppliesTo = map_deep( wp_unslash( $_POST['cat_comp_applies_to'] ?? [] ), 'sanitize_textarea_field' );
-            $compDeletes = map_deep( wp_unslash( $_POST['cat_comp_delete'] ?? [] ), 'sanitize_textarea_field' );
-            $newCompLabels = map_deep( wp_unslash( $_POST['new_cat_comp_label'] ?? [] ), 'sanitize_textarea_field' );
-            $newCompTexts = map_deep( wp_unslash( $_POST['new_cat_comp_text'] ?? [] ), 'sanitize_textarea_field' );
-            $newCompAppliesTo = map_deep( wp_unslash( $_POST['new_cat_comp_applies_to'] ?? [] ), 'sanitize_textarea_field' );
-            $valid_applies_to = ['interior', 'exterior', 'both'];
-            foreach ( $ids as $i => $id ) {
-                $id = (int) $id;
-                if ( $id <= 0 || !empty( $deletes[$i] ) ) {
-                    continue;
-                    // skip deleted rows
-                }
-                $name = sanitize_text_field( $names[$i] ?? '' );
-                if ( $name === '' ) {
-                    continue;
-                    // skip rows with no name
-                }
-                $components = [];
-                $rowCompIds = (array) ($compIds[$i] ?? []);
-                $rowCompLabels = (array) ($compLabels[$i] ?? []);
-                $rowCompTexts = (array) ($compTexts[$i] ?? []);
-                $rowCompAppliesTo = (array) ($compAppliesTo[$i] ?? []);
-                $rowCompDeletes = (array) ($compDeletes[$i] ?? []);
-                foreach ( $rowCompIds as $ci => $comp_id ) {
-                    $comp_id = (int) $comp_id;
-                    if ( $comp_id <= 0 || !empty( $rowCompDeletes[$comp_id] ) ) {
-                        continue;
-                    }
-                    $comp_label = sanitize_text_field( wp_unslash( $rowCompLabels[$ci] ?? '' ) );
-                    if ( $comp_label === '' ) {
-                        continue;
-                    }
-                    $comp_applies_to = sanitize_key( wp_unslash( $rowCompAppliesTo[$ci] ?? 'both' ) );
-                    if ( !in_array( $comp_applies_to, $valid_applies_to, true ) ) {
-                        $comp_applies_to = 'both';
-                    }
-                    $components[$comp_id] = [
-                        'label'      => $comp_label,
-                        'text'       => sanitize_textarea_field( wp_unslash( $rowCompTexts[$ci] ?? '' ) ),
-                        'applies_to' => $comp_applies_to,
-                    ];
-                }
-                $new_comp_label = sanitize_text_field( $newCompLabels[$i] ?? '' );
-                if ( $new_comp_label !== '' ) {
-                    $next_comp_id = ( empty( $components ) ? 1 : max( array_keys( $components ) ) + 1 );
-                    $new_comp_applies_to = sanitize_key( $newCompAppliesTo[$i] ?? 'both' );
-                    if ( !in_array( $new_comp_applies_to, $valid_applies_to, true ) ) {
-                        $new_comp_applies_to = 'both';
-                    }
-                    $components[$next_comp_id] = [
-                        'label'      => $new_comp_label,
-                        'text'       => sanitize_textarea_field( $newCompTexts[$i] ?? '' ),
-                        'applies_to' => $new_comp_applies_to,
-                    ];
-                }
-                $row_calculators = array_map( static function ( $key ) : string {
-                    return sanitize_key( wp_unslash( (string) $key ) );
-                }, (array) ($calculatorKeysByRow[$i] ?? []) );
-                $row_calculators = array_values( array_intersect( $row_calculators, $validCalculatorKeys ) );
-                $categories[$id] = [
-                    'name'             => $name,
-                    'standards'        => sanitize_textarea_field( $standards[$i] ?? '' ),
-                    'calculators'      => $row_calculators,
-                    'resource_title'   => '',
-                    'resource_links'   => '',
-                    'supply_hints'     => [
-                        sanitize_text_field( $supplyHint1[$i] ?? '' ),
-                        sanitize_text_field( $supplyHint2[$i] ?? '' ),
-                        sanitize_text_field( $supplyHint3[$i] ?? '' ),
-                        sanitize_text_field( $supplyHint4[$i] ?? '' ),
-                        sanitize_text_field( $supplyHint5[$i] ?? '' )
-                    ],
-                    'scope_components' => $components,
-                ];
-            }
-            // Handle a new category, if one was filled in.
-            $new_name = sanitize_text_field( wp_unslash( $_POST['new_cat_name'] ?? '' ) );
-            if ( $new_name !== '' ) {
-                $next_id = ( empty( $categories ) ? 1 : max( array_keys( $categories ) ) + 1 );
-                $categories[$next_id] = paintops_normalize_job_category( [
-                    'name'      => $new_name,
-                    'standards' => sanitize_textarea_field( wp_unslash( $_POST['new_cat_standards'] ?? '' ) ),
-                ] );
-            }
-            if ( !empty( $categories ) ) {
-                update_option( 'paintops_job_categories', $categories );
-                echo '<div class="notice notice-success"><p>Job categories saved.</p></div>';
-            } else {
-                echo '<div class="notice notice-error"><p>You need at least one job category - nothing was saved.</p></div>';
-            }
-        }
-        // --- Save: job classifications ---
-        if ( isset( $_POST['paintops_save_job_classifications'] ) && check_admin_referer( 'paintops_save_job_classifications_action' ) ) {
-            $classifications = [];
-            $classIds = map_deep( wp_unslash( $_POST['class_id'] ?? [] ), 'sanitize_textarea_field' );
-            $classLabels = map_deep( wp_unslash( $_POST['class_label'] ?? [] ), 'sanitize_textarea_field' );
-            $classDeletes = map_deep( wp_unslash( $_POST['class_delete'] ?? [] ), 'sanitize_textarea_field' );
-            foreach ( $classIds as $i => $id ) {
-                $id = (int) $id;
-                // class_delete[] is keyed by the classification's actual id,
-                // not loop position, same reasoning as term_delete[] etc.
-                if ( $id <= 0 || !empty( $classDeletes[$id] ) ) {
-                    continue;
-                }
-                $label = sanitize_text_field( $classLabels[$i] ?? '' );
-                if ( $label === '' ) {
-                    continue;
-                }
-                $classifications[$id] = $label;
-            }
-            $new_label = sanitize_text_field( wp_unslash( $_POST['new_class_label'] ?? '' ) );
-            if ( $new_label !== '' ) {
-                $next_id = ( empty( $classifications ) ? 1 : max( array_keys( $classifications ) ) + 1 );
-                $classifications[$next_id] = $new_label;
-            }
-            if ( !empty( $classifications ) ) {
-                update_option( 'paintops_job_classifications', $classifications );
-                echo '<div class="notice notice-success"><p>Job classifications saved.</p></div>';
-            } else {
-                echo '<div class="notice notice-error"><p>You need at least one job classification - nothing was saved.</p></div>';
-            }
-        }
-        // --- Save: scope terms (scanned-word library) ---
-        if ( isset( $_POST['paintops_save_scope_terms'] ) && check_admin_referer( 'paintops_save_scope_terms_action' ) ) {
-            $terms = [];
-            $termIds = map_deep( wp_unslash( $_POST['term_id'] ?? [] ), 'sanitize_textarea_field' );
-            $termWords = map_deep( wp_unslash( $_POST['term_word'] ?? [] ), 'sanitize_textarea_field' );
-            $termDisclaimers = map_deep( wp_unslash( $_POST['term_disclaimer'] ?? [] ), 'sanitize_textarea_field' );
-            $termDeletes = map_deep( wp_unslash( $_POST['term_delete'] ?? [] ), 'sanitize_textarea_field' );
-            foreach ( $termIds as $i => $id ) {
-                $id = (int) $id;
-                // term_delete[]/term_disclaimer[] checkboxes are rendered
-                // keyed by the term's actual id (see the admin UI below),
-                // not by loop position, so this must look them up by $id,
-                // not $i, or deletes/edits silently apply to the wrong row
-                // whenever term ids aren't a plain 0,1,2... sequence.
-                if ( $id <= 0 || !empty( $termDeletes[$id] ) ) {
-                    continue;
-                }
-                $word = sanitize_text_field( $termWords[$i] ?? '' );
-                if ( $word === '' ) {
-                    continue;
-                }
-                $terms[$id] = [
-                    'term'       => $word,
-                    'disclaimer' => sanitize_textarea_field( $termDisclaimers[$i] ?? '' ),
-                ];
-            }
-            $new_term = sanitize_text_field( wp_unslash( $_POST['new_term_word'] ?? '' ) );
-            if ( $new_term !== '' ) {
-                $next_id = ( empty( $terms ) ? 1 : max( array_keys( $terms ) ) + 1 );
-                $terms[$next_id] = [
-                    'term'       => $new_term,
-                    'disclaimer' => sanitize_textarea_field( wp_unslash( $_POST['new_term_disclaimer'] ?? '' ) ),
-                ];
-            }
-            update_option( 'paintops_scope_terms', $terms );
-            echo '<div class="notice notice-success"><p>Scope terms saved.</p></div>';
-        }
-        // --- Save: situational clauses (always-available checklist) ---
-        if ( isset( $_POST['paintops_save_scope_situational'] ) && check_admin_referer( 'paintops_save_scope_situational_action' ) ) {
-            $clauses = [];
-            $clauseIds = map_deep( wp_unslash( $_POST['sit_id'] ?? [] ), 'sanitize_textarea_field' );
-            $clauseLabels = map_deep( wp_unslash( $_POST['sit_label'] ?? [] ), 'sanitize_textarea_field' );
-            $clauseDisclaimers = map_deep( wp_unslash( $_POST['sit_disclaimer'] ?? [] ), 'sanitize_textarea_field' );
-            $clauseDefaults = map_deep( wp_unslash( $_POST['sit_default'] ?? [] ), 'sanitize_textarea_field' );
-            $clauseDeletes = map_deep( wp_unslash( $_POST['sit_delete'] ?? [] ), 'sanitize_textarea_field' );
-            foreach ( $clauseIds as $i => $id ) {
-                $id = (int) $id;
-                // sit_delete[]/sit_default[] checkboxes are keyed by the
-                // clause's actual id (see the admin UI below), not by loop
-                // position, same reasoning as term_delete[] above.
-                if ( $id <= 0 || !empty( $clauseDeletes[$id] ) ) {
-                    continue;
-                }
-                $label = sanitize_text_field( $clauseLabels[$i] ?? '' );
-                if ( $label === '' ) {
-                    continue;
-                }
-                $clauses[$id] = [
-                    'label'      => $label,
-                    'disclaimer' => sanitize_textarea_field( $clauseDisclaimers[$i] ?? '' ),
-                    'default_on' => !empty( $clauseDefaults[$id] ),
-                ];
-            }
-            $new_label = sanitize_text_field( wp_unslash( $_POST['new_sit_label'] ?? '' ) );
-            if ( $new_label !== '' ) {
-                $next_id = ( empty( $clauses ) ? 1 : max( array_keys( $clauses ) ) + 1 );
-                $clauses[$next_id] = [
-                    'label'      => $new_label,
-                    'disclaimer' => sanitize_textarea_field( wp_unslash( $_POST['new_sit_disclaimer'] ?? '' ) ),
-                    'default_on' => !empty( $_POST['new_sit_default'] ),
-                ];
-            }
-            update_option( 'paintops_scope_situational', $clauses );
-            echo '<div class="notice notice-success"><p>Situational clauses saved.</p></div>';
-        }
-        // --- Save: price list (reference sheet) ---
-        if ( isset( $_POST['paintops_save_price_list'] ) && check_admin_referer( 'paintops_save_price_list_action' ) ) {
-            $valid_units = array_keys( paintops_price_list_units() );
-            $priceItems = [];
-            $priceIds = map_deep( wp_unslash( $_POST['price_id'] ?? [] ), 'sanitize_textarea_field' );
-            $priceLabels = map_deep( wp_unslash( $_POST['price_label'] ?? [] ), 'sanitize_textarea_field' );
-            $priceUnits = map_deep( wp_unslash( $_POST['price_unit'] ?? [] ), 'sanitize_textarea_field' );
-            $priceAmounts = map_deep( wp_unslash( $_POST['price_amount'] ?? [] ), 'sanitize_textarea_field' );
-            $priceNotes = map_deep( wp_unslash( $_POST['price_note'] ?? [] ), 'sanitize_textarea_field' );
-            $priceDeletes = map_deep( wp_unslash( $_POST['price_delete'] ?? [] ), 'sanitize_textarea_field' );
-            foreach ( $priceIds as $i => $id ) {
-                $id = (int) $id;
-                // price_delete[] is keyed by the item's actual id, not loop
-                // position, same reasoning as term_delete[]/sit_delete[].
-                if ( $id <= 0 || !empty( $priceDeletes[$id] ) ) {
-                    continue;
-                }
-                $label = sanitize_text_field( $priceLabels[$i] ?? '' );
-                if ( $label === '' ) {
-                    continue;
-                }
-                $unit = sanitize_key( $priceUnits[$i] ?? 'flat' );
-                if ( !in_array( $unit, $valid_units, true ) ) {
-                    $unit = 'flat';
-                }
-                $priceItems[$id] = [
-                    'label' => $label,
-                    'unit'  => $unit,
-                    'price' => max( 0, (float) ($priceAmounts[$i] ?? 0) ),
-                    'note'  => sanitize_text_field( $priceNotes[$i] ?? '' ),
-                ];
-            }
-            $new_label = sanitize_text_field( wp_unslash( $_POST['new_price_label'] ?? '' ) );
-            if ( $new_label !== '' ) {
-                $new_unit = sanitize_key( wp_unslash( $_POST['new_price_unit'] ?? 'flat' ) );
-                if ( !in_array( $new_unit, $valid_units, true ) ) {
-                    $new_unit = 'flat';
-                }
-                $next_id = ( empty( $priceItems ) ? 1 : max( array_keys( $priceItems ) ) + 1 );
-                $priceItems[$next_id] = [
-                    'label' => $new_label,
-                    'unit'  => $new_unit,
-                    'price' => max( 0, (float) sanitize_text_field( wp_unslash( (string) ($_POST['new_price_amount'] ?? 0) ) ) ),
-                    'note'  => sanitize_text_field( wp_unslash( $_POST['new_price_note'] ?? '' ) ),
-                ];
-            }
-            update_option( 'paintops_price_list', $priceItems );
-            echo '<div class="notice notice-success"><p>Price list saved.</p></div>';
-        }
-        // --- Save: reusable documents (labels + deletes) ---
-        if ( isset( $_POST['paintops_save_documents'] ) && check_admin_referer( 'paintops_save_documents_action' ) ) {
-            $documents = paintops_documents_library();
-            $docIds = map_deep( wp_unslash( $_POST['doc_id'] ?? [] ), 'sanitize_textarea_field' );
-            $docLabels = map_deep( wp_unslash( $_POST['doc_label'] ?? [] ), 'sanitize_textarea_field' );
-            $docDeletes = map_deep( wp_unslash( $_POST['doc_delete'] ?? [] ), 'sanitize_textarea_field' );
-            foreach ( $docIds as $i => $id ) {
-                $id = (int) $id;
-                if ( !isset( $documents[$id] ) ) {
-                    continue;
-                }
-                if ( !empty( $docDeletes[$id] ) ) {
-                    // Remove the underlying file along with the library entry,
-                    // otherwise deleted documents just pile up, unused, in the
-                    // uploads folder forever.
-                    if ( !empty( $documents[$id]['file'] ) && file_exists( $documents[$id]['file'] ) ) {
-                        wp_delete_file( $documents[$id]['file'] );
-                    }
-                    unset($documents[$id]);
-                    continue;
-                }
-                $label = sanitize_text_field( $docLabels[$i] ?? '' );
-                if ( $label !== '' ) {
-                    $documents[$id]['label'] = $label;
-                }
-            }
-            update_option( 'paintops_documents', $documents );
-            echo '<div class="notice notice-success"><p>Documents saved.</p></div>';
-        }
-        // --- Upload a new reusable document ---
-        // Its own standalone multipart form (see the admin UI below),
-        // browsers don't support nested <form> elements, and the main
-        // Documents form above doesn't need enctype="multipart/form-data"
-        // since it's just editing labels/deletes on already-uploaded files.
-        if ( isset( $_POST['paintops_upload_document'] ) && check_admin_referer( 'paintops_upload_document_action' ) ) {
-            $new_doc_label = sanitize_text_field( wp_unslash( $_POST['new_doc_label'] ?? '' ) );
-            if ( $new_doc_label === '' ) {
-                echo '<div class="notice notice-error"><p>Enter a label for the document before uploading.</p></div>';
-            } elseif ( empty( $_FILES['new_doc_file']['tmp_name'] ) ) {
-                echo '<div class="notice notice-error"><p>Choose a file to upload.</p></div>';
-            } else {
-                if ( !function_exists( 'wp_handle_upload' ) ) {
-                    require_once ABSPATH . 'wp-admin/includes/file.php';
-                }
-                // Explicit allow-list scoped to "documents", without this,
-                // wp_handle_upload() falls back to the site's full global
-                // upload allow-list, which is wider than this feature intends.
-                $document_mimes = [
-                    'pdf'          => 'application/pdf',
-                    'doc'          => 'application/msword',
-                    'docx'         => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    'jpg|jpeg|jpe' => 'image/jpeg',
-                    'png'          => 'image/png',
-                ];
-                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
-                $upload = wp_handle_upload( paintops_sanitize_upload( $_FILES['new_doc_file'] ), [
-                    'test_form' => false,
-                    'mimes'     => $document_mimes,
-                ] );
-                if ( isset( $upload['error'] ) ) {
-                    echo '<div class="notice notice-error"><p>Upload failed: ' . esc_html( $upload['error'] ) . '</p></div>';
-                } else {
-                    $documents = paintops_documents_library();
-                    $next_id = ( empty( $documents ) ? 1 : max( array_keys( $documents ) ) + 1 );
-                    $documents[$next_id] = [
-                        'label'       => $new_doc_label,
-                        'file'        => $upload['file'],
-                        'url'         => $upload['url'],
-                        'filename'    => basename( $upload['file'] ),
-                        'uploaded_at' => current_time( 'mysql' ),
-                    ];
-                    update_option( 'paintops_documents', $documents );
-                    echo '<div class="notice notice-success"><p>&ldquo;' . esc_html( $new_doc_label ) . '&rdquo; uploaded.</p></div>';
-                }
-            }
-        }
-        // --- Save: follow-up email/SMS template ---
-        if ( isset( $_POST['paintops_save_followup_template'] ) && check_admin_referer( 'paintops_save_followup_template_action' ) ) {
-            $template = [
-                'email_subject' => sanitize_text_field( wp_unslash( $_POST['followup_email_subject'] ?? '' ) ),
-                'email_body'    => sanitize_textarea_field( wp_unslash( $_POST['followup_email_body'] ?? '' ) ),
-                'sms_body'      => sanitize_textarea_field( wp_unslash( $_POST['followup_sms_body'] ?? '' ) ),
-            ];
-            update_option( 'paintops_followup_template', $template );
-            echo '<div class="notice notice-success"><p>Follow-up template saved.</p></div>';
-        }
-        // --- Add a category from a template ---
-        if ( isset( $_POST['paintops_add_category_template'] ) && check_admin_referer( 'paintops_add_category_template_action' ) ) {
-            $template_key = sanitize_key( wp_unslash( $_POST['template_key'] ?? '' ) );
-            $library = paintops_category_template_library();
-            if ( isset( $library[$template_key] ) ) {
-                $categories = paintops_job_categories();
-                $next_id = ( empty( $categories ) ? 1 : max( array_keys( $categories ) ) + 1 );
-                $categories[$next_id] = paintops_normalize_job_category( $library[$template_key] );
-                update_option( 'paintops_job_categories', $categories );
-                echo '<div class="notice notice-success"><p>&ldquo;' . esc_html( $library[$template_key]['name'] ) . '&rdquo; category added below - scroll down to Job Categories to customize or remove it.</p></div>';
-            } else {
-                echo '<div class="notice notice-error"><p>That template could not be found.</p></div>';
-            }
-        }
-        $profile = paintops_company_profile();
-        $rules = paintops_pricing_rules();
-        $categories = paintops_job_categories();
-        echo '<div class="wrap paintops-admin-wrap">';
-        echo '<h1>PaintClarity Business Settings</h1>';
-        echo '<p class="description">This information is used to fill in your quotes, quote emails, and pricing suggestions. These used to be hardcoded for one specific business - now they\'re yours to edit. Click a section below to open it.</p>';
-        // Each section below is a native <details> disclosure, collapsed by
-        // default so a page that used to be one long unbroken scroll of every
-        // setting at once now only shows what you actually came here to
-        // change. No JS required for the open/close behavior itself; the
-        // small counts next to each title are just a preview of what's
-        // inside without having to open it.
-        paintops_echo_settings_accordion_styles();
-        // Company profile form.
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Company Profile' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_company_profile_action' );
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row"><label for="company_name">Company Name</label></th><td><input type="text" id="company_name" name="company_name" class="regular-text" placeholder="Your Company Name, LLC" value="' . esc_attr( $profile['name'] ) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page customers open to accept/pay.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_address1">Address Line 1</label></th><td><input type="text" id="company_address1" name="company_address1" class="regular-text" placeholder="123 Main St, Ste 100" value="' . esc_attr( $profile['address1'] ) . '"><p class="description">Shown with Address Line 2 below it on the PDF quote header and the public quote page.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_address2">Address Line 2 (City, State ZIP)</label></th><td><input type="text" id="company_address2" name="company_address2" class="regular-text" placeholder="City, ST 00000" value="' . esc_attr( $profile['address2'] ) . '"></td></tr>';
-        echo '<tr><th scope="row"><label for="company_country">Country</label></th><td><select id="company_country" name="company_country">';
-        foreach ( paintops_address_format_options() as $country_code => $country_format ) {
-            echo '<option value="' . esc_attr( $country_code ) . '"' . selected( $profile['country'] ?? 'US', $country_code, false ) . '>' . esc_html( $country_format['label'] ) . '</option>';
-        }
-        echo '</select><p class="description">Changes the State/Zip field labels and examples shown on the New Request and Customer forms (e.g. "Province" and "Postal Code" for Canada). Doesn\'t restrict what can actually be typed in, just what the form calls things.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_currency">Currency</label></th><td><select id="company_currency" name="company_currency">';
-        foreach ( paintops_supported_currencies() as $currency_code => $currency_info ) {
-            echo '<option value="' . esc_attr( $currency_code ) . '"' . selected( paintops_currency_code(), $currency_code, false ) . '>' . esc_html( $currency_info['label'] ) . '</option>';
-        }
-        echo '</select><p class="description">The currency customers are actually charged in when they pay a deposit online through Stripe, and what symbol shows next to every dollar amount throughout the app.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_units">Measurement Units</label></th><td><select id="company_units" name="company_units">';
-        foreach ( paintops_measurement_units_options() as $units_code => $units_info ) {
-            echo '<option value="' . esc_attr( $units_code ) . '"' . selected( paintops_measurement_unit(), $units_code, false ) . '>' . esc_html( $units_info['label'] ) . '</option>';
-        }
-        echo '</select><p class="description">Switches the built-in Paint Calculator\'s fields to meters/sq meters (and leads the Price List\'s Unit dropdown with metric options). Doesn\'t restrict what can actually be typed in, just what the tools call things and start with.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_phone">Phone</label></th><td><input type="text" id="company_phone" name="company_phone" class="regular-text" placeholder="(555) 555-5555" value="' . esc_attr( $profile['phone'] ) . '"><p class="description">Shown in the signature line of the quote email sent to customers.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_email">Email</label></th><td><input type="email" id="company_email" name="company_email" class="regular-text" placeholder="you@yourcompany.com" value="' . esc_attr( $profile['email'] ) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="company_website">Website</label></th><td><input type="text" inputmode="url" id="company_website" name="company_website" class="regular-text" placeholder="yourcompany.com" value="' . esc_attr( $profile['website'] ) . '"><p class="description">Used as the logo\'s click-through link on quotes, and shown (without "https://") in the quote email signature. You can type just the domain (like yourcompany.com); we\'ll add https:// for you.</p></td></tr>';
-        // The logo field reads from the RAW profile, not the resolved one: if a
-        // stock logo is picked, $profile['logo'] is already a plugins_url() and
-        // putting that in the text box would save it back as a hardcoded URL on
-        // the next save, quietly discarding the marker that makes it portable.
-        $po_logo_raw = (string) (paintops_company_profile_raw()['logo'] ?? '');
-        $po_logo_builtin = paintops_company_logo_builtin_slug( $po_logo_raw );
-        $po_logo_typed = ( $po_logo_builtin === '' ? $po_logo_raw : '' );
-        echo '<tr><th scope="row"><label for="company_logo">Logo URL</label></th><td>';
-        echo '<input type="text" inputmode="url" id="company_logo" name="company_logo" class="regular-text" placeholder="yourcompany.com/logo.png" value="' . esc_attr( $po_logo_typed ) . '">';
-        echo '<p class="description">Shown at the top of quotes, invoices, and the customer pages.</p>';
-        // "Need a logo?" picker. Collapsed by default so it stays out of the way
-        // of anyone who already has one, which is the common case for an
-        // established business.
-        echo '<style>
-      .po-logo-picker summary { cursor:pointer; font-weight:600; color:#2271b1; }
-      .po-logo-picker .po-logo-opt { display:block; flex:0 0 148px; border:2px solid #dcdcde; border-radius:8px; padding:10px; background:#fff; color:#3c434a; cursor:pointer; text-align:center; }
-      .po-logo-picker .po-logo-opt.is-picked { border-color:#2271b1; }
-      .po-logo-picker .po-logo-opt:has(input:checked) { border-color:#2271b1; }
-      .po-logo-picker .po-logo-opt img { display:block; width:100%; height:78px; object-fit:contain; margin:0 auto 6px; }
-      .po-logo-picker .po-logo-name { font-size:12px; font-weight:600; line-height:1.3; }
-      .po-logo-picker .po-logo-own { flex:1 1 100%; display:flex; align-items:center; gap:8px; text-align:left; padding:10px 12px; }
-      .po-logo-picker .po-logo-own .po-logo-name { font-size:13px; }
-    </style>';
-        echo '<details class="po-logo-picker" style="margin-top:10px;"' . (( $po_logo_builtin !== '' ? ' open' : '' )) . '>';
-        echo '<summary>Need a logo?</summary>';
-        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin-top:8px;max-width:760px;">';
-        echo '<p class="description" style="margin:0 0 12px;">Pick one to use on your quotes, invoices and customer pages until you have a logo of your own. The artwork is AI-generated and ships with PaintClarity, so it is free for you to use but is shared with other businesses using it, and two companies can end up with the same mark. Your own logo is always the better answer once you have one.</p>';
-        echo '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;">';
-        // First option: keep whatever is typed in the box above (including nothing).
-        $po_own_picked = ( $po_logo_builtin === '' ? ' is-picked' : '' );
-        echo '<label class="po-logo-opt po-logo-own' . esc_attr( $po_own_picked ) . '">';
-        echo '<input type="radio" name="company_logo_builtin" value=""' . (( $po_logo_builtin === '' ? ' checked' : '' )) . ' style="margin:0;">';
-        echo '<span class="po-logo-name">Use my own logo, from the URL box above</span>';
-        echo '</label>';
-        foreach ( paintops_builtin_logos() as $po_slug => $po_logo ) {
-            $po_picked = ( $po_logo_builtin === $po_slug ? ' is-picked' : '' );
-            echo '<label class="po-logo-opt' . esc_attr( $po_picked ) . '">';
-            echo '<input type="radio" name="company_logo_builtin" value="' . esc_attr( $po_slug ) . '"' . (( $po_logo_builtin === $po_slug ? ' checked' : '' )) . ' style="margin-bottom:8px;">';
-            echo '<img src="' . esc_url( paintops_builtin_logo_url( $po_slug ) ) . '" alt="' . esc_attr( $po_logo['label'] ) . '">';
-            echo '<span class="po-logo-name">' . esc_html( $po_logo['label'] ) . '</span>';
-            echo '</label>';
-        }
-        echo '</div>';
-        echo '<p class="description" style="margin:12px 0 0;">Choosing one clears the Logo URL box, and switching back to <strong>Use my own logo</strong> puts whatever you type there back in charge. Save the form to apply.</p>';
-        echo '</div></details>';
-        echo '</td></tr>';
-        echo '<tr><th scope="row"><label for="job_photo_limit">Job Photo Limit</label></th><td><input type="number" id="job_photo_limit" name="job_photo_limit" class="small-text" min="1" step="1" value="' . esc_attr( (string) paintops_job_photo_limit() ) . '"><p class="description">Max number of photos allowed on a single job\'s Photos section. Defaults to 15 - raise it if your jobs need more documentation than that.</p></td></tr>';
-        // Quote Terms & Conditions (2026-07-19, v1.0.105, Mike's pick:
-        // business-level, written once). Shown collapsed-but-expandable on the
-        // public quote page ABOVE the typed-name signature (so the signature
-        // covers it) and in full on the printable quote. Empty = nothing
-        // renders anywhere. The textarea seeds a starter contract when never
-        // saved, it only reaches customers after the owner saves it.
-        $quote_terms_saved = get_option( 'paintops_quote_terms', null );
-        $quote_terms_value = ( $quote_terms_saved === null ? paintops_quote_terms_starter() : (string) $quote_terms_saved );
-        echo '<tr><th scope="row"><label for="paintops_quote_terms">Quote Terms &amp; Conditions</label></th><td>' . '<textarea id="paintops_quote_terms" name="paintops_quote_terms" rows="10" class="large-text" style="font-size:13px;">' . esc_textarea( $quote_terms_value ) . '</textarea>' . '<p class="description">Shown on every customer quote page (expandable, above the signature line) and on the printable quote. ' . (( $quote_terms_saved === null ? '<strong>This starter text is NOT live yet</strong> - edit it (fill the [bracketed] parts) and Save to publish it. ' : '' )) . 'Clear the box and Save to show no terms. Have an attorney review your final wording; this starter is not legal advice.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="paintops_quote_valid_days">Quote Valid For (days)</label></th><td>' . '<input type="number" id="paintops_quote_valid_days" name="paintops_quote_valid_days" min="0" step="1" value="' . (int) paintops_quote_valid_days() . '" style="width:90px;">' . '<p class="description">Quotes print a valid-until date this many days after creation, and the customer accept page stops taking online acceptances once it passes. Set 0 to disable expiration.</p></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_company_profile" value="1" class="button button-primary">Save Company Profile</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Pricing rules form.
-        // Vehicle & Mileage settings section, premium build only.
-        if ( function_exists( 'paintops_render_vehicle_settings_section' ) ) {
-            paintops_render_vehicle_settings_section();
-        }
-        // Quote and Invoice Branding credit, strictly opt-in on every tier.
-        $branding_shown = paintops_show_powered_by();
-        $branding_meta = ( $branding_shown ? 'Shown' : 'Hidden' );
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Quote &amp; Invoice Branding' . paintops_settings_summary_right( esc_html( $branding_meta ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">If you\'d like to support PaintClarity, you can show a small <strong>' . esc_html( paintops_powered_by_label() ) . ' &middot; paintclarity.com</strong> credit at the bottom of your customer quotes and invoices (the printable/PDF documents, the public quote and invoice pages, and the quote/invoice emails). It stays off unless you turn it on here.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_branding_action' );
-        echo '<p><label><input type="checkbox" name="paintops_show_powered_by" value="1"' . checked( $branding_shown, true, false ) . '> Show the &ldquo;' . esc_html( paintops_powered_by_label() ) . '&rdquo; credit on customer quotes and invoices</label></p>';
-        echo '<p class="description">Your Company Profile branding (logo, name, address) is unaffected either way.</p>';
-        echo '<p><button type="submit" name="paintops_save_branding" value="1" class="button button-primary">Save</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Pricing Rules' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">These drive the auto-filled ' . esc_html( strtolower( paintops_spelling( 'Labor', 'Labour' ) ) ) . ' cost suggestion, the itemized quote markup, and the deposit terms shown on quotes.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_pricing_action' );
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row"><label for="labor_rate_per_day">' . esc_html( paintops_spelling( 'Labor', 'Labour' ) ) . ' rate (' . esc_html( paintops_currency_symbol() ) . ' / worker / day)</label></th><td><input type="number" step="1" min="0" id="labor_rate_per_day" name="labor_rate_per_day" value="' . esc_attr( (string) $rules['labor_rate_per_day'] ) . '"><p class="description">Used to pre-fill the suggested ' . esc_html( strtolower( paintops_spelling( 'Labor', 'Labour' ) ) ) . ' cost line on a new estimate (days &times; workers &times; this rate). You can still edit that line by hand before sending.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="markup_percent">Itemized quote markup (%)</label></th><td><input type="number" step="1" min="0" id="markup_percent" name="markup_percent" value="' . esc_attr( (string) $rules['markup_percent'] ) . '"><p class="description">Applied on top of the itemized subtotal to suggest a quote total on the New/Edit Quote screen\'s calculator.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="deposit_high_threshold">Large-job threshold (' . esc_html( paintops_currency_symbol() ) . ')</label></th><td><input type="number" step="1" min="0" id="deposit_high_threshold" name="deposit_high_threshold" value="' . esc_attr( (string) $rules['deposit_high_threshold'] ) . '"> <span class="description">Quotes above this use the large-job deposit %</span></td></tr>';
-        echo '<tr><th scope="row"><label for="deposit_high_percent">Large-job deposit (%)</label></th><td><input type="number" step="1" min="0" max="100" id="deposit_high_percent" name="deposit_high_percent" value="' . esc_attr( (string) $rules['deposit_high_percent'] ) . '"></td></tr>';
-        echo '<tr><th scope="row"><label for="deposit_mid_threshold">Medium-job threshold (' . esc_html( paintops_currency_symbol() ) . ')</label></th><td><input type="number" step="1" min="0" id="deposit_mid_threshold" name="deposit_mid_threshold" value="' . esc_attr( (string) $rules['deposit_mid_threshold'] ) . '"> <span class="description">Quotes above this (and below the large-job threshold) use the medium-job deposit %</span></td></tr>';
-        echo '<tr><th scope="row"><label for="deposit_mid_percent">Medium-job deposit (%)</label></th><td><input type="number" step="1" min="0" max="100" id="deposit_mid_percent" name="deposit_mid_percent" value="' . esc_attr( (string) $rules['deposit_mid_percent'] ) . '"></td></tr>';
-        echo '<tr><th scope="row"><label for="card_fee_percent">Credit card processing fee (%)</label></th><td><input type="number" step="0.1" min="0" id="card_fee_percent" name="card_fee_percent" value="' . esc_attr( (string) $rules['card_fee_percent'] ) . '"><p class="description">Disclosed to the customer right on the quote (e.g. "there is a 3.5% processing fee") when card is offered as a payment option. Set this to match what your card processor actually charges you.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="tax_label">Tax label</label></th><td><input type="text" id="tax_label" name="tax_label" class="regular-text" value="' . esc_attr( (string) $rules['tax_label'] ) . '" placeholder="Sales Tax"><p class="description">Whatever your customers actually call it - "Sales Tax", "VAT", "GST", "HST", etc. Shown as its own line on the itemize card, the PDF quote, and the customer-facing quote page.</p></td></tr>';
-        echo '<tr><th scope="row"><label for="tax_percent">Tax rate (%)</label></th><td><input type="number" step="0.01" min="0" id="tax_percent" name="tax_percent" value="' . esc_attr( (string) $rules['tax_percent'] ) . '"><p class="description">Applied to the marked-up quote total. Leave at 0 to not show or charge any tax at all - nothing changes on the quote unless this is above zero.</p></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_pricing" value="1" class="button button-primary">Save Pricing Rules</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Job categories editor.
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Job Categories' . paintops_settings_summary_right( esc_html( (string) count( $categories ) ) . ' categories' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">These appear in the job form dropdown, the calendar, and the PDF quote headline. Removing a category does not delete jobs already using it - they\'ll just show as an unlabeled category number. Each category can also carry its own quoting tips, resource links, and calculator - this is what lets PaintClarity support trades beyond painting without any code changes.</p>';
-        // "Add from Template" lives in its own set of small forms, each posting
-        // independently, it must stay OUTSIDE the main categories form below
-        // (browsers don't support nested <form> elements).
-        echo '<h3>Add from Template</h3>';
-        echo '<p class="description">Pre-built categories for painters who also take on other kinds of work - each one comes with its own standards, resource tips, and supply-field hints already filled in. Nothing here is added automatically; pick one only if it fits your business.</p>';
-        $template_library = paintops_category_template_library();
-        echo '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;">';
-        foreach ( $template_library as $template_key => $template ) {
-            // display:flex column + flex-grow on the description is what makes
-            // "Add This Category" land in the same bottom-left spot on every
-            // card regardless of how long that card's description happens to
-            // be, the parent row above is also flex/wrap, which stretches
-            // every card in a row to match the tallest one, so the button
-            // lines up horizontally across cards too, not just within one.
-            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;background:#fff;color:#3c434a;width:220px;display:flex;flex-direction:column;">';
-            paintops_nonce_field( 'paintops_add_category_template_action' );
-            echo '<input type="hidden" name="template_key" value="' . esc_attr( $template_key ) . '">';
-            echo '<strong>' . esc_html( $template['name'] ) . '</strong>';
-            echo '<p class="description" style="margin:4px 0 8px;flex:1 0 auto;">' . esc_html( wp_trim_words( wp_strip_all_tags( $template['standards'] ), 14 ) ) . '</p>';
-            echo '<button type="submit" name="paintops_add_category_template" value="1" class="button" style="align-self:flex-start;">Add This Category</button>';
-            echo '</form>';
-        }
-        echo '</div>';
-        echo '<h3>Your Categories</h3>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_categories_action' );
-        $row_index = 0;
-        foreach ( $categories as $id => $cat ) {
-            $cat = paintops_normalize_job_category( $cat );
-            $hints = $cat['supply_hints'];
-            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:15px 20px 20px;margin-bottom:15px;background:#fff;color:#3c434a;">';
-            echo '<legend style="padding:0 8px;"><strong>Category #' . esc_html( (string) $id ) . '</strong></legend>';
-            echo '<input type="hidden" name="cat_id[]" value="' . esc_attr( (string) $id ) . '">';
-            echo '<table class="form-table" role="presentation" style="margin-top:0;">';
-            echo '<tr><th scope="row">Name</th><td><input type="text" name="cat_name[]" class="regular-text" value="' . esc_attr( $cat['name'] ) . '"><p class="description">Shown in the category dropdown, the calendar, and the PDF quote headline.</p></td></tr>';
-            echo '<tr><th scope="row">Our Standards</th><td><textarea name="cat_standards[]" rows="3" style="width:100%;max-width:600px;">' . esc_textarea( $cat['standards'] ) . '</textarea><p class="description">Shown on the PDF quote, right under the job description - a good place for a line or two on how you approach the work (prep steps, materials used, etc.).</p></td></tr>';
-            echo '<tr><th scope="row">Delete</th><td><label><input type="checkbox" name="cat_delete[' . esc_attr( (string) $row_index ) . ']" value="1"> Delete this category</label><p class="description">Jobs already using this category keep their number - they won\'t be relabeled or lost, just shown as an unlabeled category.</p></td></tr>';
-            echo '</table>';
-            // Scope Components: an optional checklist of common line items for
-            // this category, shown as checkboxes on the New/Edit Quote screen.
-            // 'Label' is only what shows in that checklist (a short punch-list
-            // item like "Caulk windows & doors"); 'Scope text' is the fuller,
-            // specific wording actually inserted into the quote's Description
-            // of Work when checked (e.g. "Caulk windows and doors as needed.
-            // Caulk will be applied to inner joints only."). Splitting the two
-            // lets the checklist stay scannable while the quote itself still
-            // reads as specific, deliberate wording rather than a bare label.
-            $components = $cat['scope_components'];
-            $applies_to_labels = [
-                'interior' => 'Interior only',
-                'exterior' => 'Exterior only',
-                'both'     => 'Interior & Exterior',
-            ];
-            echo wp_kses( '<details class="paintops-settings-section" style="margin-top:4px;"><summary>Scope Components' . paintops_settings_summary_right( esc_html( (string) count( $components ) ) . ' items' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<p class="description">Shown as a checklist on the New/Edit Quote screen for jobs in this category. Checking one inserts its Scope Text into the Description of Work - a fast way to build out a specific, accurate quote instead of typing the same wording every time. Applies To narrows the checklist to match the Interior/Exterior checkboxes on the job itself, so an interior-only job doesn\'t show exterior-only items (and vice versa).</p>';
-            foreach ( $components as $comp_id => $comp ) {
-                $comp_display = ( ($comp['label'] ?? '') !== '' ? $comp['label'] : '(untitled item)' );
-                $comp_applies_to = $comp['applies_to'] ?? 'both';
-                echo '<details class="paintops-settings-entry"><summary>' . esc_html( $comp_display ) . '</summary><div class="paintops-settings-entry-body">';
-                echo '<input type="hidden" name="cat_comp_id[' . esc_attr( (string) $row_index ) . '][]" value="' . esc_attr( (string) $comp_id ) . '">';
-                echo '<table class="form-table" role="presentation" style="margin:0;">';
-                echo '<tr><th scope="row" style="width:140px;">Checklist label</th><td><input type="text" name="cat_comp_label[' . esc_attr( (string) $row_index ) . '][]" class="regular-text" value="' . esc_attr( $comp['label'] ?? '' ) . '"><p class="description">Short - this is all that shows in the checklist itself.</p></td></tr>';
-                echo '<tr><th scope="row">Scope text</th><td><textarea name="cat_comp_text[' . esc_attr( (string) $row_index ) . '][]" rows="2" style="width:100%;max-width:700px;">' . esc_textarea( $comp['text'] ?? '' ) . '</textarea><p class="description">Inserted into the Description of Work when this item is checked - write it the way you want the customer to read it.</p></td></tr>';
-                echo '<tr><th scope="row">Applies to</th><td><select name="cat_comp_applies_to[' . esc_attr( (string) $row_index ) . '][]">';
-                foreach ( $applies_to_labels as $val => $lbl ) {
-                    echo '<option value="' . esc_attr( $val ) . '"' . selected( $comp_applies_to, $val, false ) . '>' . esc_html( $lbl ) . '</option>';
-                }
-                echo '</select></td></tr>';
-                echo '<tr><th scope="row">Delete</th><td><label><input type="checkbox" name="cat_comp_delete[' . esc_attr( (string) $row_index ) . '][' . esc_attr( (string) $comp_id ) . ']" value="1"> Delete this item</label></td></tr>';
-                echo '</table>';
-                echo '</div></details>';
-            }
-            echo '<h4 style="margin-bottom:6px;">Add a Scope Component</h4>';
-            echo '<table class="form-table" role="presentation" style="margin-top:0;">';
-            echo '<tr><th scope="row" style="width:140px;">Checklist label</th><td><input type="text" name="new_cat_comp_label[' . esc_attr( (string) $row_index ) . ']" class="regular-text" placeholder="i.e. Caulk windows &amp; doors"></td></tr>';
-            echo '<tr><th scope="row">Scope text</th><td><textarea name="new_cat_comp_text[' . esc_attr( (string) $row_index ) . ']" rows="2" style="width:100%;max-width:700px;" placeholder="i.e. Caulk windows and doors as needed. Caulk will be applied to inner joints only."></textarea></td></tr>';
-            echo '<tr><th scope="row">Applies to</th><td><select name="new_cat_comp_applies_to[' . esc_attr( (string) $row_index ) . ']">';
-            foreach ( $applies_to_labels as $val => $lbl ) {
-                echo '<option value="' . esc_attr( $val ) . '"' . selected( $val, 'both', false ) . '>' . esc_html( $lbl ) . '</option>';
-            }
-            echo '</select></td></tr>';
-            echo '</table>';
-            echo '</div></details>';
-            // The rest is optional polish, not required for a category to
-            // function, tucked behind its own toggle so a category with none
-            // of it filled in doesn't clutter the page with empty-looking
-            // fields. Only expand this if you actually use a calculator or
-            // resource tips.
-            //
-            // Note: this used to also have "Quote note" and "Job Description
-            // template" fields here. Both were removed, a fixed per-category
-            // template was less useful than real data: Job Description now
-            // relies solely on the "Copy Title & Description From a Past Job"
-            // picker on the job form (real past text beats a generic
-            // template), and Quote note's job (a reusable reminder, optionally
-            // on by default) is now covered by Situational Clauses below,
-            // which are editable per quote instead of silently fixed. Any
-            // quote_note text that was already set was carried forward
-            // automatically into a new default-on situational clause.
-            echo '<details style="margin-top:4px;"><summary style="cursor:pointer;color:#787c82;font-size:13px;">Advanced (calculators, hints)</summary>';
-            echo '<table class="form-table" role="presentation" style="margin-top:8px;">';
-            $calculator_options = ( function_exists( 'paintops_calculator_options' ) ? paintops_calculator_options() : [
-                '' => 'None',
-            ] );
-            $row_calculators = (array) ($cat['calculators'] ?? []);
-            echo '<tr><th scope="row">Calculators</th><td>';
-            foreach ( $calculator_options as $calc_key => $calc_label ) {
-                if ( $calc_key === '' ) {
-                    continue;
-                    // no explicit "None" checkbox, leaving everything unchecked already means none
-                }
-                $checked = in_array( $calc_key, $row_calculators, true );
-                echo '<label style="display:block;margin-bottom:6px;font-weight:normal;"><input type="checkbox" name="cat_calculators[' . esc_attr( (string) $row_index ) . '][]" value="' . esc_attr( $calc_key ) . '"' . checked( $checked, true, false ) . '> ' . esc_html( $calc_label ) . '</label>';
-            }
-            echo '<p class="description">Pick as many as apply, each one shows as its own tool on the New/Edit Quote screen for jobs in this category (e.g. an interior residential category might offer Paint, Cabinet &amp; Trim, and ' . esc_html( paintops_spelling( 'Labor', 'Labour' ) ) . ' Days together).</p></td></tr>';
-            echo '</table>';
-            echo '<div class="paintops-settings-info"><strong>Supply field hints:</strong> the 5 grey placeholder examples shown in the itemized Labor/Supply line items on the New/Edit Quote screen ("[1] Total Labor Description" and "[2]-[5] Supply Description"). These fields are hidden by default - click "Click to Itemize Expenses" (just under the Brief Marketing Headline field) to reveal them. That\'s a different toggle from "Show itemized price breakdown to the customer?" just above it, which only controls what the customer sees on the final quote. The hints themselves are just visual examples - nothing is saved unless the estimator types over them.</div>';
-            echo '<table class="form-table" role="presentation" style="margin-top:0;">';
-            echo '<tr><th scope="row">Supply field hints</th><td>';
-            for ($h = 0; $h < 5; $h++) {
-                echo wp_kses( '<input type="text" name="cat_supply_hint_' . ($h + 1) . '[]" value="' . esc_attr( $hints[$h] ?? '' ) . '" placeholder="Supply hint ' . ($h + 1) . '" style="width:19%;margin:0 1% 4px 0;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            }
-            echo '<p class="description">Hint 1 &rarr; the "[1] Total Labor Description" field. Hints 2-5 &rarr; the four "Supply Description" fields.</p></td></tr>';
-            echo '</table>';
-            echo '<table class="form-table" role="presentation" style="margin-top:0;">';
-            // Resource tip title/content fields removed 2026-07-22 (feature
-            // retired entirely, Mike: admin clutter; render side removed in
-            // 1.0.152/1.0.153). The resource_title/resource_links keys survive
-            // in the data model as empty strings only.
-            echo '</table>';
-            echo '</details>';
-            echo '</fieldset>';
-            $row_index++;
-        }
-        echo '<h3>Add a Category</h3>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row"><label for="new_cat_name">Name</label></th><td><input type="text" id="new_cat_name" name="new_cat_name" class="regular-text"></td></tr>';
-        echo '<tr><th scope="row"><label for="new_cat_standards">Our Standards</label></th><td><textarea id="new_cat_standards" name="new_cat_standards" rows="3" style="width:100%;"></textarea></td></tr>';
-        echo '</table>';
-        echo '<p class="description">New categories start without a calculator or resource tips - save first, then edit the new category above to fill those in.</p>';
-        echo '<p><button type="submit" name="paintops_save_categories" value="1" class="button button-primary">Save Job Categories</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Job Classifications editor.
-        $classifications = paintops_job_classifications();
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Job Classifications' . paintops_settings_summary_right( esc_html( (string) count( $classifications ) ) . ' classifications' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">A second, independent label from Job Category above, this describes the nature of how the job came about (routine repaint, new construction, a referral channel, storm/insurance work, etc.), used to break down profit by classification on the Profits page.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_job_classifications_action' );
-        echo '<div class="paintops-settings-info"><strong>Where this shows up:</strong> as the "Job Classification" dropdown on the New Job/Quote form, and as the row label on the Profit By Job Classification report (Profits page) once a job with that classification has financials.</div>';
-        foreach ( $classifications as $id => $label ) {
-            echo '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">';
-            echo '<input type="hidden" name="class_id[]" value="' . esc_attr( (string) $id ) . '">';
-            echo '<input type="text" name="class_label[]" class="regular-text" value="' . esc_attr( $label ) . '">';
-            echo '<label style="font-weight:normal;"><input type="checkbox" name="class_delete[' . esc_attr( (string) $id ) . ']" value="1"> Delete</label>';
-            echo '</div>';
-        }
-        echo '<p><label for="new_class_label"><strong>Add a Classification:</strong></label> <input type="text" id="new_class_label" name="new_class_label" class="regular-text"></p>';
-        echo '<p><button type="submit" name="paintops_save_job_classifications" value="1" class="button button-primary">Save Job Classifications</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Exclusions library, named to match the customer/staff-facing
-        // "Exclusions" label (see paintops_render_quote_body_fragment() in
-        // customer-payments.php). Internal function/option names still say
-        // "scope" (paintops_scope_terms(), scope_notes column, etc.),
-        // renaming those touches many call sites for no user-visible
-        // benefit, so only the displayed text changed here.
-        $scope_terms = paintops_scope_terms();
-        $situational_clauses = paintops_scope_situational_clauses();
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Exclusions Library' . paintops_settings_summary_right( esc_html( (string) count( $scope_terms ) ) . ' terms, ' . esc_html( (string) count( $situational_clauses ) ) . ' clauses' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">Powers the Exclusions helper on the New/Edit Quote screen - catching wording that\'s easy to write but easy for a customer to misread (e.g. "caulk baseboards" reading as "caulk to the floor"), and putting the actual boundary in writing on the quote before anyone signs.</p>';
-        echo '<h3>Scanned Terms</h3>';
-        echo '<p class="description">While typing the quote wording, any of these words/phrases found will show a one-click suggestion to add its disclaimer to Exclusions.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_scope_terms_action' );
-        foreach ( $scope_terms as $id => $term ) {
-            $term_display = ( ($term['term'] ?? '') !== '' ? $term['term'] : '(untitled term)' );
-            echo '<details class="paintops-settings-entry"><summary>' . esc_html( $term_display ) . '</summary><div class="paintops-settings-entry-body">';
-            echo '<input type="hidden" name="term_id[]" value="' . esc_attr( (string) $id ) . '">';
-            echo '<table class="form-table" role="presentation" style="margin:0;">';
-            echo '<tr><th scope="row" style="width:140px;">Term</th><td><input type="text" name="term_word[]" class="regular-text" value="' . esc_attr( $term['term'] ?? '' ) . '"><p class="description">Matched against the quote wording as it\'s typed on the New/Edit Quote screen (not case-sensitive).</p></td></tr>';
-            echo '<tr><th scope="row">Disclaimer</th><td><textarea name="term_disclaimer[]" rows="2" style="width:100%;max-width:700px;">' . esc_textarea( $term['disclaimer'] ?? '' ) . '</textarea><p class="description">Added to the quote\'s Exclusions section with one click when the Term above is spotted - this is the wording the customer actually sees on the quote.</p></td></tr>';
-            echo '<tr><th scope="row">Delete</th><td><label><input type="checkbox" name="term_delete[' . esc_attr( (string) $id ) . ']" value="1"> Delete this term</label></td></tr>';
-            echo '</table>';
-            echo '</div></details>';
-        }
-        echo '<h4>Add a Term</h4>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row" style="width:140px;"><label for="new_term_word">Term</label></th><td><input type="text" id="new_term_word" name="new_term_word" class="regular-text"></td></tr>';
-        echo '<tr><th scope="row"><label for="new_term_disclaimer">Disclaimer</label></th><td><textarea id="new_term_disclaimer" name="new_term_disclaimer" rows="2" style="width:100%;max-width:700px;"></textarea></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_scope_terms" value="1" class="button button-primary">Save Terms</button></p>';
-        echo '</form>';
-        echo '<h3>Situational Clauses</h3>';
-        echo '<p class="description">Shown as a checklist on the New/Edit Quote screen regardless of what\'s typed - check "Default on" for any clause you always want pre-filled into Exclusions on new quotes.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_scope_situational_action' );
-        foreach ( $situational_clauses as $id => $clause ) {
-            $clause_display = ( ($clause['label'] ?? '') !== '' ? $clause['label'] : '(untitled clause)' );
-            $default_meta = ( !empty( $clause['default_on'] ) ? ' <span class="paintops-settings-entry-meta">Default on</span>' : '' );
-            echo wp_kses( '<details class="paintops-settings-entry"><summary>' . esc_html( $clause_display ) . $default_meta . '</summary><div class="paintops-settings-entry-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<input type="hidden" name="sit_id[]" value="' . esc_attr( (string) $id ) . '">';
-            echo '<table class="form-table" role="presentation" style="margin:0;">';
-            echo '<tr><th scope="row" style="width:140px;">Label</th><td><input type="text" name="sit_label[]" class="regular-text" value="' . esc_attr( $clause['label'] ?? '' ) . '"><p class="description">The name shown on its checkbox in the Exclusions checklist on the New/Edit Quote screen.</p></td></tr>';
-            echo '<tr><th scope="row">Disclaimer</th><td><textarea name="sit_disclaimer[]" rows="2" style="width:100%;max-width:700px;">' . esc_textarea( $clause['disclaimer'] ?? '' ) . '</textarea><p class="description">Added to the quote\'s Exclusions section when this checkbox is checked - this is the wording the customer actually sees on the quote.</p></td></tr>';
-            echo '<tr><th scope="row">Default on</th><td><label><input type="checkbox" name="sit_default[' . esc_attr( (string) $id ) . ']" value="1"' . (( !empty( $clause['default_on'] ) ? ' checked' : '' )) . '> Pre-fill this clause into every new quote</label></td></tr>';
-            echo '<tr><th scope="row">Delete</th><td><label><input type="checkbox" name="sit_delete[' . esc_attr( (string) $id ) . ']" value="1"> Delete this clause</label></td></tr>';
-            echo '</table>';
-            echo '</div></details>';
-        }
-        echo '<h4>Add a Clause</h4>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row" style="width:140px;"><label for="new_sit_label">Label</label></th><td><input type="text" id="new_sit_label" name="new_sit_label" class="regular-text"></td></tr>';
-        echo '<tr><th scope="row"><label for="new_sit_disclaimer">Disclaimer</label></th><td><textarea id="new_sit_disclaimer" name="new_sit_disclaimer" rows="2" style="width:100%;max-width:700px;"></textarea></td></tr>';
-        echo '<tr><th scope="row">Default on</th><td><label><input type="checkbox" name="new_sit_default" value="1"> Pre-fill this clause into every new quote</label></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_scope_situational" value="1" class="button button-primary">Save Situational Clauses</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Price List (reference sheet).
-        $price_list = paintops_price_list();
-        $price_units = paintops_price_list_units();
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Price List' . paintops_settings_summary_right( esc_html( (string) count( $price_list ) ) . ' items' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">A quick reference sheet, not a calculator - seeded with rough US national-average painting costs so there\'s something useful here on day one. These are pulled from the middle of a wide published range, and every market\'s labor rates differ, so treat them as a starting point and adjust to match your own pricing. Available as a quick popup on the New/Edit Quote screen.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_price_list_action' );
-        foreach ( $price_list as $id => $item ) {
-            echo '<fieldset style="border:1px solid #ccd0d4;border-radius:4px;padding:12px 16px;margin-bottom:10px;background:#fff;color:#3c434a;">';
-            echo '<input type="hidden" name="price_id[]" value="' . esc_attr( (string) $id ) . '">';
-            echo '<table class="form-table" role="presentation" style="margin:0;">';
-            echo '<tr><th scope="row" style="width:140px;">Label</th><td><input type="text" name="price_label[]" class="regular-text" value="' . esc_attr( $item['label'] ?? '' ) . '"><p class="description">The row name shown in the Price List popup on the New/Edit Quote screen.</p></td></tr>';
-            echo '<tr><th scope="row">Unit</th><td><select name="price_unit[]">';
-            foreach ( $price_units as $unit_key => $unit_label ) {
-                echo '<option value="' . esc_attr( $unit_key ) . '"' . selected( $item['unit'] ?? 'flat', $unit_key, false ) . '>' . esc_html( $unit_label ) . '</option>';
-            }
-            echo '</select><p class="description">How the Price (' . esc_html( paintops_currency_symbol() ) . ') below is labeled next to it (per linear ft, per sq ft, or a flat price).</p></td></tr>';
-            echo '<tr><th scope="row">Price (' . esc_html( paintops_currency_symbol() ) . ')</th><td><input type="number" step="0.01" min="0" name="price_amount[]" value="' . esc_attr( (string) ($item['price'] ?? 0) ) . '"><p class="description">Reference only - not used in any calculation. It\'s just what shows next to the label in the popup.</p></td></tr>';
-            echo '<tr><th scope="row">Note</th><td><input type="text" name="price_note[]" class="regular-text" value="' . esc_attr( $item['note'] ?? '' ) . '" placeholder="e.g. published range this was drawn from"><p class="description">Optional. Shown in its own "Note" column next to the price in the popup, e.g. a source or a range.</p></td></tr>';
-            echo '<tr><th scope="row">Delete</th><td><label><input type="checkbox" name="price_delete[' . esc_attr( (string) $id ) . ']" value="1"> Delete this item</label></td></tr>';
-            echo '</table>';
-            echo '</fieldset>';
-        }
-        echo '<h4>Add an Item</h4>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row" style="width:140px;"><label for="new_price_label">Label</label></th><td><input type="text" id="new_price_label" name="new_price_label" class="regular-text"></td></tr>';
-        echo '<tr><th scope="row">Unit</th><td><select id="new_price_unit" name="new_price_unit">';
-        foreach ( $price_units as $unit_key => $unit_label ) {
-            echo '<option value="' . esc_attr( $unit_key ) . '">' . esc_html( $unit_label ) . '</option>';
-        }
-        echo '</select></td></tr>';
-        echo '<tr><th scope="row"><label for="new_price_amount">Price (' . esc_html( paintops_currency_symbol() ) . ')</label></th><td><input type="number" step="0.01" min="0" id="new_price_amount" name="new_price_amount"></td></tr>';
-        echo '<tr><th scope="row"><label for="new_price_note">Note</label></th><td><input type="text" id="new_price_note" name="new_price_note" class="regular-text"></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_price_list" value="1" class="button button-primary">Save Price List</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Reusable Documents, standing PDFs (insurance cert, contract
-        // terms, etc.) offered as one-click attachments on the Email This
-        // Quote form (estimates.php), instead of digging up and re-attaching
-        // the same file by hand on every quote.
-        $documents = paintops_documents_library();
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Reusable Documents' . paintops_settings_summary_right( esc_html( (string) count( $documents ) ) . ' documents' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">Upload standing paperwork once (insurance certificate, standard contract terms, W-9, etc.) and it shows up as a one-click checkbox to attach on the Email This Quote form - no more digging up and re-attaching the same file by hand every time.</p>';
-        if ( !empty( $documents ) ) {
-            echo '<form method="post">';
-            paintops_nonce_field( 'paintops_save_documents_action' );
-            foreach ( $documents as $id => $doc ) {
-                $doc_label = ( ($doc['label'] ?? '') !== '' ? $doc['label'] : '(untitled document)' );
-                echo '<div style="display:flex;align-items:center;gap:10px;border:1px solid #ccd0d4;border-radius:4px;padding:10px 14px;margin-bottom:8px;background:#fff;color:#3c434a;">';
-                echo '<input type="hidden" name="doc_id[]" value="' . esc_attr( (string) $id ) . '">';
-                echo '<input type="text" name="doc_label[]" class="regular-text" value="' . esc_attr( $doc_label ) . '" style="flex:1;">';
-                if ( !empty( $doc['url'] ) ) {
-                    echo '<a href="' . esc_url( $doc['url'] ) . '" target="_blank" rel="noopener noreferrer" class="button button-secondary">View</a>';
-                }
-                echo '<label style="font-weight:normal;white-space:nowrap;"><input type="checkbox" name="doc_delete[' . esc_attr( (string) $id ) . ']" value="1"> Delete</label>';
-                echo '</div>';
-            }
-            echo '<p><button type="submit" name="paintops_save_documents" value="1" class="button button-primary">Save Documents</button></p>';
-            echo '</form>';
-        } else {
-            echo '<p class="description">No documents uploaded yet.</p>';
-        }
-        echo '<h4>Upload a Document</h4>';
-        echo '<form method="post" enctype="multipart/form-data">';
-        paintops_nonce_field( 'paintops_upload_document_action' );
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row" style="width:140px;"><label for="new_doc_label">Label</label></th><td><input type="text" id="new_doc_label" name="new_doc_label" class="regular-text" placeholder="e.g. Certificate of Insurance"></td></tr>';
-        echo '<tr><th scope="row"><label for="new_doc_file">File</label></th><td><input type="file" id="new_doc_file" name="new_doc_file"></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_upload_document" value="1" class="button button-primary">Upload Document</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        // Follow-Up Templates, the email subject/body and SMS text used
-        // when nudging a customer who hasn't accepted a quote yet. Kept
-        // editable here so Mike can tune the wording without a code change.
-        $followup = paintops_followup_template();
-        echo wp_kses( '<details class="paintops-settings-section"><summary>Follow-Up Templates' . paintops_settings_summary_right( '' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">Used by the &ldquo;Send Follow-Up&rdquo; email and text actions on stale quotes. Placeholders: <code>{customer_name}</code>, <code>{business_name}</code>, <code>{quote_link}</code>.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_followup_template_action' );
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row"><label for="followup_email_subject">Email subject</label></th><td><input type="text" id="followup_email_subject" name="followup_email_subject" class="regular-text" value="' . esc_attr( $followup['email_subject'] ) . '"></td></tr>';
-        echo '<tr><th scope="row"><label for="followup_email_body">Email body</label></th><td><textarea id="followup_email_body" name="followup_email_body" rows="8" class="large-text">' . esc_textarea( $followup['email_body'] ) . '</textarea></td></tr>';
-        echo '<tr><th scope="row"><label for="followup_sms_body">Text message</label></th><td><textarea id="followup_sms_body" name="followup_sms_body" rows="3" class="large-text">' . esc_textarea( $followup['sms_body'] ) . '</textarea></td></tr>';
-        echo '</table>';
-        echo '<p><button type="submit" name="paintops_save_followup_template" value="1" class="button button-primary">Save Follow-Up Template</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        echo '</div>';
     }
 
     /**
@@ -7558,453 +7841,6 @@ if ( function_exists( 'paintops_fs' ) ) {
         return ( preg_match( '/^#[0-9a-fA-F]{6}$/', $color ) ? $color : '#4682B4' );
     }
 
-    function paintops_render_workers_page() : void {
-        if ( !current_user_can( 'manage_options' ) ) {
-            wp_die( esc_html__( 'You do not have permission to manage PaintClarity workers.', 'paintops' ) );
-        }
-        // --- Save: Time Clock + Team Login Duration (moved here from the
-        // Business/Settings pages 2026-07-22, Mike's call: both are settings
-        // ABOUT the team, so they live with the team) ---
-        if ( isset( $_POST['paintops_save_timeclock'] ) && check_admin_referer( 'paintops_save_timeclock_action' ) ) {
-            update_option( 'paintops_timeclock_enabled', ( !empty( $_POST['paintops_timeclock_enabled'] ) ? '1' : '0' ) );
-            echo '<div class="notice notice-success"><p>Time Clock setting saved.</p></div>';
-        }
-        if ( isset( $_POST['paintops_save_login_duration'] ) && check_admin_referer( 'paintops_save_login_duration_action' ) ) {
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-            $login_days_input = (int) ($_POST['paintops_login_duration_days'] ?? 30);
-            if ( !in_array( $login_days_input, paintops_login_duration_choices(), true ) ) {
-                $login_days_input = 30;
-            }
-            update_option( 'paintops_login_duration_days', (string) $login_days_input );
-            echo '<div class="notice notice-success"><p>Login duration saved. It applies to each team member the next time they log in.</p></div>';
-        }
-        $role_slug = paintops_worker_role_slug();
-        // App invite (2026-07-21, Mike's onboarding request): per-row nonce
-        // link, same GET-action pattern as the vehicle rows. Generates a
-        // fresh one-time set-password key each click, so re-sending is the
-        // fix for an expired link.
-        if ( isset( $_GET['paintops_invite'] ) ) {
-            $invite_uid = (int) $_GET['paintops_invite'];
-            if ( $invite_uid > 0 && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) ), 'paintops_invite_' . $invite_uid ) ) {
-                $invite = paintops_send_worker_invite( $invite_uid );
-                if ( is_wp_error( $invite ) ) {
-                    echo '<div class="notice notice-error"><p>' . esc_html( $invite->get_error_message() ) . '</p></div>';
-                } else {
-                    echo '<div class="notice notice-success"><p>Invite emailed to <strong>' . esc_html( $invite['email'] ) . '</strong> with a one-time set-password link and the app address.</p>';
-                    echo '<p style="margin-bottom:4px;">Prefer to text it? Copy this (the link inside works once and expires in 24 hours):</p>';
-                    echo wp_kses( '<textarea readonly onclick="this.select()" style="width:100%;max-width:640px;font-size:12px;" rows="3">' . esc_textarea( $invite['sms'] ) . '</textarea></div>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-                }
-            } else {
-                echo '<div class="notice notice-error"><p>That invite link is invalid or expired, please try again from the row below.</p></div>';
-            }
-        }
-        // One-step "Add a new Painter/Helper" (2026-07-21, Mike's flow
-        // review): creates the account WITH the role already attached and
-        // sends ONLY the app invite. Creating users programmatically sends
-        // no WordPress notification email, so the painter gets exactly one
-        // message instead of the old double set-your-password pair (WP's
-        // new-user email at creation + the invite later).
-        if ( isset( $_POST['paintops_add_worker'] ) && check_admin_referer( 'paintops_add_worker_action' ) ) {
-            $nw_name = sanitize_text_field( wp_unslash( $_POST['new_worker_name'] ?? '' ) );
-            $nw_email = sanitize_email( wp_unslash( $_POST['new_worker_email'] ?? '' ) );
-            $nw_phone = sanitize_text_field( wp_unslash( $_POST['new_worker_phone'] ?? '' ) );
-            if ( $nw_name === '' || !is_email( $nw_email ) ) {
-                echo '<div class="notice notice-error"><p>A name and a valid email address are both required.</p></div>';
-            } elseif ( email_exists( $nw_email ) ) {
-                echo '<div class="notice notice-error"><p>A user with that email already exists. Search for them below, tick Painter/Helper, Save, then use their Send app invite link.</p></div>';
-            } else {
-                // Username from the email's local part (their most memorable
-                // handle), uniquified; falls back to the squashed name.
-                $nw_base = sanitize_user( strtolower( (string) current( explode( '@', $nw_email ) ) ), true );
-                if ( $nw_base === '' ) {
-                    $nw_base = sanitize_user( strtolower( str_replace( ' ', '', $nw_name ) ), true );
-                }
-                if ( $nw_base === '' ) {
-                    $nw_base = 'painter';
-                }
-                $nw_login = $nw_base;
-                $nw_n = 1;
-                while ( username_exists( $nw_login ) ) {
-                    $nw_login = $nw_base . $nw_n;
-                    $nw_n++;
-                }
-                // Deliberate, admin-initiated account creation: PaintClarity is a team app and the site owner (manage_options, checked at the top of this function) creates accounts for their own painters here, behind the paintops_add_worker_action nonce above. The account gets the plugin's limited paintops_worker role, a random 24-char password the admin never sees, and access only via the emailed one-time set-password link, no self-registration, no login handling of our own (core wp_signon/cookies untouched).
-                $nw_uid = wp_insert_user( [
-                    'user_login'   => $nw_login,
-                    'user_email'   => $nw_email,
-                    'user_pass'    => wp_generate_password( 24 ),
-                    'display_name' => $nw_name,
-                    'first_name'   => (string) current( explode( ' ', $nw_name ) ),
-                    'role'         => $role_slug,
-                ] );
-                if ( is_wp_error( $nw_uid ) ) {
-                    echo '<div class="notice notice-error"><p>' . esc_html( $nw_uid->get_error_message() ) . '</p></div>';
-                } else {
-                    if ( $nw_phone !== '' ) {
-                        update_user_meta( (int) $nw_uid, 'paintops_worker_phone', $nw_phone );
-                    }
-                    $invite = paintops_send_worker_invite( (int) $nw_uid );
-                    if ( is_wp_error( $invite ) ) {
-                        echo '<div class="notice notice-warning"><p>' . esc_html( $nw_name ) . ' was created as a Painter/Helper (username <code>' . esc_html( $nw_login ) . '</code>), but the invite email failed: ' . esc_html( $invite->get_error_message() ) . ' Use their Send app invite link below to retry.</p></div>';
-                    } else {
-                        echo '<div class="notice notice-success"><p><strong>' . esc_html( $nw_name ) . '</strong> was added as a Painter/Helper (username <code>' . esc_html( $nw_login ) . '</code>) and the app invite was emailed to <strong>' . esc_html( $invite['email'] ) . '</strong>.</p>';
-                        echo '<p style="margin-bottom:4px;">Prefer to text it? Copy this (the link inside works once and expires in 24 hours):</p>';
-                        echo wp_kses( '<textarea readonly onclick="this.select()" style="width:100%;max-width:640px;font-size:12px;" rows="3">' . esc_textarea( $invite['sms'] ) . '</textarea></div>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-                    }
-                }
-            }
-        }
-        // Crew CRUD (v1.0.105), handled before any output so the crew list
-        // below reflects the change immediately. Same admin-only gate as the
-        // rest of this page.
-        if ( isset( $_POST['paintops_save_crew'] ) && check_admin_referer( 'paintops_crew_action' ) ) {
-            global $wpdb;
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-            $crew_id = (int) ($_POST['crew_id'] ?? 0);
-            $crew_name = sanitize_text_field( wp_unslash( $_POST['crew_name'] ?? '' ) );
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- paintops_sanitize_crew_color() reduces the value to a known safe palette value
-            $crew_color = paintops_sanitize_crew_color( (string) ($_POST['crew_color'] ?? '') );
-            $crew_members = array_values( array_unique( array_filter( array_map( 'intval', (array) ($_POST['crew_members'] ?? []) ) ) ) );
-            $crew_member_str = ( $crew_members ? '#' . implode( '##', $crew_members ) . '#' : '' );
-            $crew_active = ( !empty( $_POST['crew_active'] ) ? 1 : 0 );
-            if ( $crew_name !== '' ) {
-                $crew_data = [
-                    'name'       => $crew_name,
-                    'color'      => $crew_color,
-                    'member_ids' => $crew_member_str,
-                    'active'     => $crew_active,
-                ];
-                $crew_formats = [
-                    '%s',
-                    '%s',
-                    '%s',
-                    '%d'
-                ];
-                if ( $crew_id > 0 ) {
-                    $wpdb->update(
-                        paintops_table( 'crews' ),
-                        $crew_data,
-                        [
-                            'id' => $crew_id,
-                        ],
-                        $crew_formats,
-                        ['%d']
-                    );
-                } else {
-                    $wpdb->insert( paintops_table( 'crews' ), $crew_data, $crew_formats );
-                }
-                echo '<div class="notice notice-success"><p>Crew saved.</p></div>';
-            } else {
-                echo '<div class="notice notice-error"><p>Give the crew a name.</p></div>';
-            }
-        }
-        if ( isset( $_POST['paintops_delete_crew'] ) && check_admin_referer( 'paintops_crew_action' ) ) {
-            global $wpdb;
-            $del_id = (int) $_POST['paintops_delete_crew'];
-            if ( $del_id > 0 ) {
-                $wpdb->delete( paintops_table( 'crews' ), [
-                    'id' => $del_id,
-                ], ['%d'] );
-                // Un-stamp jobs that referenced it; their workers are untouched
-                // (reqWorkers is the source of truth, the crew was only a label).
-                $wpdb->update(
-                    paintops_table( 'jobs' ),
-                    [
-                        'crew_id' => 0,
-                    ],
-                    [
-                        'crew_id' => $del_id,
-                    ],
-                    ['%d'],
-                    ['%d']
-                );
-                echo '<div class="notice notice-success"><p>Crew deleted. Jobs kept their assigned workers.</p></div>';
-            }
-        }
-        if ( isset( $_POST['paintops_save_workers'] ) && check_admin_referer( 'paintops_save_workers_action' ) ) {
-            $selected_ids = array_map( 'intval', (array) ($_POST['worker_role'] ?? []) );
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- array is iterated below and each element is individually sanitized or cast where consumed
-            $rates = (array) ($_POST['worker_rate'] ?? []);
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- array is iterated below and each element is individually sanitized or cast where consumed
-            $phones = (array) ($_POST['worker_phone'] ?? []);
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- array is iterated below and each element is individually sanitized or cast where consumed
-            $nicknames = (array) ($_POST['worker_nickname'] ?? []);
-            // One checkbox list per permission, e.g. worker_perm['view_financials'][] = uid
-            //, mirrors the worker_role[] pattern above, so a permission is "on"
-            // for a user only if their ID appears in that permission's submitted list.
-            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- array is iterated below and each element is individually sanitized or cast where consumed
-            $submitted_perms = (array) ($_POST['worker_perm'] ?? []);
-            // Only reconcile the role for users that were actually rendered in
-            // THIS submission (worker_known_id[], one hidden input per row
-            // below), on a site with a lot of users, the table below only
-            // ever shows current Painters/Helpers plus whoever a search
-            // matched, never every user. If we instead looped every user on
-            // the site (like this used to), submitting a filtered/searched
-            // view would read as "nobody else has the role" and silently
-            // strip Painter/Helper from everyone who just wasn't on screen.
-            $known_ids = array_map( 'intval', (array) ($_POST['worker_known_id'] ?? []) );
-            foreach ( $known_ids as $uid ) {
-                $user = new WP_User($uid);
-                if ( !$user->exists() ) {
-                    continue;
-                }
-                $has_role = in_array( $role_slug, (array) $user->roles, true );
-                $should_have_role = in_array( $uid, $selected_ids, true );
-                if ( $should_have_role && !$has_role ) {
-                    $user->add_role( $role_slug );
-                } elseif ( !$should_have_role && $has_role ) {
-                    $user->remove_role( $role_slug );
-                }
-                $rate = ( isset( $rates[$uid] ) ? max( 0.0, (float) $rates[$uid] ) : 0.0 );
-                update_user_meta( $uid, 'paintops_hourly_rate', $rate );
-                // Opt-in contact number for on-the-job communication. Stored as
-                // free text (sanitized) so any local/international format works;
-                // the tel:/sms: links derive their own digits at render time.
-                $phone = ( isset( $phones[$uid] ) ? sanitize_text_field( wp_unslash( $phones[$uid] ) ) : '' );
-                update_user_meta( $uid, 'paintops_worker_phone', $phone );
-                // Short display nickname used on the job list in place of the
-                // WP username. Free text, kept short.
-                $nickname = ( isset( $nicknames[$uid] ) ? sanitize_text_field( wp_unslash( $nicknames[$uid] ) ) : '' );
-                update_user_meta( $uid, 'paintops_worker_nickname', $nickname );
-                foreach ( array_keys( paintops_worker_permissions() ) as $perm_key ) {
-                    $perm_ids = array_map( 'intval', (array) ($submitted_perms[$perm_key] ?? []) );
-                    $has_perm = in_array( $uid, $perm_ids, true );
-                    update_user_meta( $uid, paintops_worker_permission_meta_key( $perm_key ), ( $has_perm ? '1' : '0' ) );
-                }
-            }
-            echo '<div class="notice notice-success"><p>Painters/Helpers saved.</p></div>';
-        }
-        // Search, by name/username/email, on a site with a lot of users,
-        // always loading get_users() with no filter (the old behavior) would
-        // mean loading and rendering every single WP user on every page
-        // load, which doesn't scale and isn't useful anyway (you came here to
-        // manage a short list of workers, not browse your whole user base).
-        // Default view: just your current Painters/Helpers (already a short,
-        // relevant list). Searching looks across ALL users so you can find
-        // and add someone new, capped at $search_limit results.
-        $search_term = ( isset( $_GET['worker_search'] ) ? sanitize_text_field( wp_unslash( $_GET['worker_search'] ) ) : '' );
-        $search_limit = 50;
-        $result_note = '';
-        if ( $search_term !== '' ) {
-            $found_users = get_users( [
-                'search'         => '*' . $search_term . '*',
-                'search_columns' => ['user_login', 'user_email', 'display_name'],
-                'orderby'        => 'display_name',
-                'number'         => $search_limit,
-            ] );
-            $result_note = ( count( $found_users ) >= $search_limit ? 'Showing the first ' . $search_limit . ' matches - refine your search if you don\'t see who you\'re looking for.' : count( $found_users ) . ' match' . (( count( $found_users ) === 1 ? '' : 'es' )) . ' found.' );
-        } else {
-            // Current Painters/Helpers, plus Administrators, very common,
-            // especially for a one-person shop, for the site's own admin to
-            // also be the one out on jobs. Without this they'd never show up
-            // here unless they searched for themselves. Administrator count
-            // is realistically always small (unlike the full user base), so
-            // this stays safe on a large site.
-            $found_users = get_users( [
-                'role__in' => [$role_slug, 'administrator'],
-                'orderby'  => 'display_name',
-            ] );
-        }
-        echo '<div class="wrap paintops-admin-wrap">';
-        echo '<h1>Painters/Helpers</h1>';
-        // Accordion sections (Mike 2026-07-23: "That page has grown"), the
-        // same shared look as the Settings and Business admin screens. This
-        // supersedes the 2026-07-22 "plain sections, no accordion" call for
-        // Time Clock / Login Duration below, the page simply got too long
-        // since (roster, add flows, crews, and two settings groups). The
-        // Team Roster starts open, it's the daily check; any other section
-        // whose form just POSTed opens too, so the saved result (or the
-        // search box's Clear button) is on screen instead of hidden behind
-        // a collapsed summary. EVERY section starts collapsed (Mike's
-        // follow-up: the roster too), the Quick Guide lives inside Team
-        // Roster below the table.
-        paintops_echo_settings_accordion_styles();
-        $acc_roster_open = isset( $_POST['paintops_save_workers'] ) || $search_term !== '';
-        $acc_add_open = isset( $_POST['paintops_add_worker'] ) || $search_term !== '';
-        $acc_crews_open = isset( $_POST['paintops_save_crew'] ) || isset( $_POST['paintops_delete_crew'] );
-        $acc_tc_open = isset( $_POST['paintops_save_timeclock'] );
-        $acc_login_open = isset( $_POST['paintops_save_login_duration'] );
-        echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_roster_open ? ' open' : '' )) . '><summary>Team Roster' . paintops_settings_summary_right( esc_html( (string) count( $found_users ) ) . ' shown' ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        if ( $search_term === '' ) {
-            echo '<p class="description">Showing your current Painters/Helpers and site Administrators (check the box for yourself here if you also work jobs). Use Option A or B below to find and add anyone else.</p>';
-        } elseif ( $result_note !== '' ) {
-            echo wp_kses( '<p class="description">' . $result_note . '</p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        }
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_workers_action' );
-        // Mobile scroll wrapper (2026-07-26).
-        echo '<div style="overflow-x:auto;">';
-        echo '<table class="widefat striped">';
-        echo '<thead><tr><th>Name</th><th>Nickname</th><th>Email</th><th>Painter/Helper</th><th>Hourly Rate (' . esc_html( paintops_currency_symbol() ) . ')</th><th>Phone (for job contact)</th><th>Permissions</th></tr></thead>';
-        echo '<tbody>';
-        if ( empty( $found_users ) ) {
-            echo '<tr><td colspan="7">' . (( $search_term !== '' ? 'No matching users found.' : 'No Painters/Helpers yet - use Option A or B below to add one.' )) . '</td></tr>';
-        }
-        $worker_permissions = paintops_worker_permissions();
-        foreach ( $found_users as $user ) {
-            $is_worker = in_array( $role_slug, (array) $user->roles, true );
-            $rate = paintops_get_worker_hourly_rate( (int) $user->ID );
-            // An Administrator already passes every one of these permission
-            // checks unconditionally (paintops_user_can_manage() /
-            // current_user_can('manage_options') is checked first and short-
-            // circuits to true before the saved checkbox is ever consulted,
-            // see paintops_user_can_view_financials()/paintops_user_can_create_job()/
-            // paintops_user_can_create_quote()/paintops_user_can_manage_job_photos()/
-            // paintops_user_can_add_job_receipt()). Showing live, toggleable
-            // checkboxes for them would suggest unchecking one takes something
-            // away, when it does nothing at all, so an admin row gets a plain
-            // note instead, and never submits worker_perm[] entries for itself.
-            $is_admin_user = in_array( 'administrator', (array) $user->roles, true );
-            echo '<tr>';
-            echo '<td>' . esc_html( $user->display_name ) . '</td>';
-            $worker_nickname = paintops_get_worker_nickname( (int) $user->ID );
-            echo '<td><input type="text" name="worker_nickname[' . esc_attr( (string) $user->ID ) . ']" value="' . esc_attr( $worker_nickname ) . '" placeholder="' . esc_attr( $user->display_name ) . '" style="width:120px;"></td>';
-            echo '<td>' . esc_html( $user->user_email );
-            $invite_url = wp_nonce_url( add_query_arg( 'paintops_invite', (int) $user->ID, admin_url( 'admin.php?page=paintops-workers' ) ), 'paintops_invite_' . (int) $user->ID );
-            echo '<br><a href="' . esc_url( $invite_url ) . '" style="font-size:12px;white-space:nowrap;" title="Emails them a one-time set-password link, the app address, and Add to Home Screen steps. Tip: save the Painter/Helper checkbox first so the app shows them their jobs.">Send app invite</a>';
-            echo '</td>';
-            echo '<td><input type="hidden" name="worker_known_id[]" value="' . esc_attr( (string) $user->ID ) . '"><input type="checkbox" name="worker_role[]" value="' . esc_attr( (string) $user->ID ) . '"' . checked( $is_worker, true, false ) . '></td>';
-            echo '<td><input type="text" name="worker_rate[' . esc_attr( (string) $user->ID ) . ']" value="' . esc_attr( ( $rate > 0 ? number_format(
-                $rate,
-                2,
-                '.',
-                ''
-            ) : '' ) ) . '" placeholder="0.00" style="width:90px;"></td>';
-            $worker_phone = paintops_get_worker_phone( (int) $user->ID );
-            echo '<td><input type="tel" name="worker_phone[' . esc_attr( (string) $user->ID ) . ']" value="' . esc_attr( $worker_phone ) . '" placeholder="(555) 555-5555" autocomplete="off" style="width:140px;"></td>';
-            echo '<td>';
-            if ( $is_admin_user ) {
-                echo '<span style="font-size:12px;color:#777;">Full access (Administrator)</span>';
-            } else {
-                foreach ( $worker_permissions as $perm_key => $perm_info ) {
-                    $has_perm = paintops_worker_has_permission( $perm_key, (int) $user->ID );
-                    echo '<label style="display:block;font-size:12px;white-space:nowrap;margin-bottom:2px;">';
-                    echo '<input type="checkbox" name="worker_perm[' . esc_attr( $perm_key ) . '][]" value="' . esc_attr( (string) $user->ID ) . '"' . checked( $has_perm, true, false ) . '> ';
-                    echo esc_html( $perm_info['label'] );
-                    if ( !empty( $perm_info['tooltip'] ) ) {
-                        echo ' <span class="dashicons dashicons-editor-help" style="font-size:14px;width:14px;height:14px;vertical-align:text-top;color:#888;cursor:help;" title="' . esc_attr( $perm_info['tooltip'] ) . '"></span>';
-                    }
-                    echo '</label>';
-                }
-            }
-            echo '</td>';
-            echo '</tr>';
-        }
-        echo '</tbody></table>';
-        echo '</div>';
-        echo '<p><button type="submit" name="paintops_save_workers" value="1" class="button button-primary">Save</button></p>';
-        echo '</form>';
-        echo wp_kses( paintops_render_workers_guide(), paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '</div></details>';
-        // Add/find live BELOW the roster (Mike 2026-07-22): the table is what
-        // you check daily, adding someone is the occasional task. Its heading
-        // is now the accordion summary itself.
-        echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_add_open ? ' open' : '' )) . '><summary>Add Someone to the Team' . paintops_settings_summary_right() . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        // One step, one email: account + role + app invite together.
-        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
-        echo '<h3 style="margin:0 0 4px;">Option A: Add a New Painter/Helper</h3>';
-        echo '<p class="description" style="margin:0 0 10px;">Creates their account with the Painter/Helper role and sends the app invite in one step, they get a single email with a set-password link that lands them in the app. (Adding people on the WordPress Users screen instead? Untick &ldquo;Send the new user an email&rdquo; there, then use Send app invite in the table above, so they are not asked to set a password twice.)</p>';
-        echo '<form method="post" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;">';
-        paintops_nonce_field( 'paintops_add_worker_action' );
-        echo '<label style="display:block;font-size:12px;">Name<br><input type="text" name="new_worker_name" placeholder="e.g. Chris Ramirez" required style="width:180px;"></label>';
-        echo '<label style="display:block;font-size:12px;">Email<br><input type="email" name="new_worker_email" placeholder="chris@example.com" required style="width:220px;"></label>';
-        echo '<label style="display:block;font-size:12px;">Phone (optional)<br><input type="tel" name="new_worker_phone" placeholder="(555) 555-5555" style="width:150px;"></label>';
-        echo '<button type="submit" name="paintops_add_worker" value="1" class="button button-primary">Create &amp; Send App Invite</button>';
-        echo '</form>';
-        echo '</div>';
-        echo '<div style="border:1px solid #c3c4c7;background:#fff;color:#3c434a;border-radius:8px;padding:14px 16px;margin:0 0 16px;max-width:720px;">';
-        echo '<h3 style="margin:0 0 4px;">Option B: Find an Existing User</h3>';
-        echo '<p class="description" style="margin:0 0 10px;">Already have a WordPress account for them? Find it here, then tick <strong>Painter/Helper</strong> on their row in the table above and Save (search results replace the table).</p>';
-        echo '<form method="get" style="margin:0;">';
-        echo '<input type="hidden" name="page" value="paintops-workers">';
-        echo '<label for="worker_search" class="screen-reader-text">Find someone by name, username, or email</label>';
-        echo '<input type="text" id="worker_search" name="worker_search" value="' . esc_attr( $search_term ) . '" placeholder="Name, username, or email" style="max-width:280px;">';
-        echo ' <button type="submit" class="button">Search</button>';
-        if ( $search_term !== '' ) {
-            echo ' <a class="button" href="' . esc_url( remove_query_arg( 'worker_search' ) ) . '">Clear (show current Painters/Helpers)</a>';
-        }
-        echo '</form>';
-        echo '</div>';
-        echo '</div></details>';
-        // ---- Crews (2026-07-19, v1.0.105) ---------------------------------
-        // Named, colored groups of the workers above. Picking a crew on the
-        // job form checks its members in and stamps the job's crew_id (see
-        // manage-jobs.php); the calendar can filter by crew and Profits rolls
-        // up per crew. CRUD handlers ran at the top of this function so the
-        // list below always reflects this request's change. Crew data is
-        // fetched before the summary renders so the count meta is right.
-        $crew_people = get_users( [
-            'role__in' => [$role_slug, 'administrator'],
-            'orderby'  => 'display_name',
-        ] );
-        $all_crews = ( function_exists( 'paintops_get_crews' ) ? paintops_get_crews( true ) : [] );
-        echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_crews_open ? ' open' : '' )) . '><summary>Crews' . paintops_settings_summary_right( esc_html( (string) count( $all_crews ) ) . (( count( $all_crews ) === 1 ? ' crew' : ' crews' )) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">Group your painters into crews (e.g. "Crew A", "Interior crew"). On a job, picking a crew fills in its members with one tap, and the Calendar and Profits pages can filter and report by crew. You can still adjust individual workers on any job after picking a crew.</p>';
-        $render_crew_form = function ( $crew ) use($crew_people) {
-            $cid = ( $crew ? (int) $crew->id : 0 );
-            $members = ( $crew ? paintops_crew_member_ids( $crew ) : [] );
-            echo '<form method="post" style="border:1px solid #ccd0d4;border-radius:8px;padding:14px 16px;margin:0 0 12px;background:#fff;color:#3c434a;max-width:720px;">';
-            paintops_nonce_field( 'paintops_crew_action' );
-            echo '<input type="hidden" name="crew_id" value="' . (int) $cid . '">';
-            echo '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">';
-            echo '<input type="text" name="crew_name" value="' . esc_attr( $crew->name ?? '' ) . '" placeholder="Crew name" required style="flex:1 1 200px;">';
-            echo '<label style="display:flex;align-items:center;gap:6px;">Color <input type="color" name="crew_color" value="' . esc_attr( paintops_sanitize_crew_color( (string) ($crew->color ?? '#4682B4') ) ) . '"></label>';
-            if ( $cid > 0 ) {
-                echo '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" name="crew_active" value="1"' . checked( (int) ($crew->active ?? 1), 1, false ) . '> Active</label>';
-            } else {
-                echo '<input type="hidden" name="crew_active" value="1">';
-            }
-            echo '</div>';
-            echo '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;">';
-            foreach ( $crew_people as $p ) {
-                $checked = ( in_array( (int) $p->ID, $members, true ) ? ' checked' : '' );
-                echo wp_kses( '<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" name="crew_members[]" value="' . (int) $p->ID . '"' . $checked . '> ' . esc_html( $p->display_name ) . '</label>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            }
-            echo '</div>';
-            echo '<button type="submit" name="paintops_save_crew" value="1" class="button button-primary">' . (( $cid > 0 ? 'Save Crew' : 'Add Crew' )) . '</button> ';
-            if ( $cid > 0 ) {
-                echo wp_kses( '<button type="submit" name="paintops_delete_crew" value="' . (int) $cid . '" class="button" onclick="return confirm(\'Delete this crew? Jobs keep their workers; only the crew label goes away.\');">Delete</button>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            }
-            echo '</form>';
-        };
-        foreach ( $all_crews as $crew_row ) {
-            $render_crew_form( $crew_row );
-        }
-        echo '<h3 style="margin-top:18px;">Add a crew</h3>';
-        $render_crew_form( null );
-        echo '</div></details>';
-        // ---- Team settings (Time Clock + Login Duration). These were plain
-        // boxed sections by Mike's 2026-07-22 call; folded into the shared
-        // accordion look 2026-07-23 when the whole page went accordion. ----
-        $timeclock_on = paintops_timeclock_enabled();
-        echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_tc_open ? ' open' : '' )) . '><summary>Time Clock' . paintops_settings_summary_right( ( $timeclock_on ? 'On' : 'Off' ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description" style="margin:0 0 10px;">The Time Clock lets staff and assigned Painters/Helpers Check In when they arrive at a job and Check Out when they leave, logging hours to the job automatically (it also works offline and syncs when back online).</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_timeclock_action' );
-        echo '<p style="margin:0 0 8px;"><label><input type="checkbox" name="paintops_timeclock_enabled" value="1"' . checked( $timeclock_on, true, false ) . '> Enable the per-job Time Clock (Check In / Check Out)</label></p>';
-        echo '<p class="description" style="margin:0 0 10px;">When off, the Time Clock box is hidden from every job and no new check-ins can be recorded. Hours already logged stay put, and staff can still enter or correct hours by hand in Financials &amp; Profitability.</p>';
-        echo '<p style="margin:0;"><button type="submit" name="paintops_save_timeclock" value="1" class="button button-primary">Save</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        $login_days = paintops_login_duration_days();
-        echo wp_kses( '<details class="paintops-settings-section"' . (( $acc_login_open ? ' open' : '' )) . '><summary>Team Login Duration' . paintops_settings_summary_right( ( $login_days > 0 ? esc_html( $login_days . ' days' ) : 'WP default' ) ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description" style="margin:0 0 10px;">How long staff and Painter/Helpers stay logged in before WordPress asks them to sign in again. WordPress normally logs people out after 2 days (14 with "Remember Me"), which is a nuisance for a crew pulling up job details on their phones. This applies to each person the next time they log in - it doesn\'t extend sessions that already exist. Customer-facing quote links are unaffected (those never require a login).</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_login_duration_action' );
-        echo '<p style="margin:0 0 8px;"><label for="paintops_login_duration_days"><strong>Stay logged in for</strong></label> ';
-        echo '<select id="paintops_login_duration_days" name="paintops_login_duration_days">';
-        foreach ( paintops_login_duration_choices() as $choice ) {
-            $label = ( $choice > 0 ? $choice . ' days' : 'WordPress default (2 days / 14 with Remember Me)' );
-            echo '<option value="' . esc_attr( (string) $choice ) . '"' . selected( $login_days, $choice, false ) . '>' . esc_html( $label ) . '</option>';
-        }
-        echo '</select></p>';
-        echo '<p class="description" style="margin:0 0 10px;">Longer is more convenient but means a lost or stolen phone stays logged in longer. If a device goes missing, change that team member\'s password - that immediately logs them out everywhere.</p>';
-        echo '<p style="margin:0;"><button type="submit" name="paintops_save_login_duration" value="1" class="button button-primary">Save</button></p>';
-        echo '</form>';
-        echo '</div></details>';
-        echo '</div>';
-    }
-
     /**
      * Redirect the "PaintClarity" / "Dashboard" wp-admin menu items straight to
      * the real app page. paintops_render_admin_page() is left in place as a
@@ -8057,21 +7893,29 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( file_exists( PAINTOPS_PLUGIN_DIR . 'includes/pro-services.php' ) ) {
             require_once PAINTOPS_PLUGIN_DIR . 'includes/pro-services.php';
         }
+        // The three big wp-admin settings screens. They live outside the main
+        // file to keep it under the size at which Freemius's deployment fails to
+        // emit it; see the docblock in that file before moving anything back.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/admin-pages.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-financials-addon.php';
+        // Job Pulse reads paintops_job_financial_summary(), so it loads AFTER
+        // the financials layer that defines it.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/job-pulse.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/pro-expense-reports.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/pro-vendor-spend.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-profit-hour-rankings.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-profit-by-classification.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/crew-profit.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/trade-calculators.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-pipeline.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-rows.php';
-        require_once PAINTOPS_PLUGIN_DIR . 'includes/todays-crew-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customer-payments.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customers.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/calendar-feed.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-paint-colors.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/job-communications.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-photos.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-invoices.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/app-themes.php';
@@ -8079,6 +7923,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-checkin.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-view.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/manage-jobs.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/crew-availability.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-manager-notifications.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/resource-links.php';
         // Loaded here rather than from the router, unlike the other page

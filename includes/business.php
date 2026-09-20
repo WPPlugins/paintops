@@ -34,6 +34,12 @@ if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_c
 if ( function_exists( 'paintops_handle_show_excluded_toggle' ) ) {
     paintops_handle_show_excluded_toggle();
 }
+// Vendor / 1099 decisions post back to this page, and they have to be
+// written BEFORE anything below reads a total, or the table would redraw
+// showing the state you just changed away from.
+if ( function_exists( 'paintops_handle_vendor_meta_save' ) ) {
+    paintops_handle_vendor_meta_save();
+}
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
     // The page body exists only in the premium build. As of 1.1.002 the
     // free build's nav DOES link here, badged Pro, so this is a real

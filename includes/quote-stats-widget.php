@@ -70,14 +70,30 @@ function paintops_get_quote_stats(): array {
     // page, which buckets by schedule, was right; new users loading old
     // jobs will hit the same thing). Falls back to the quote's createdOn
     // year only when the request has no scheduled date.
-    $rows = $wpdb->get_results( $wpdb->prepare("SELECT (CASE WHEN COALESCE(j.startYear, 0) BETWEEN 2000 AND 2100 THEN j.startYear ELSE YEAR(e.createdOn) END) AS yr,
-                COUNT(DISTINCT e.jobID) AS quotes,
-                COUNT(DISTINCT CASE WHEN e.accepted = 1 OR j.jobType = 2 THEN e.jobID END) AS accepted
-         FROM %i e
-         LEFT JOIN %i j ON j.id = e.jobID
-         GROUP BY yr
-         HAVING yr > 0
-         ORDER BY yr DESC", $estimates_table, $jobs_table), ARRAY_A ) ?: [];
+    // ONE YEAR PER REQUEST, not per revision (2026-09-16 audit). The year
+    // used to be derived inside the outer GROUP BY, so a request with no
+    // scheduled date fell back to each REVISION's own createdOn: a quote
+    // written in December and revised in January counted once in each
+    // year, and the year column no longer summed to the all-time total
+    // the same card prints. The inner query collapses each job to a
+    // single year first (its schedule year, else the year of its FIRST
+    // quote), so every request lands in exactly one row.
+    $rows = $wpdb->get_results( $wpdb->prepare("SELECT per_job.yr AS yr,
+                COUNT(*) AS quotes,
+                SUM(per_job.won) AS accepted
+         FROM (
+             SELECT e.jobID AS job_id,
+                    (CASE WHEN COALESCE(j.startYear, 0) BETWEEN 2000 AND 2100
+                          THEN j.startYear
+                          ELSE YEAR(MIN(e.createdOn)) END) AS yr,
+                    MAX(CASE WHEN e.accepted = 1 OR j.jobType = 2 THEN 1 ELSE 0 END) AS won
+               FROM %i e
+               LEFT JOIN %i j ON j.id = e.jobID
+              GROUP BY e.jobID, j.startYear
+         ) per_job
+         WHERE per_job.yr > 0
+         GROUP BY per_job.yr
+         ORDER BY per_job.yr DESC", $estimates_table, $jobs_table), ARRAY_A ) ?: [];
     foreach ($rows as $r) {
         $yr_quotes   = (int) $r['quotes'];
         $yr_accepted = (int) $r['accepted'];
@@ -110,6 +126,109 @@ function paintops_get_quote_stats(): array {
     ];
 }
 
+/**
+ * The one-line teaser that replaced this card on the Jobs page
+ * (Mike 2026-09-19). The full report moved to its own page at
+ * ?requestPerf=1, deliberately NOT in the menu: it is something you look
+ * at now and then, not a place you navigate to.
+ *
+ * Same gate and the same paintops_get_quote_stats() call as the full
+ * report, so the headline figure here and the figure over there can never
+ * disagree. Nothing about the calculation moved or changed.
+ */
+function paintops_render_quote_stats_teaser(): string {
+    if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+        return '';
+    }
+    $stats = paintops_get_quote_stats();
+    if ((int) $stats['total_quoted_jobs'] === 0) {
+        return '';
+    }
+    $rate = $stats['acceptance_rate'] !== null
+        ? number_format((float) $stats['acceptance_rate'], 1) . '%'
+        : '-';
+    $cls = '';
+    if ($stats['acceptance_rate'] !== null) {
+        $cls = $stats['acceptance_rate'] >= 50 ? 'cs-fin-positive' : 'cs-fin-negative';
+    }
+    $out  = '<a class="po-reqperf-teaser" href="' . esc_url(paintops_admin_url(['requestPerf' => 1])) . '">';
+    $out .= '<span class="po-reqperf-teaser-fig">';
+    $out .= '<span class="po-reqperf-teaser-lab">Request acceptance rate, all time</span>';
+    $out .= '<span class="po-reqperf-teaser-val ' . esc_attr($cls) . '">' . esc_html($rate) . '</span>';
+    $out .= '</span>';
+    $out .= '<span class="po-reqperf-teaser-meta">' . esc_html(
+        (int) $stats['total_quoted_jobs'] . ' priced, ' . (int) $stats['accepted_jobs'] . ' accepted'
+    ) . '</span>';
+    $out .= '<span class="po-reqperf-teaser-go">Request performance &rarr;</span>';
+    $out .= '</a>';
+    return $out;
+}
+
+/**
+ * The standalone Request Performance page (?requestPerf=1). It is the same
+ * card as before plus a year chart, so the numbers are untouched; only
+ * where it lives changed.
+ */
+function paintops_render_request_perf_page(): string {
+    if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+        return '<div class="cs-financial-box"><p>You do not have permission to view this report.</p></div>';
+    }
+    $stats = paintops_get_quote_stats();
+    $out  = '<p style="margin:0 0 6px;"><a href="' . esc_url(paintops_admin_url([])) . '">&larr; Back to Jobs</a></p>';
+    $out .= paintops_render_quote_stats_widget();
+    if ((int) $stats['total_quoted_jobs'] === 0) {
+        $out .= '<div class="cs-financial-box"><p>Nothing has been quoted yet, so there is no rate to report.</p></div>';
+        return $out;
+    }
+
+    // The bar chart. Rows are the same $by_year the card already built, so
+    // this adds no query; it draws what the table underneath states.
+    $by_year = (array) $stats['by_year'];
+    if (!empty($by_year)) {
+        $out .= paintops_jobs_rows_heading('Acceptance Rate By Year', '');
+        $out .= '<div class="cs-financial-box"><div class="po-reqperf-chart">';
+        foreach ($by_year as $row) {
+            // Use the row's OWN 'rate', already computed in
+            // paintops_get_quote_stats(), rather than dividing again here.
+            // Two places computing the same percentage is how a chart ends
+            // up disagreeing with the table printed under it.
+            $yr     = (int) ($row['year'] ?? 0);
+            $priced = (int) ($row['quotes'] ?? 0);
+            $rate   = $row['rate']; // float, or null when nothing was priced
+            $pct    = ($rate === null) ? 0.0 : max(0.0, min(100.0, (float) $rate));
+            $out .= '<div class="po-reqperf-bar">';
+            $out .= '<span class="po-reqperf-bar-yr">' . esc_html((string) $yr) . '</span>';
+            $out .= '<span class="po-reqperf-bar-track"><span class="po-reqperf-bar-fill" style="width:' . esc_attr(number_format($pct, 1, '.', '')) . '%;"></span></span>';
+            $out .= '<span class="po-reqperf-bar-rate">' . esc_html($rate === null ? '-' : number_format((float) $rate, 1) . '%') . '</span>';
+            $out .= '</div>';
+            unset($priced);
+        }
+        $out .= '</div>';
+
+        // The same rows as numbers, folded away. The chart answers "is this
+        // getting better"; the table answers "by exactly how much", which is
+        // the second question, so it opens on demand. Both read the row's
+        // own stored 'rate', so they cannot disagree.
+        $out .= '<details class="po-reqperf-acc">';
+        $out .= '<summary class="po-reqperf-accsum">Year by year numbers</summary>';
+        $out .= '<div class="cs-fin-tablewrap" style="margin-top:14px;">';
+        $out .= '<table class="cs-fin-table"><thead><tr><th>Year</th>'
+              . '<th style="text-align:right;">Priced</th>'
+              . '<th style="text-align:right;">Accepted</th>'
+              . '<th style="text-align:right;">Rate</th></tr></thead><tbody>';
+        foreach ($by_year as $row) {
+            $out .= '<tr><td>' . esc_html((string) (int) ($row['year'] ?? 0)) . '</td>'
+                  . '<td style="text-align:right;">' . esc_html((string) (int) ($row['quotes'] ?? 0)) . '</td>'
+                  . '<td style="text-align:right;">' . esc_html((string) (int) ($row['accepted'] ?? 0)) . '</td>'
+                  . '<td style="text-align:right;">' . esc_html($row['rate'] === null ? '-' : number_format((float) $row['rate'], 1) . '%') . '</td></tr>';
+        }
+        $out .= '</tbody></table></div></details>';
+
+        $out .= '</div>';
+    }
+    return $out;
+}
+
 function paintops_render_quote_stats_widget(): string {
     if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
         return '';
@@ -135,18 +254,11 @@ function paintops_render_quote_stats_widget(): string {
     ob_start();
     ?>
     <?php
-    // The heading sits ABOVE the card, the way every other section on the
-    // Jobs page labels its card, instead of being the first thing inside it
-    // (Mike 2026-09-15). It stays UPPERCASE: that is the shared eyebrow
-    // treatment for a section label, and it is the tile labels and column
-    // heads INSIDE the card that drop to title case, not this.
-    echo wp_kses(
-        function_exists('paintops_jobs_rows_heading')
-            ? paintops_jobs_rows_heading('Request Performance', '')
-            : '<div class="job-form-section">Request Performance</div>',
-        paintops_kses_allowed_html(),
-        paintops_kses_protocols()
-    );
+    // No eyebrow heading here any more (2026-09-19). This card used to open
+    // the Jobs page and needed a label of its own; it is now the body of the
+    // Request Performance page, whose screen title already says the same
+    // words directly above it. Two identical headings stacked is not a
+    // section label, it is a stutter.
     ?>
     <div class="cs-financial-box po-reqperf">
         <div class="cs-fin-summary-grid" style="margin-top:0;">
@@ -170,32 +282,12 @@ function paintops_render_quote_stats_widget(): string {
             </div>
         </div>
 
-        <?php if (!empty($stats['by_year'])): ?>
-        <div class="cs-fin-tablewrap" style="margin-top:14px;">
-        <table class="cs-fin-table">
-            <thead>
-                <tr>
-                    <th>Year</th>
-                    <th style="text-align:right;">Priced</th>
-                    <th style="text-align:right;">Accepted</th>
-                    <th style="text-align:right;">Rate</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($stats['by_year'] as $yr): ?>
-                    <tr>
-                        <td><?php echo esc_html((string) $yr['year']); ?></td>
-                        <td style="text-align:right;"><?php echo esc_html((string) $yr['quotes']); ?></td>
-                        <td style="text-align:right;"><?php echo esc_html((string) $yr['accepted']); ?></td>
-                        <td style="text-align:right;"><?php echo wp_kses($yr['rate'] !== null ? esc_html(number_format((float) $yr['rate'], 1) . '%') : '-', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-        </div>
-        <?php endif; ?>
-
         <p class="description" style="margin:10px 0 0;">Counted once per request, so a request you revised several times before it was accepted still counts once. Each year uses the request&rsquo;s scheduled date; a request that was never scheduled uses the date it was priced.</p>
+        <?php // The year-by-year table used to live here. It moved to the
+              // Request Performance page (2026-09-19) so it sits directly
+              // under the chart that draws the same numbers, instead of
+              // above it in a different card. ?>
+
     </div>
     <?php
     return ob_get_clean();

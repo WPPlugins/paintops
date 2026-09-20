@@ -64,12 +64,12 @@ if (isset($_POST['paintops_update_note'])) {
 }
 
 // ---- Handle: delete a note -------------------------------------------------
-if (!empty($_GET['delNote'])) {
-    $n_del = (int) $_GET['delNote'];
-    if ($n_del > 0 && wp_verify_nonce($_GET['_wpnonce'] ?? '', 'paintops_note_del_' . $n_del)) {
-        $wpdb->delete($po_notes_table, ['id' => $n_del], ['%d']);
-        $po_notes_notice = '<div class="paintops-notice is-success">Note deleted.</div>';
-    }
+// POST, not a nonce'd link: see paintops_post_action_button() for why a GET
+// that deletes loses its own confirmation to the service worker.
+$n_del = paintops_post_action_id('paintops_delete_note', 'paintops_note_del_');
+if ($n_del > 0) {
+    $wpdb->delete($po_notes_table, ['id' => $n_del], ['%d']);
+    $po_notes_notice = '<div class="paintops-notice is-success">Note deleted.</div>';
 }
 
 // ---- Data ------------------------------------------------------------------
@@ -115,7 +115,14 @@ $po_note_date = function ($row) {
                 $r_id = (int) $r->id;
                 $is_editing = ($po_note_edit_id === $r_id);
                 $edit_url = paintops_href(['notes' => 1, 'editNote' => $r_id]);
-                $del_url  = wp_nonce_url(add_query_arg(['notes' => 1, 'delNote' => $r_id]), 'paintops_note_del_' . $r_id);
+                $del_btn  = paintops_post_action_button([
+                    'action'  => 'paintops_delete_note',
+                    'value'   => $r_id,
+                    'nonce'   => 'paintops_note_del_' . $r_id,
+                    'label'   => 'Delete',
+                    'confirm' => 'Delete this note?',
+                    'url'     => paintops_href(['notes' => 1]),
+                ]);
                 $cancel_url = paintops_href(['notes' => 1]);
             ?>
                 <div class="cs-fin-section" style="padding:14px 16px;">
@@ -147,7 +154,7 @@ $po_note_date = function ($row) {
                             <div style="white-space:nowrap;flex:none;">
                                 <a href="<?php echo esc_url($edit_url); ?>" style="color:var(--po-accent,#4682B4);font-weight:600;">Edit</a>
                                 <span style="color:#ccc;">&middot;</span>
-                                <a href="<?php echo esc_url($del_url); ?>" onclick="return confirm('Delete this note?');" style="color:#b32d2e;">Delete</a>
+                                <?php echo wp_kses($del_btn, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
                             </div>
                         </div>
                     <?php endif; ?>

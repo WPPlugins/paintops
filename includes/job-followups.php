@@ -223,6 +223,12 @@ function paintops_save_followup_from_post(int $parent_job_id, $parent): array {
         'parent_job_id'      => $parent_job_id,
         'visit_type'         => $visit_type,
         'is_billable'        => $is_billable,
+        // A follow-up visit is the same work at the same address, so it
+        // inherits the parent's tax stamp. A billable add-on then
+        // books its own revenue net of the same rate; a non-billable
+        // callback carries no money at all and the stamp costs nothing.
+        'tax_rate'           => (float) ($parent->tax_rate ?? 0),
+        'tax_label'          => (string) ($parent->tax_label ?? ''),
     ];
 
     // No explicit $format array here -- $wpdb infers a safe default

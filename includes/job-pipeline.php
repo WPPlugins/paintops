@@ -28,6 +28,28 @@
 if (!defined('ABSPATH')) exit;
 
 /**
+ * The one-line confirmation a stage move leaves behind (Mike 2026-09-20:
+ * "Mark as job, not won. There is no confirmation.").
+ *
+ * A static rather than a transient on purpose: the handler and the board
+ * that reports it run in the SAME request, one immediately after the other,
+ * so nothing has to survive a redirect and nothing has to be written to the
+ * database to say "that worked".
+ *
+ * Call with text to set it, with nothing to read and clear it.
+ */
+function paintops_pipeline_notice(string $set = ''): string {
+    static $notice = '';
+    if ($set !== '') {
+        $notice = $set;
+        return '';
+    }
+    $out = $notice;
+    $notice = '';
+    return $out;
+}
+
+/**
  * Handle a pipeline "move" action (change jobType and/or completed on a
  * single job). Runs before any HTML is echoed so the board that renders
  * right after always reflects the change.
@@ -78,6 +100,14 @@ function paintops_handle_pipeline_action(): void {
 
     $wpdb->update(paintops_table('jobs'), $updates, ['id' => $job_id], $update_formats, ['%d']);
 
+    // Completion date follows the column the card was dropped into
+    // (2026-09-16). Only the three moves that actually set `completed`
+    // touch it; 'not_won' leaves it alone because a lost quote was never
+    // completed in the first place.
+    if (function_exists('paintops_set_job_completion_date') && isset($updates['completed'])) {
+        paintops_set_job_completion_date($job_id, (int) $updates['completed'] === 1);
+    }
+
     // Winning a request (moved to Active Jobs) also stamps its estimate
     // accepted, see paintops_mark_estimate_accepted_on_win(); demoting it
     // (Back to Request) or losing it (Not Won) removes a manual-win stamp
@@ -89,6 +119,33 @@ function paintops_handle_pipeline_action(): void {
         paintops_mark_estimate_accepted_on_win($job_id);
     } elseif (($target === 'quote' || $target === 'not_won') && function_exists('paintops_clear_estimate_win_stamp')) {
         paintops_clear_estimate_win_stamp($job_id);
+    }
+
+    // Say what happened. Every one of these moves rewrites the record's state
+    // and then the card simply disappears from the column it was in, which
+    // looks the same as a click that did nothing.
+    //
+    // The row is read back AFTER the update so the title is the stored one
+    // and the sentence cannot describe a record that is not there. A missing
+    // row means the write went somewhere unexpected, and in that case it is
+    // better to say nothing than to confirm something that did not happen.
+    $moved = $wpdb->get_row($wpdb->prepare(
+        "SELECT id, jobTitle, custFirst, custLast FROM %i WHERE id = %d LIMIT 1",
+        paintops_table('jobs'), $job_id));
+    if ($moved) {
+        $said = [
+            'quote'     => 'is a request again',
+            'active'    => 'is an active job now',
+            'completed' => 'is marked completed',
+            'not_won'   => 'is marked Not Won',
+        ];
+        $who   = trim((string) $moved->custFirst . ' ' . (string) $moved->custLast);
+        $title = trim((string) $moved->jobTitle) !== '' ? (string) $moved->jobTitle : 'Job';
+        paintops_pipeline_notice(
+            '#' . (int) $moved->id . ' ' . $title
+            . ($who !== '' ? ', ' . $who : '') . ' '
+            . ($said[$target] ?? 'was moved') . '.'
+        );
     }
 }
 
@@ -389,6 +446,7 @@ function paintops_render_job_pipeline(): string {
     }
 
     paintops_handle_pipeline_action();
+    $po_pipe_notice = paintops_pipeline_notice();
 
     global $wpdb;
     $jobs_table = paintops_table('jobs');
@@ -433,6 +491,9 @@ function paintops_render_job_pipeline(): string {
     ob_start();
     ?>
     <?php paintops_enqueue_style('job-pipeline-board'); ?>
+    <?php if ($po_pipe_notice !== '') : ?>
+        <div class="paintops-notice is-success" style="margin:0 0 14px;"><?php echo esc_html($po_pipe_notice); ?></div>
+    <?php endif; ?>
     <?php
     /*
      * The board's own search box was REMOVED 2026-09-14. It duplicated the

@@ -272,7 +272,13 @@
 .paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
 .paintops-app-canvas-inner input[type="date"]:not(.job-form input),
 .paintops-app-canvas-inner input[type="url"]:not(.job-form input),
-.paintops-app-canvas-inner input[type="email"]:not(.job-form input) {
+.paintops-app-canvas-inner input[type="email"]:not(.job-form input),
+/* datetime-local and textarea were missing from this list (2026-09-17), so
+ * a form mixing them with text inputs drew half its fields in the app's
+ * style and half in the browser's. */
+.paintops-app-canvas-inner input[type="datetime-local"]:not(.job-form input),
+.paintops-app-canvas-inner input[type="tel"]:not(.job-form input),
+.paintops-app-canvas-inner textarea:not(.job-form textarea) {
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--po-input-border, #ccd6de);
@@ -289,7 +295,10 @@
   .paintops-app-canvas-inner select:not(.job-form select),
   .paintops-app-canvas-inner input[type="text"]:not(.job-form input):not(.po-jobs-search-input),
   .paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
-  .paintops-app-canvas-inner input[type="date"]:not(.job-form input) {
+  .paintops-app-canvas-inner input[type="date"]:not(.job-form input),
+  .paintops-app-canvas-inner input[type="datetime-local"]:not(.job-form input),
+  .paintops-app-canvas-inner input[type="tel"]:not(.job-form input),
+  .paintops-app-canvas-inner textarea:not(.job-form textarea) {
     font-size: 16px;
     min-height: 42px;
   }
@@ -608,7 +617,7 @@ body .po-page-head {
 .po-profit-year { display: flex; flex-wrap: wrap; align-items: center; gap: var(--po-s5, 24px) var(--po-s5, 24px); background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e6ea); border-radius: var(--po-radius, 6px); padding: var(--po-s4, 16px) var(--po-s5, 24px); margin: 0 0 var(--po-s4, 16px); box-shadow: none; }
 /* 236px, not 200: at 200 the sub-line ("80.6% margin, 0.0% YoY growth")
  * wrapped with one word stranded on its own row under the hero figure. */
-.po-profit-hero { flex: 0 0 236px; min-width: 236px; }
+.po-profit-hero { flex: 0 1 236px; min-width: 0; }
 .po-profit-k { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-muted, #6b7480); }
 .po-profit-v { display: block; font-size: var(--po-fs-hero, 30px); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; margin-top: var(--po-s1, 4px); color: var(--po-heading, #2f5aae); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .po-profit-v.cs-fin-positive { color: var(--po-positive, #1e7e34); }
@@ -616,19 +625,47 @@ body .po-page-head {
 .po-profit-sub { display: block; font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #6b7480); margin-top: var(--po-s1, 4px); }
 .po-profit-sub strong { color: var(--po-text, #2b3440); }
 .po-profit-vline { width: 1px; align-self: stretch; background: var(--po-line, #e3e6ea); }
-/* auto-fit, not a hard 5 columns (2026-09-13, second look): at five fixed
- * columns a two-word label like "TOTAL EXPENSES" wrapped and pushed its
- * value down, so the figures no longer sat on one line and the row lost the
- * alignment that makes a stat strip readable. Now the strip drops to four
- * columns before it squeezes a label, and the labels never wrap. */
-.po-profit-substats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--po-s4, 16px) var(--po-s4, 16px); flex: 1; align-content: center; }
-@media (max-width: 760px){ .po-profit-substats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 460px){ .po-profit-substats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Five columns on a full-width laptop: seven stats read as 5 + 2 and every
+ * figure sits on a shared baseline, which is what makes a stat strip
+ * scannable. The count is auto-fit with a 104px floor rather than a hard
+ * repeat(5), because a hard 5 held its column count all the way down to a
+ * 720px card (a 1024px laptop, where the sidebar is still showing) and
+ * squeezed each column to 61px: the labels ellipsed and "$72,859.13" ran
+ * past its own cell into the next one. The floor is 116px because that is
+ * what the longest label, "TOTAL EXPENSES", measures on one line, and the
+ * column gap is 12px rather than 16px so five of those still fit a
+ * full-width card. So the strip drops to four columns, then three, before
+ * anything is squeezed. The labels are held to one line here (nowrap +
+ * ellipsis below) so a two-word label like "TOTAL EXPENSES" cannot wrap
+ * and push its value out of line with its neighbors. The flex basis is
+ * what lets this whole block drop to its own row when the card is too
+ * narrow to seat it beside the hero; min-width: 0 stops it being squeezed
+ * to nothing instead. Phone layout is in the max-width: 760px block. */
+.po-profit-substats { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: var(--po-s4, 16px) var(--po-s3, 12px); flex: 1 1 300px; min-width: 0; align-content: center; }
 .po-profit-stat span { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .po-profit-stat strong { display: block; font-size: 17px; font-weight: 600; margin-top: var(--po-s1, 4px); font-variant-numeric: tabular-nums; }
 .po-profit-stat strong.cs-fin-positive { color: var(--po-positive, #1e7e34); }
 .po-profit-stat strong.cs-fin-negative { color: var(--po-negative, #c0392b); }
-@media (max-width: 640px){ .po-profit-vline { display: none; } .po-profit-v { font-size: 26px; } }
+/* Phone and small tablet (Mike 2026-09-20, "the text is garbled on a mobile
+ * device"). The card was one flex line and the hero was pinned at a rigid
+ * flex: 0 0 236px, so on a phone the stats block had no way to leave that
+ * line: it kept its place beside the hero and shrank to 16px wide. Every
+ * label ellipsed down to two letters ("SALES TA...") and the figures ran
+ * straight into each other. Below 760px the card now stacks outright, hero
+ * first with a hairline under it, then the stats as an auto-fitting grid
+ * that picks its own column count from the width it actually has: four
+ * across a small tablet, two on a phone, one on a very narrow screen. The
+ * labels wrap here instead of clipping, because at this width there is no
+ * spare room to clip into. The 236px hero basis and the 5-column desktop
+ * grid above are untouched, so nothing changes on a laptop. */
+@media (max-width: 760px){
+  .po-profit-year { display: block; padding: var(--po-s4, 16px); }
+  .po-profit-vline { display: none; }
+  .po-profit-hero { margin: 0 0 var(--po-s3, 12px); padding-bottom: var(--po-s3, 12px); border-bottom: 1px solid var(--po-line, #e3e6ea); }
+  .po-profit-substats { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--po-s3, 12px) var(--po-s4, 16px); }
+  .po-profit-stat span { white-space: normal; overflow: visible; text-overflow: clip; }
+  .po-profit-v { font-size: 26px; }
+}
 
 /* Ranking cards: inline stat strip instead of 5 boxed tiles (Mike 2026-09-10),
  * led by Profit/hr. */
@@ -1128,6 +1165,148 @@ details.cs-fin-acc .cs-financial-box {
 .po-biz-tile.is-total .po-biz-tile-value { color: #fff; }
 .cs-fin-section { border: 1px solid var(--po-card-border, #e3e8ee); border-radius: var(--po-radius, 12px); background: var(--po-card-bg, #fff); box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04)); margin: 16px 0; padding: 20px 22px; }
 .cs-fin-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+
+/* THE BUSINESS PAGE SECTIONS ARE ACCORDIONS, ONE OPEN AT A TIME (Mike
+ * 2026-09-20). They are <details> with a shared name=, which makes modern
+ * browsers enforce the "one open" rule on their own; business-accordion.js
+ * does the same for the ones that do not support it yet. The section keeps
+ * its card look, so an open accordion and the old always-open card are the
+ * same object. */
+details.po-biz-acc { padding: 0; overflow: hidden; }
+details.po-biz-acc > summary.cs-fin-section-head {
+  margin: 0; padding: 18px 22px; cursor: pointer; list-style: none;
+  align-items: center;
+}
+details.po-biz-acc > summary.cs-fin-section-head::-webkit-details-marker { display: none; }
+details.po-biz-acc > summary.cs-fin-section-head::after {
+  content: ''; flex: 0 0 auto; width: 8px; height: 8px; margin-left: 4px;
+  border-right: 2px solid var(--po-text-soft, #97a2ae);
+  border-bottom: 2px solid var(--po-text-soft, #97a2ae);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+details.po-biz-acc[open] > summary.cs-fin-section-head::after { transform: rotate(-135deg) translateY(0); }
+details.po-biz-acc > summary.cs-fin-section-head:hover h2 { color: var(--po-accent, #437bab); }
+details.po-biz-acc > summary.cs-fin-section-head:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: -2px; }
+/* The meta pushes to the right on a wide screen and drops under the heading
+ * on a narrow one, where a right-aligned figure beside a wrapped title reads
+ * as belonging to the wrong row. */
+details.po-biz-acc > summary.cs-fin-section-head .cs-fin-section-meta.ml { margin-left: auto; }
+@media (max-width: 620px) {
+  details.po-biz-acc > summary.cs-fin-section-head { padding: 14px 16px; }
+  details.po-biz-acc > summary.cs-fin-section-head .cs-fin-section-meta.ml { margin-left: 0; width: 100%; text-align: left; }
+}
+details.po-biz-acc > *:not(summary) { padding: 0 22px 20px; }
+@media (max-width: 620px) { details.po-biz-acc > *:not(summary) { padding: 0 16px 16px; } }
+/* The body wrappers already carry their own padding, so they would double it. */
+details.po-biz-acc > .cs-fin-acc-body { padding: 0 22px 20px; }
+@media (max-width: 620px) { details.po-biz-acc > .cs-fin-acc-body { padding: 0 16px 16px; } }
+
+/* THE VENDORS & 1099 TABLE ON A PHONE (Mike 2026-09-20).
+ *
+ * It was a 7-column table with min-width:860px inside a horizontal scroller,
+ * so on a phone it was a sideways drag; and whatever the host theme does to
+ * narrow tables was stacking the cells anyway, leaving a header row sitting
+ * over data that was no longer beneath it and money cells that looked empty.
+ *
+ * Below 760px each row becomes a card and every cell prints its own label
+ * from data-label, so nothing depends on a header row being alongside. The
+ * rule sets display itself rather than trying to out-specify the theme, which
+ * is what makes it hold wherever it renders. A container query is paired with
+ * the viewport one so the same thing happens inside a narrow theme column on
+ * a wide screen. */
+/* Outstanding Balances renders its own heading inside its body, because the
+ * Profits page shares that renderer. Inside this accordion the summary above
+ * already says it, so the inner one is hidden here rather than removed from
+ * the renderer, which would strip it off Profits too. */
+.po-biz-acc-ob > .cs-fin-acc-body > .job-form-section:first-child { display: none; }
+
+.po-vend-wrap { overflow-x: auto; }
+.po-vend-table { min-width: 860px; }
+
+@media (max-width: 760px) {
+  .po-vend-wrap { overflow-x: visible; }
+  .po-vend-table { min-width: 0; width: 100%; display: block; }
+  .po-vend-table thead { display: none; }
+  .po-vend-table tbody, .po-vend-table tr, .po-vend-table td { display: block; width: auto; }
+  .po-vend-table tr {
+    border: 1px solid var(--po-card-border, #ddd);
+    border-radius: var(--po-radius-sm, 6px);
+    background: var(--po-card-bg, #fff);
+    padding: 10px 12px; margin: 0 0 10px;
+  }
+  .po-vend-table td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 5px 0 !important; border: none !important;
+    text-align: right !important; white-space: normal !important;
+  }
+  .po-vend-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto; text-align: left;
+    font-size: var(--po-fs-label, 11px); font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase;
+    color: var(--po-text-muted, #5b6673);
+  }
+  /* The vendor name is the card's heading, so it takes the full width and
+     drops its label: a card that opens with the word VENDOR over the name
+     is labelling the obvious. */
+  .po-vend-table td[data-label="Vendor"] { display: block; text-align: left !important; }
+  .po-vend-table td[data-label="Vendor"]::before { display: none; }
+  /* box-sizing, or the 100% is 100% PLUS the theme's padding and border and
+     the input hangs off the card's right edge. */
+  .po-vend-table td[data-label="Vendor"] input[type="text"] { width: 100% !important; box-sizing: border-box; font-weight: 600; }
+  /* widefat's zebra striping painted a band behind each card in this layout,
+     which read as a second, misaligned box. The card carries the surface now.
+     NOT !important, deliberately: the "undecided and over the threshold" rows
+     carry their highlight as an inline style, and inline beats a normal
+     author rule, so the one piece of colour that means something survives. */
+  .po-vend-table.striped > tbody > tr:nth-child(odd),
+  .po-vend-table.striped > tbody > tr:nth-child(even) { background: var(--po-card-bg, #fff); }
+  .po-vend-table td { background: transparent !important; }
+  /* The two decisions are what you came to the card to set, so they get the
+     room. Everything above them is the evidence. */
+  .po-vend-table td[data-label="1099"] select,
+  .po-vend-table td[data-label="Same as"] select { width: 100% !important; max-width: 60%; min-height: 40px; }
+  .po-vend-table td[data-label="Total"] { border-top: 1px solid var(--po-line, #eef1f4) !important; margin-top: 4px; padding-top: 8px !important; }
+}
+@container (max-width: 760px) {
+  .po-vend-wrap { overflow-x: visible; }
+  .po-vend-table { min-width: 0; width: 100%; display: block; }
+  .po-vend-table thead { display: none; }
+  .po-vend-table tbody, .po-vend-table tr, .po-vend-table td { display: block; width: auto; }
+  .po-vend-table tr {
+    border: 1px solid var(--po-card-border, #ddd);
+    border-radius: var(--po-radius-sm, 6px);
+    padding: 10px 12px; margin: 0 0 10px;
+  }
+  .po-vend-table td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 5px 0 !important; border: none !important;
+    text-align: right !important; white-space: normal !important;
+  }
+  .po-vend-table td::before {
+    content: attr(data-label); flex: 0 0 auto; text-align: left;
+    font-size: var(--po-fs-label, 11px); font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase;
+    color: var(--po-text-muted, #5b6673);
+  }
+  .po-vend-table td[data-label="Vendor"] { display: block; text-align: left !important; }
+  .po-vend-table td[data-label="Vendor"]::before { display: none; }
+  /* box-sizing, or the 100% is 100% PLUS the theme's padding and border and
+     the input hangs off the card's right edge. */
+  .po-vend-table td[data-label="Vendor"] input[type="text"] { width: 100% !important; box-sizing: border-box; font-weight: 600; }
+  /* widefat's zebra striping painted a band behind each card in this layout,
+     which read as a second, misaligned box. The card carries the surface now.
+     NOT !important, deliberately: the "undecided and over the threshold" rows
+     carry their highlight as an inline style, and inline beats a normal
+     author rule, so the one piece of colour that means something survives. */
+  .po-vend-table.striped > tbody > tr:nth-child(odd),
+  .po-vend-table.striped > tbody > tr:nth-child(even) { background: var(--po-card-bg, #fff); }
+  .po-vend-table td { background: transparent !important; }
+  .po-vend-table td[data-label="1099"] select,
+  .po-vend-table td[data-label="Same as"] select { width: 100% !important; max-width: 60%; min-height: 40px; }
+}
+@media (max-width: 620px) { details.po-biz-acc > .cs-fin-acc-body { padding: 0 16px 16px; } }
 .cs-fin-section-head h2 { margin: 0; font-size: 16px; font-weight: 800; color: var(--po-heading, #293241); }
 .cs-fin-section-meta { font-size: 13px; font-weight: 500; color: var(--po-text-muted, #6b7684); }
 .cs-fin-section-meta.ml { margin-left: auto; text-align: right; }
@@ -1582,6 +1761,19 @@ input[type="checkbox"] {
 .pv-status-active { background:rgba(30,126,52,0.12); color:var(--po-positive,#1e7e34); }
 .pv-status-done { background:var(--po-tile-bg,#f0f0f1); color:var(--po-text-muted,#666); border:1px solid var(--po-card-border,#ddd); }
 .pv-status-past { background:#fff8ec; color:#8a5a00; border:1px solid #e0c36a; }
+
+/* Job Pulse, beside the status chip (2026-09-16). A quiet text link
+ * rather than a second chip: the chip states a fact about the job, this
+ * goes somewhere, and two pills side by side read as two statuses. */
+.pv-pulse-link {
+    margin-left: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--po-accent, #2271b1);
+    border-bottom: 1px solid transparent;
+}
+.pv-pulse-link:hover, .pv-pulse-link:focus { border-bottom-color: currentColor; }
 
 /* Job View (?viewEid=X) quick actions row + "More Actions" panel.
  * Referenced by job-view.php and estimates.php's quote-view page, but
@@ -2298,8 +2490,333 @@ header.entry-header h1,
  * status it belongs with, so the status cell had to carry its own copy of it
  * ("Started Sep 9") while "Scheduled" carried none. The date sits beside the
  * status now and the status is just the state. */
-.po-jrow { position: relative; display: grid; grid-template-columns: 130px 120px minmax(0, 1fr) 130px 110px auto; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
+/* The last track was `auto` until 2026-09-19. Every row is its own grid, not
+ * a subgrid, so an `auto` track measures that row's own content: the header
+ * strip's empty sixth cell resolved to 0px while a row's Actions toggle
+ * resolved to ~63px, and the 1fr title column swallowed the difference.
+ * The result was a header whose CREW and VALUE labels sat 63px to the right
+ * of the values they named. A fixed track makes every row agree; 76px
+ * holds "Actions" plus its caret with room for a theme's larger font. */
+.po-jrow { position: relative; display: grid; grid-template-columns: 130px 120px minmax(0, 1fr) 130px 110px 76px; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
 .po-jrow:hover { background: var(--po-hover, #f6f9fb); }
+
+/* COLUMN HEADER STRIP (Mike 2026-09-19). Same grid as .po-jrow so the
+ * labels sit over their own cells. Hidden below 900px, where .po-jrow
+ * collapses to two columns and each cell shows its own .po-jrow-clabel
+ * instead, so a header strip there would label the wrong things. */
+.po-jrow-head {
+  padding-top: 8px; padding-bottom: 8px;
+  background: var(--po-tile-bg, #fafbfc);
+  border-top: none;
+  border-bottom: 1px solid var(--po-card-border, #ddd);
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+}
+.po-jrow-head:hover { background: var(--po-tile-bg, #fafbfc); }
+.po-jrow-head .po-jrow-money { text-align: right; display: block; font-size: inherit; font-weight: inherit; color: inherit; }
+@media (max-width: 900px) { .po-jrow-head { display: none; } }
+@container (max-width: 760px) { .po-jrow-head { display: none; } }
+
+/* SECTION ACCORDIONS (Mike 2026-09-19): Quotes Out and Needs Your
+ * Attention fold under Active and Upcoming. The summary reuses the
+ * section-heading type so an open accordion and a plain section read as
+ * the same thing. */
+.po-jrows-acc { margin: var(--po-s5, 24px) 0 0; }
+.po-jrows-accsum {
+  display: flex; align-items: baseline; gap: var(--po-s2, 8px);
+  cursor: pointer; padding: 4px 2px; margin: 0 0 var(--po-s2, 8px);
+  list-style: none;
+}
+.po-jrows-accsum::-webkit-details-marker { display: none; }
+.po-jrows-accsum::after {
+  content: ''; width: 7px; height: 7px; margin-left: 2px;
+  border-right: 2px solid var(--po-text-soft, #97a2ae);
+  border-bottom: 2px solid var(--po-text-soft, #97a2ae);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+.po-jrows-acc[open] > .po-jrows-accsum::after { transform: rotate(-135deg) translateY(0); }
+/* A COLLAPSED SECTION GETS AN OUTLINE (Mike 2026-09-20). Folded away, the
+ * three summaries were three lines of text floating on the page background
+ * with nothing to say they were things you could open. A 1px border and the
+ * card's radius give them the same footprint the open card has, so the fold
+ * reads as the card closing rather than the card vanishing.
+ *
+ * OUTLINE ONLY, NO FILL, on purpose: a filled strip competes with the real
+ * cards above it, and the open section already carries the surface. The
+ * border is dropped while the section is open, where the card below it is
+ * doing that job and a second box around it would be a box in a box. */
+.po-jrows-acc > .po-jrows-accsum,
+.paintops-alerts-acc > .paintops-alerts-summary {
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-sm, 6px);
+  padding: 10px 14px;
+  transition: border-color .15s ease;
+}
+.po-jrows-acc[open] > .po-jrows-accsum,
+.paintops-alerts-acc[open] > .paintops-alerts-summary {
+  border-color: transparent;
+  padding: 4px 2px;
+}
+.po-jrows-acc:not([open]) > .po-jrows-accsum:hover,
+.paintops-alerts-acc:not([open]) > .paintops-alerts-summary:hover {
+  border-color: var(--po-accent, #437bab);
+}
+.po-jrows-accsum:hover .po-jrows-label { color: var(--po-accent, #437bab); }
+.po-jrows-accsum:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; border-radius: 4px; }
+
+.paintops-alerts-acc { margin: var(--po-s5, 24px) 0 0; }
+.paintops-alerts-summary {
+  display: flex; align-items: center; gap: var(--po-s2, 8px);
+  cursor: pointer; padding: 4px 2px; margin: 0 0 var(--po-s2, 8px);
+  list-style: none; flex-wrap: wrap;
+}
+.paintops-alerts-summary::-webkit-details-marker { display: none; }
+.paintops-alerts-sum-title {
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+}
+.paintops-alerts-sum-count {
+  font-size: var(--po-fs-meta, 12px); font-weight: 700;
+  padding: 1px 8px; border-radius: var(--po-radius-pill, 20px);
+  background: #fff3d6; color: #7a6015;
+}
+.paintops-alerts-sum-meta { font-size: var(--po-fs-meta, 13px); color: var(--po-text-soft, #97a2ae); }
+.paintops-alerts-summary::after {
+  content: ''; width: 7px; height: 7px; margin-left: 2px;
+  border-right: 2px solid var(--po-text-soft, #97a2ae);
+  border-bottom: 2px solid var(--po-text-soft, #97a2ae);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+.paintops-alerts-acc[open] > .paintops-alerts-summary::after { transform: rotate(-135deg) translateY(0); }
+.paintops-alerts-summary:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; border-radius: 4px; }
+
+/* The Jobs action row, directly under the page masthead: New Job on the
+ * left, the View All / Board switch links pushed right (Mike 2026-09-20).
+ *
+ * This replaces .po-jobs-titlerow, which held the TITLE as a flex item
+ * alongside these. That is what looked misaligned: the masthead carries
+ * the header rule as its own border-bottom, so as a flex item the rule
+ * spanned only the title's share of the row and stopped before the button,
+ * while .po-jrows-foot brought a second rule at a different height. One
+ * masthead rule, then a clean row. Same shape as .po-biz-head on the
+ * Expenses page, deliberately: button left, the rest pushed right by
+ * margin-left:auto, wrapping on a phone.
+ *
+ * The masthead's own 24px bottom margin is pulled back here so the actions
+ * sit close under the rule they belong to rather than floating halfway to
+ * the first table; the 24px is handed to the row instead. */
+/* space-between, NOT margin-left:auto on the links, and that choice is
+ * doing real work. On one line it reads button-left / links-right, which
+ * is the Expenses shape. When the row wraps on a phone each line holds a
+ * single item, and a lone item under space-between sits at the START, so
+ * the button and the links below it share a left edge instead of the links
+ * being flung to the right margin on their own row. margin-left:auto gets
+ * the one-line case right and the wrapped case wrong, and there is no
+ * breakpoint that can tell you which one you are in. */
+.po-jobs-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--po-s3, 12px) var(--po-s4, 16px); flex-wrap: wrap; margin: calc(var(--po-s5, 24px) * -1 + var(--po-s3, 12px)) 0 var(--po-s5, 24px); }
+/* The links keep their accent styling and lose the rule and the spacing
+ * they carry when they stand alone; in this row the masthead above is what
+ * closes the header off. */
+.po-jobs-actions .po-jrows-foot { margin: 0; padding: 0; border-bottom: 0; flex: 0 1 auto; }
+.po-jobs-newbtn { flex: 0 0 auto; }
+.po-jobs-newbtn .dashicons { margin-right: 4px; vertical-align: text-bottom; }
+
+/* COMMUNICATION SECTION (Mike 2026-09-19). The picker sits INSIDE the card,
+ * above the rows, because choosing who to contact and seeing who was
+ * contacted last are one thought. On a phone the three controls stack and
+ * go full width, which is the only way a select and two buttons stay
+ * tappable at that measure. */
+.po-comms-start {
+  display: flex; align-items: center; gap: var(--po-s2, 8px); flex-wrap: wrap;
+  padding: var(--po-s3, 12px) var(--po-s4, 16px);
+  border-bottom: 1px solid var(--po-card-border, #ddd);
+  background: var(--po-tile-bg, #fafbfc);
+}
+.po-comms-start label {
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin: 0;
+}
+.po-comms-start select {
+  flex: 1 1 260px; min-width: 0; max-width: 460px;
+  margin: 0;
+}
+.po-comms-start .paintops-btn { flex: 0 0 auto; margin: 0; }
+/* The decline button ships with the `hidden` attribute and JavaScript takes
+ * it off when a declinable record is picked. `hidden` is only display:none
+ * in the user-agent sheet, so .paintops-btn's own display beats it and the
+ * button stayed on screen. Restated here, where it outranks the button
+ * rules, and matched on the attribute so nothing has to remember a second
+ * class. (Same trap as .pbn-sheet[hidden] in app-nav.css.) */
+.po-comms-start .paintops-btn[hidden] { display: none; }
+/* The decline is a destructive-ish write sitting next to a harmless one, so
+ * it reads quieter than the primary and only warms up on hover. */
+.po-comms-decline { font-weight: 600; }
+.po-comms-decline:hover { border-color: #c9a227; color: #7a6015; }
+@media (max-width: 700px) {
+  .po-comms-start { align-items: stretch; }
+  .po-comms-start select,
+  .po-comms-start .paintops-btn { flex: 1 1 100%; max-width: none; }
+}
+
+/* FILE A RECEIPT, THREE ACCORDIONS (Mike 2026-09-20). Same control as the
+ * Business page sections and the Jobs page: outlined while shut so a closed
+ * form reads as a card that is shut, border dropped while open because the
+ * body below is drawing that box. */
+.po-receipt-acc { margin: 0 0 12px; }
+.po-receipt-sum {
+  display: flex; align-items: flex-start; gap: 12px;
+  cursor: pointer; list-style: none;
+  padding: 14px 16px;
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-sm, 6px);
+  transition: border-color .15s ease;
+}
+.po-receipt-sum::-webkit-details-marker { display: none; }
+.po-receipt-acc[open] > .po-receipt-sum { border-color: transparent; padding-bottom: 4px; }
+.po-receipt-acc:not([open]) > .po-receipt-sum:hover { border-color: var(--po-accent, #437bab); }
+.po-receipt-sum:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; }
+.po-receipt-icon {
+  flex: 0 0 auto; width: 38px; height: 38px; border-radius: 10px;
+  background: #eaf1f8; color: var(--po-accent, #20374f);
+  display: grid; place-items: center;
+}
+.po-receipt-head { display: block; min-width: 0; flex: 1 1 auto; }
+.po-receipt-head strong { display: block; font-size: 15px; }
+.po-receipt-note { display: block; margin-top: 3px; color: var(--po-text-muted, #6b7480); font-size: 12.5px; }
+/* The caret sits on the right and keeps its own column, so a long note never
+ * pushes it off the row. */
+.po-receipt-sum::after {
+  content: ''; flex: 0 0 auto; align-self: center;
+  width: 8px; height: 8px; margin-left: 4px;
+  border-right: 2px solid var(--po-text-soft, #97a2ae);
+  border-bottom: 2px solid var(--po-text-soft, #97a2ae);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+.po-receipt-acc[open] > .po-receipt-sum::after { transform: rotate(-135deg) translateY(0); }
+.po-receipt-body { padding: 4px 16px 16px; }
+@media (max-width: 620px) {
+  .po-receipt-sum { padding: 12px; gap: 10px; }
+  .po-receipt-body { padding: 4px 12px 14px; }
+}
+
+/* REACH THE CUSTOMER (Mike 2026-09-20): the outbound strip at the top of
+ * Message History. Segmented, like the Not Won drawer's contact links, so
+ * the actions read as one control rather than a line of loose links. Wraps
+ * to as many rows as it needs; on a phone each action keeps a 44px tap
+ * target, because this is the one panel on the page you use while standing
+ * in someone's driveway. */
+.po-reach-lab {
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin: 0 0 var(--po-s2, 8px);
+}
+.po-reach-row { display: flex; flex-wrap: wrap; gap: var(--po-s2, 8px); }
+.po-reach-act {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 38px; padding: 6px 14px;
+  font-size: var(--po-fs-body, 14px); font-weight: 600;
+  color: var(--po-accent, #437bab);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-sm, 6px);
+  background: var(--po-card-bg, #fff);
+}
+.po-reach-act:hover { border-color: var(--po-accent, #437bab); background: var(--po-hover, #f6f9fb); }
+.po-reach-act:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .po-reach-act { min-height: 44px; flex: 1 1 calc(50% - var(--po-s2, 8px)); }
+}
+
+/* RECORD A CONTACT, folded (Mike 2026-09-20). The summary reads as the
+ * heading it replaced, so an open accordion and the old always-open card
+ * look like the same thing. */
+.po-comm-acc { margin: 0 0 18px; }
+.po-comm-acc > .cs-financial-box { margin: 0 !important; }
+.po-comm-accsum {
+  display: inline-flex; align-items: center; gap: var(--po-s2, 8px);
+  cursor: pointer; list-style: none;
+  padding: 4px 2px; margin: 0 0 var(--po-s2, 8px);
+  font-size: var(--po-fs-card, 15px); font-weight: 700;
+  color: var(--po-text, #2b3440);
+}
+.po-comm-accsum::-webkit-details-marker { display: none; }
+.po-comm-accsum::after {
+  content: ''; width: 7px; height: 7px;
+  border-right: 2px solid var(--po-text-soft, #97a2ae);
+  border-bottom: 2px solid var(--po-text-soft, #97a2ae);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+.po-comm-acc[open] > .po-comm-accsum::after { transform: rotate(-135deg) translateY(0); }
+.po-comm-accsum:hover { color: var(--po-accent, #437bab); }
+.po-comm-accsum:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; border-radius: 4px; }
+
+/* REQUEST PERFORMANCE (Mike 2026-09-19). The teaser is the whole card
+ * reduced to its one number, linking to the page that carries the rest.
+ * It lives on the New Quote screen, where the rate is a useful thing to
+ * glance at before you price something. */
+.po-reqperf-teaser {
+  display: flex; align-items: center; gap: var(--po-s3, 12px); flex-wrap: wrap;
+  text-decoration: none; color: inherit;
+  padding: var(--po-s3, 12px) var(--po-s4, 16px);
+  margin: 0 0 var(--po-s4, 16px);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-sm, 6px);
+  background: var(--po-card-bg, #fff);
+}
+.po-reqperf-teaser:hover { border-color: var(--po-accent, #437bab); }
+.po-reqperf-teaser:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; }
+.po-reqperf-teaser-fig { display: flex; align-items: baseline; gap: var(--po-s2, 8px); flex: 0 0 auto; }
+.po-reqperf-teaser-lab {
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+}
+.po-reqperf-teaser-val { font-size: 20px; font-weight: 700; line-height: 1; }
+.po-reqperf-teaser-meta { font-size: var(--po-fs-meta, 13px); color: var(--po-text-soft, #97a2ae); flex: 1 1 auto; }
+.po-reqperf-teaser-go { font-size: var(--po-fs-meta, 13px); font-weight: 600; color: var(--po-accent, #437bab); flex: 0 0 auto; }
+
+/* The year chart. One row per year: label, track, rate. The fill is the
+ * rate already stored on the row, so the bar and the number beside it can
+ * never disagree. */
+.po-reqperf-chart { display: flex; flex-direction: column; gap: var(--po-s2, 8px); }
+.po-reqperf-bar { display: grid; grid-template-columns: 52px minmax(0, 1fr) 56px; gap: var(--po-s3, 12px); align-items: center; }
+.po-reqperf-bar-yr { font-size: var(--po-fs-meta, 13px); font-weight: 700; color: var(--po-text-muted, #5b6673); }
+.po-reqperf-bar-track {
+  display: block; height: 10px; border-radius: var(--po-radius-pill, 20px);
+  background: var(--po-tile-bg, #f0f3f6); overflow: hidden;
+}
+.po-reqperf-bar-fill {
+  display: block; height: 100%; min-width: 2px;
+  border-radius: var(--po-radius-pill, 20px);
+  background: var(--po-accent, #437bab);
+}
+.po-reqperf-bar-rate { font-size: var(--po-fs-meta, 13px); font-weight: 700; text-align: right; color: var(--po-text, #2b3440); }
+
+.po-reqperf-acc { margin: var(--po-s4, 16px) 0 0; }
+.po-reqperf-accsum {
+  display: inline-flex; align-items: center; gap: var(--po-s2, 8px);
+  cursor: pointer; list-style: none;
+  font-size: var(--po-fs-meta, 13px); font-weight: 600;
+  color: var(--po-accent, #437bab);
+}
+.po-reqperf-accsum::-webkit-details-marker { display: none; }
+.po-reqperf-accsum::after {
+  content: ''; width: 7px; height: 7px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform .15s ease;
+}
+.po-reqperf-acc[open] > .po-reqperf-accsum::after { transform: rotate(-135deg) translateY(0); }
+.po-reqperf-accsum:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; border-radius: 4px; }
+
 .po-jrow:first-child { border-top: none; }
 .po-jrow-empty { display: block; color: var(--po-text-muted, #667581); font-size: 14px; }
 .po-jrow-status { font-size: var(--po-fs-meta, 13px); font-weight: 500; color: var(--po-text-muted, #667581); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -2328,13 +2845,17 @@ header.entry-header h1,
  * row reflows on small screens. */
 .po-jrow-labeled { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .po-jrow-money.po-jrow-labeled { align-items: flex-end; }
-.po-jrow-clabel { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
-/* The date's own column label, hidden on the wide layout only. Beside the
- * status, "Started   Sep 13" already reads as one phrase and the word DATE
- * stacked above it just puts a gap back between the two things the move was
- * meant to join. The collapsed layouts below scatter these cells, so the
- * label comes back there. */
-.po-jrow-when .po-jrow-clabel { display: none; }
+/* Hidden on the wide layout since 2026-09-19: the .po-jrow-head strip above
+ * the rows names these columns now, and printing CREW over every avatar and
+ * VALUE over every figure as well was the same word twice in one glance.
+ * The collapsed layouts below hide the strip and bring these back, because
+ * there the cells scatter and each one has to say what it is. */
+.po-jrow-clabel { display: none; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); line-height: 1; }
+/* The date's own hide rule used to live here, from when it was the only
+ * label hidden on the wide layout. Every .po-jrow-clabel is hidden there
+ * now (see the rule above), so a selector naming just this one would only
+ * out-specify the collapsed layouts' display:block and keep the date label
+ * off on a phone, where it is needed. Removed 2026-09-19. */
 .po-jrow-crew { display: inline-flex; }
 .po-jrow-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
 .po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
@@ -2507,7 +3028,7 @@ header.entry-header h1,
 @media (max-width: 520px) { .po-jrows-sep { display: none; } }
 @media (max-width: 900px) {
   .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
-  .po-jrow-when .po-jrow-clabel { display: block; }
+  .po-jrow-clabel { display: block; }
   .po-jrow-status { order: 1; }
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
@@ -2525,7 +3046,7 @@ header.entry-header h1,
  * stays as the fallback for browsers without container queries). */
 @container (max-width: 760px) {
   .po-jrow { grid-template-columns: minmax(0, 1fr) auto; }
-  .po-jrow-when .po-jrow-clabel { display: block; }
+  .po-jrow-clabel { display: block; }
   .po-jrow-status { order: 1; }
   .po-jrow-money { order: 2; }
   .po-jrow-main { order: 3; grid-column: 1 / -1; }
@@ -2670,6 +3191,12 @@ header.entry-header h1,
  * ===================================================================== */
 .po-vis { margin: 0 0 var(--po-s5); }
 
+/* The toolbar's load control is hidden until a photo is in (see the markup).
+ * .paintops-btn sets its own display, and an author display beats the UA
+ * sheet's [hidden], so without this the button stays on screen. Same trap as
+ * .pbn-sheet[hidden] in app-nav.css. */
+.po-vis-bar .paintops-btn[hidden] { display: none; }
+
 .po-vis-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .po-vis-bar {
@@ -2686,7 +3213,35 @@ header.entry-header h1,
 }
 @media (max-width: 900px) {
   .po-vis-grid { grid-template-columns: minmax(0, 1fr); }
+
+  /* PHONE STACKING ORDER (Mike 2026-09-19). One column, so the rail falls
+   * below the photo. Left alone the order would be photo, tolerance, the
+   * surfaces list, and only then Color, which buries the control a painter
+   * reaches for most while trying options in front of a customer.
+   *
+   * display:contents dissolves the wrapper so its children become grid items
+   * in their own right and can be ordered against the rail. The wrapper is a
+   * plain div with no semantics, so nothing is lost by removing its box.
+   * If a browser ignores display:contents the layout simply falls back to
+   * source order, which is the old behavior and still usable. */
+  .po-vis-stagewrap { display: contents; }
+  .po-vis-stage      { order: 1; }
+  .po-vis-stagenote  { order: 2; }
+  /* Tolerance ahead of the hint, matching the source order (2026-09-20).
+   * These two must move together: source order governs above 900px and
+   * `order` governs below it, so changing one alone makes the same page
+   * read differently on a phone than on a laptop. */
+  .po-vis-panel-tol  { order: 3; }
+  .po-vis-hint       { order: 4; }
+  .po-vis-side       { order: 5; }
+  .po-vis-panel-list { order: 6; }
 }
+
+/* The tolerance panel under the photo. Same card as the rail panels, but it
+ * sits full width under the canvas, so the slider gets the whole width to
+ * work with instead of 300px. */
+.po-vis-panel-tol { margin-top: var(--po-s3, 10px); }
+.po-vis-panel-tol input[type="range"] { width: 100%; }
 
 .po-vis-stagewrap { min-width: 0; }
 .po-vis-stage {
@@ -2728,6 +3283,32 @@ header.entry-header h1,
   color: var(--po-text-soft, #5b646d);
 }
 .po-vis-stage.is-empty .po-vis-placeholder { display: flex; }
+
+/* THE EMPTY STAGE IS A LOAD TARGET (Mike 2026-09-20). It is the biggest
+ * thing on the screen and it was inert; every load meant travelling back to
+ * a small button in the toolbar, which on a phone is a scroll away. */
+.po-vis-stage.is-empty .po-vis-placeholder { cursor: pointer; line-height: 1.5; }
+.po-vis-stage.is-empty .po-vis-placeholder:hover { background: var(--po-card-bg, #fff); }
+.po-vis-placeholder.is-over {
+  background: var(--po-card-bg, #fff);
+  outline: 2px dashed var(--po-accent, #437bab);
+  outline-offset: -10px;
+}
+.po-vis-drop-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 420px; }
+.po-vis-drop-lead { display: block; }
+.po-vis-drop-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.po-vis-drop-hint { font-size: 12.5px; color: var(--po-text-muted, #9aa4af); }
+
+/* "Take a Photo" only where a camera is the likely source. capture= is
+ * ignored on a desktop, so the button would open a file dialog under a label
+ * promising a camera. Gated on the pointer, not on a browser sniff. */
+.po-vis-cam { display: none; }
+@media (pointer: coarse) {
+  .po-vis-cam { display: inline-flex; }
+  /* With a camera button present the drag hint is noise: you cannot drag a
+   * file onto a phone. */
+  .po-vis-drop-hint { display: none; }
+}
 
 /* THE PHOTO USED TO BE STICKY HERE, AND IT IS NOT ANY MORE (Mike 2026-09-15,
  * same day, both directions). It was added because the tolerance slider sat
@@ -3209,9 +3790,16 @@ header.entry-header h1,
 .paintops-app-canvas-inner .paintops-modal-close,
 .paintops-app-canvas-inner .po-cust-addr-edit,
 /* Whole card or whole row is the link, so nothing has to be hunted for. */
+.paintops-app-canvas-inner .po-reach-act,
+.paintops-app-canvas-inner .po-reqperf-teaser,
 .paintops-app-canvas-inner .paintops-pipeline-cardlink,
 .paintops-app-canvas-inner .paintops-pipeline-card-title a,
 .paintops-app-canvas-inner .rl-resource-list li > a,
+/* The expense summary's stream tiles and month rows: the whole tile and the
+ * whole month row are the link, and underlining them drags a line under the
+ * dollar figure, the share and the entry count all at once. */
+.paintops-app-canvas-inner .po-exsum-tile,
+.paintops-app-canvas-inner .po-exsum-monthhead,
 /* The tool row on the quote form underlines its LABEL only, below, so the
  * muted description beside it is not dragged under the line too. */
 .paintops-app-canvas-inner .paintops-tool-card,
@@ -3262,3 +3850,451 @@ header.entry-header h1,
     text-decoration: none;
   }
 }
+
+/* ------------------------------------------------------------------
+ * Job Pulse + After Action Review (?jobPulse=ID).
+ *
+ * Deliberately built out of the app's existing stat-tile and card
+ * vocabulary (.po-biz-tile, .cs-fin-section) rather than a new look:
+ * this page shows the same money as the Financials page, so it should
+ * not feel like a different product. Unused in the free build, where
+ * the whole feature is stripped.
+ * ---------------------------------------------------------------- */
+.po-pulse { margin: 0 0 24px; }
+
+.po-pulse-links { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+
+.po-pulse-section { margin: 0 0 22px; }
+.po-pulse-section > h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--po-heading, #293241);
+}
+
+/* The one-line verdict at the top of each screen. Tinted, not shouted:
+ * the numbers below it are the point, this just says which of the four
+ * situations the reader is in. */
+.po-pulse-banner {
+  border: 1px solid var(--po-card-border, #e3e8ee);
+  border-left-width: 4px;
+  border-radius: var(--po-radius, 12px);
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #2b3440);
+  padding: 12px 16px;
+  margin: 0 0 14px;
+  font-size: 14.5px;
+}
+.po-pulse-banner p { margin: 0; }
+.po-pulse-banner p + p { margin-top: 6px; }
+.po-pulse-banner.is-good { border-left-color: #1a7a43; background: #e6f6ec; color: #16532f; }
+.po-pulse-banner.is-warn { border-left-color: #a8710a; background: #fdf4e3; color: #6d4a06; }
+.po-pulse-banner.is-bad  { border-left-color: #a3271f; background: #fbeceb; color: #7a1d17; }
+
+/* auto-fit, not a fixed 4-up like .po-biz-tiles: these screens carry
+ * four, five or six tiles depending on what the job actually supports,
+ * and a fixed four columns leaves a fifth tile stranded alone on its own
+ * row. The 180px floor keeps five tiles on one row at app width. */
+/* Completion date, editable in place inside the AAR banner. A native
+ * <details>: no script, and if styles never load it is still a labeled
+ * form. The summary is styled as the link it reads as, and the marker is
+ * removed because the date itself is the affordance. */
+.po-pulse-datedit { display: inline; }
+.po-pulse-datedit > summary {
+  display: inline;
+  cursor: pointer;
+  list-style: none;
+}
+/* Only the date reads as the control; the lead-in word is just the
+ * sentence it sits in. */
+.po-pulse-datelink {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.po-pulse-datedit > summary::-webkit-details-marker { display: none; }
+.po-pulse-datedit > summary::marker { content: ""; }
+.po-pulse-datedit > summary:focus-visible { outline: 2px solid var(--po-accent, #3D5A80); outline-offset: 2px; border-radius: 3px; }
+.po-pulse-datestatic { font-weight: 700; }
+.po-pulse-dateform {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--po-card-border, #e3e8ee);
+  border-radius: var(--po-radius, 12px);
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #2b3440);
+}
+.po-pulse-dateform label { font-weight: 600; font-size: 13.5px; margin: 0; }
+.po-pulse-dateform input[type="date"] { margin: 0; }
+.po-pulse-datestatus { font-size: 13px; color: var(--po-text-muted, #6b7684); }
+.po-pulse-dateform-note {
+  flex: 1 1 100%;
+  font-size: 12.5px;
+  color: var(--po-text-muted, #6b7684);
+  line-height: 1.5;
+}
+
+.po-pulse-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+  margin: 0 0 12px;
+}
+.po-pulse-tile {
+  background: var(--po-card-bg, #fff);
+  border: 1px solid var(--po-card-border, #e3e8ee);
+  border-radius: var(--po-radius, 12px);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+}
+.po-pulse-tile-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #6b7684);
+}
+/* Same 22px/600 tabular figure as .po-biz-tile-value, so a number on
+ * this page and the same number on the Business page look like the same
+ * kind of thing. */
+.po-pulse-tile-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--po-heading, #293241);
+  margin-top: var(--po-s1, 4px);
+  font-variant-numeric: tabular-nums;
+}
+.po-pulse-tile-note { font-size: 12.5px; color: var(--po-text-muted, #6b7684); margin-top: 2px; }
+/* Tone colors the LEFT EDGE, never the figure: a number that changes
+ * color as it changes value is hard to read across a row of tiles. */
+.po-pulse-tile.is-good { border-left: 3px solid #1a7a43; }
+.po-pulse-tile.is-warn { border-left: 3px solid #a8710a; }
+.po-pulse-tile.is-bad  { border-left: 3px solid #a3271f; }
+
+.po-pulse-note {
+  font-size: 13px;
+  color: var(--po-text-muted, #6b7684);
+  margin: 8px 0 0;
+  max-width: 70ch;
+  line-height: 1.5;
+}
+
+/* The Pulse tables ARE .cs-fin-table tables (same treatment, same phone
+ * stacking, same automatic column heads and right-aligned money from
+ * assets/js/app-fin-table-labels.js). Only what is specific to Pulse
+ * lives here: the row label and the sign of a variance. */
+/* The AAR's closing read-out. Sentences, not tiles: these lines are
+ * conclusions, and a conclusion has to show its arithmetic before a
+ * number means anything. Measure capped so they stay readable, and the
+ * tone is a bar on the left rather than colored text, so the figures
+ * inside the sentence keep one weight. */
+.po-pulse-readout {
+  margin: 4px 0 0;
+  border: 1px solid var(--po-card-border, #e3e8ee);
+  border-radius: var(--po-radius, 12px);
+  background: var(--po-card-bg, #fff);
+  max-width: 78ch;
+  overflow: hidden;
+}
+/* One read-out line: a mark, a verdict word, then the sentence. The
+ * mark and the word do the framing the bare left border was only
+ * hinting at (Mike 2026-09-16). Four verdicts, including a neutral one
+ * for the lines that are a statement rather than a pass or a fail. */
+.po-pulse-read {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--po-line, #eee);
+  border-left: 4px solid transparent;
+}
+.po-pulse-read:last-child { border-bottom: 0; }
+.po-pulse-read-mark { flex: 0 0 auto; line-height: 0; margin-top: 1px; }
+.po-pulse-read-body { min-width: 0; }
+.po-pulse-read-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.po-pulse-read p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.po-pulse-read.is-good { border-left-color: #1a7a43; background: #f2faf5; }
+.po-pulse-read.is-good .po-pulse-read-mark,
+.po-pulse-read.is-good .po-pulse-read-label { color: #1a7a43; }
+.po-pulse-read.is-warn { border-left-color: #a8710a; background: #fdf8ef; }
+.po-pulse-read.is-warn .po-pulse-read-mark,
+.po-pulse-read.is-warn .po-pulse-read-label { color: #8a5c07; }
+.po-pulse-read.is-bad  { border-left-color: #a3271f; background: #fdf4f3; }
+.po-pulse-read.is-bad .po-pulse-read-mark,
+.po-pulse-read.is-bad .po-pulse-read-label { color: #a3271f; }
+.po-pulse-read.is-note { border-left-color: var(--po-card-border, #cfd6de); }
+.po-pulse-read.is-note .po-pulse-read-mark,
+.po-pulse-read.is-note .po-pulse-read-label { color: var(--po-text-muted, #667581); }
+.po-pulse-readout strong {
+  color: var(--po-heading, #293241);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The day-length toggle sits inside the assumption note, as a link in
+ * the sentence that explains what it changes. */
+.po-pulse-basis-toggle { white-space: nowrap; }
+
+.po-pulse-table .po-pulse-rowlabel { font-weight: 600; color: var(--po-heading, #293241); }
+.po-pulse-table td.is-good { color: #1a7a43; font-weight: 600; }
+.po-pulse-table td.is-bad  { color: #a3271f; font-weight: 600; }
+
+/* Readiness list: a fact either is or is not recorded on the job, so
+ * the marker is a state, not a checkbox the reader can tick. */
+.po-pulse-checks { list-style: none; margin: 0; padding: 0; }
+.po-pulse-checks li {
+  position: relative;
+  padding: 6px 0 6px 26px;
+  font-size: 14px;
+}
+.po-pulse-checks li::before {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  font-weight: 700;
+}
+.po-pulse-checks li.is-ok::before { content: "\2713"; color: #1a7a43; }
+.po-pulse-checks li.is-open::before { content: "\2022"; color: var(--po-text-muted, #6b7684); }
+.po-pulse-checks li.is-open { color: var(--po-text-muted, #6b7684); }
+
+.po-pulse-addon-list { margin: 10px 0 0; padding: 0 0 0 18px; font-size: 14px; }
+.po-pulse-addon-list li { margin: 4px 0; }
+.po-pulse-flag {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--po-text-muted, #6b7684);
+  margin-left: 6px;
+}
+
+.po-pulse-ai { margin: 6px 0 16px; }
+.po-pulse-ai .paintops-pulse-ai-status { margin-left: 8px; font-size: 13px; }
+.po-pulse-ai .paintops-pulse-ai-result {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--po-card-border, #e3e8ee);
+  border-radius: var(--po-radius, 12px);
+  background: var(--po-tile-bg, #f9fafb);
+  color: var(--po-text, #2b3440);
+  max-width: 70ch;
+}
+.po-pulse-ai .paintops-pulse-ai-result p { margin: 0 0 8px; }
+.po-pulse-ai .paintops-pulse-ai-result p:last-child { margin: 0; }
+
+@media (max-width: 900px) { .po-pulse-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .po-pulse-tiles { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .po-pulse-ai { display: none; }
+}
+
+/* ---------------------------------------------------------------
+ * Refund rows in the Job Financials payments log (2026-09-16).
+ * A refund is a negative row; the owner types a positive amount and
+ * the row says what it is, so nobody has to read a minus sign to
+ * understand the ledger. Tinted and tagged rather than colored red
+ * alone, because a refund is a normal event, not an error state.
+ * --------------------------------------------------------------- */
+.cs-payment-is-refund > td { background: #fdf4e3; }
+.cs-payment-refund-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    color: #6d4a06;
+    background: #f3e0bd;
+    vertical-align: middle;
+}
+.cs-payment-note { width: 100%; min-width: 120px; }
+
+/* ---------------------------------------------------------------
+ * Crew availability badges on the job form (2026-09-17).
+ * Two states, and they look different on purpose: time off is a
+ * refusal (the row is dimmed and the box disabled), being on another
+ * job is a caution (the row stays fully usable).
+ * --------------------------------------------------------------- */
+.po-worker-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+.po-worker-row:last-of-type { margin-bottom: 16px; }
+.po-worker-row.has-timeoff { background: #fdf4f3; opacity: .75; }
+.po-worker-row.has-overlap { background: #fdf8ef; }
+.po-worker-flags { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.po-worker-flag {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    padding: 3px 8px;
+    border-radius: 10px;
+    white-space: normal;
+}
+.po-worker-flag.is-off { color: #8c1d16; background: #f8dcd9; }
+.po-worker-flag.is-overlap { color: #6d4a06; background: #f6e4c4; }
+
+
+/* ---------------------------------------------------------------------
+ * Message History: the "record a contact" form (2026-09-17).
+ *
+ * Built as a real field grid rather than labels-with-<br> and inline
+ * widths. The fields are a select, a select, a datetime-local and a text
+ * box, which browsers give four different intrinsic heights and baselines,
+ * so the old flex row stepped up and down and the labels sat flush on
+ * their inputs. auto-fit keeps it one row on a desk and stacks it on a
+ * phone with no breakpoint of its own.
+ * ------------------------------------------------------------------- */
+.po-comm-form { margin: 0; }
+.po-comm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--po-s3, 12px) var(--po-s4, 16px);
+  margin: 0 0 var(--po-s4, 16px);
+}
+.po-comm-field { display: flex; flex-direction: column; gap: var(--po-s1, 4px); min-width: 0; }
+.po-comm-field--wide { grid-column: 1 / -1; }
+.po-comm-field > span {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #667581);
+}
+/* The controls are already sized by the canvas control rule above; these
+ * only stop a grid cell from being widened by its own field. */
+.po-comm-field select,
+.po-comm-field input,
+.po-comm-field textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.po-comm-field textarea { min-height: 84px; resize: vertical; }
+.po-comm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--po-s3, 12px);
+  align-items: center;
+  margin: var(--po-s4, 16px) 0 0;
+}
+.po-comm-hint {
+  margin: var(--po-s2, 8px) 0 var(--po-s4, 16px);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+/* One log entry. */
+.po-comm-row { padding: var(--po-s3, 12px) 0; border-top: 1px solid var(--po-card-border, #e8ecf0); }
+.po-comm-row:first-of-type { border-top: 0; }
+.po-comm-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--po-s2, 8px);
+  align-items: baseline;
+}
+.po-comm-when { margin-left: auto; white-space: nowrap; font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #667581); }
+@media (max-width: 782px) {
+  /* Once the head wraps, margin-left:auto leaves the date floating on a
+   * line of its own pushed to the right, which reads as a stray value.
+   * On a phone it becomes its own left-aligned line instead. */
+  .po-comm-when { margin-left: 0; width: 100%; }
+}
+.po-comm-dir { font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #667581); }
+.po-comm-line { font-size: var(--po-fs-meta, 13px); margin-top: var(--po-s1, 4px); }
+.po-comm-note { font-size: var(--po-fs-meta, 13px); margin-top: var(--po-s2, 8px); white-space: pre-wrap; }
+.po-comm-by { font-size: 12px; color: var(--po-text-muted, #667581); margin-top: var(--po-s1, 4px); }
+.po-comm-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.po-comm-chip.is-confirmed { background: #e4f0e6; color: #1f5b2c; }
+.po-comm-chip.is-opened    { background: #f6e4c4; color: #6d4a06; }
+.po-comm-chip.is-recorded  { background: #e7ecf2; color: #3a4b5c; }
+.po-comm-edit {
+  margin: var(--po-s3, 12px) 0 0;
+  padding: var(--po-s3, 12px);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-tile-bg, #f6f7f8);
+}
+
+/* ============================================================
+ * VENDOR "DID YOU MEAN" (assets/js/vendor-suggest.js)
+ *
+ * Sits under the New vendor box on the receipt forms. Quiet by design:
+ * it is a question, not a warning, and it appears while someone is typing
+ * a name they are perfectly entitled to type.
+ * ============================================================ */
+.po-vendor-tip {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #cfe0ee;
+  border-radius: var(--po-radius-sm, 6px);
+  background: #f2f8fc;
+  color: #2b4a68;
+  font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 340px;
+}
+.po-vendor-tip[hidden] { display: none; }
+.po-vendor-tip button {
+  display: inline-block;
+  margin: 6px 8px 0 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.po-vendor-tip-yes { border: 1px solid var(--po-accent, #437bab); background: var(--po-accent, #437bab); color: #fff; }
+.po-vendor-tip-no  { border: 1px solid #cfe0ee; background: #fff; color: #4a6b85; }
+
+/* "About this data": reference material folded out of the way. A plain
+ * <details>, deliberately NOT in the pobiz exclusive group, so opening it
+ * cannot shut the section it lives inside. */
+.po-biz-about { margin: 0 0 14px; }
+.po-biz-about > summary {
+  cursor: pointer;
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--po-text-muted, #6b7480);
+  padding: 3px 0;
+}
+.po-biz-about > summary:hover { color: var(--po-accent, #437bab); }
+.po-biz-about[open] > summary { margin-bottom: 6px; }
+.po-biz-about-body {
+  padding: 10px 14px;
+  border-left: 3px solid var(--po-card-border, #dfe4e9);
+  color: var(--po-text-muted, #6b7480);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.po-biz-about-body p { margin: 0 0 8px; }
+.po-biz-about-body p:last-child { margin-bottom: 0; }
+.po-biz-about-body ul { margin: 0 0 8px; padding-left: 18px; }
+.po-biz-about-body li { margin: 0 0 3px; }

@@ -320,8 +320,30 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
         ],
         ['%d']
     );
+    // OPTIONAL ADD-ONS, folded in BEFORE any money is calculated
+    // (2026-09-16). The customer ticked some boxes; those become part of
+    // what they just signed for, so the deposit, the Stripe charge and
+    // everything after this line have to be working from the new total.
+    // Only the ids are taken from the request; the prices come out of the
+    // database. See paintops_accept_estimate_upsells().
+    if ( function_exists( 'paintops_accept_estimate_upsells' ) ) {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the accept flow is gated by the paintops_accept_quote nonce verified at the top of this handler
+        $po_ups_chosen = ( isset( $_POST['paintops_upsell'] ) && is_array( $_POST['paintops_upsell'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['paintops_upsell'] ) ) : [] );
+        if ( $po_ups_chosen ) {
+            $po_ups_rate = ( function_exists( 'paintops_job_tax_rate' ) ? paintops_job_tax_rate( (int) $job->id ) : 0.0 );
+            $po_ups_res = paintops_accept_estimate_upsells( (int) $estimate->estID, $po_ups_chosen, $po_ups_rate );
+            if ( $po_ups_res['count'] > 0 ) {
+                // Re-read: the estimate row this handler is holding was
+                // loaded before the fold and now has a stale total.
+                $po_ups_fresh = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), (int) $estimate->estID ) );
+                if ( $po_ups_fresh ) {
+                    $estimate = $po_ups_fresh;
+                }
+            }
+        }
+    }
     $payment_plan = paintops_sanitize_payment_plan( (string) ($job->payment_plan ?? 'deposit_online') );
-    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan );
+    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
     $can_pay_online = $payment_plan === 'deposit_online' && function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $deposit_info['requires_deposit'];
     if ( $can_pay_online ) {
         $quote_url = paintops_customer_quote_url( (int) $estimate->estID );
@@ -333,6 +355,7 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
             'estimate_id'    => (int) $estimate->estID,
             'job_id'         => (int) $job->id,
             'amount_cents'   => (int) round( $deposit_info['amount'] * 100 ),
+            'fee_cents'      => ( function_exists( 'paintops_card_fee_on' ) ? (int) round( paintops_card_fee_on( (float) $deposit_info['amount'] ) * 100 ) : 0 ),
             'description'    => $description,
             'customer_email' => (string) $job->custEmail,
             'success_url'    => $success_url,
@@ -417,7 +440,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     // the estimate row's snapshot is only a fallback.
     $quote_word = ( (int) ($job->isBid ?? $estimate->isBid ?? 0) === 1 ? 'Bid' : (( (string) ($job->quote_label ?? 'quote') === 'estimate' ? 'Estimate' : 'Quote' )) );
     $payment_plan = paintops_sanitize_payment_plan( (string) ($job->payment_plan ?? 'deposit_online') );
-    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan );
+    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
     $can_pay_online = $payment_plan === 'deposit_online' && function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $deposit_info['requires_deposit'];
     $already_paid = (int) $estimate->deposit_paid === 1;
     $already_accepted = (int) $estimate->accepted === 1;
@@ -514,9 +537,33 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     // Cents shown here too (was number_format(...,0)), so the hero
     // total always matches the itemized breakdown to the penny.
     ?>
-    <div class="paintops-quote-total"><?php 
+    <div class="paintops-quote-total" id="paintops-quote-total"><?php 
     echo esc_html( paintops_currency_symbol() . number_format( (float) $estimate->estTotal, 2 ) );
     ?></div>
+    <?php 
+    // Optional add-ons (2026-09-16): shown here, under the hero total, so
+    // the price the customer is looking at and the things that would
+    // change it are in the same glance. The tick boxes themselves live
+    // INSIDE the accept form further down (a checkbox has to post with
+    // the signature), so this block is only the running total's anchor
+    // when nothing has been offered.
+    $po_ups_offer = [];
+    if ( function_exists( 'paintops_estimate_upsells' ) && !$already_accepted ) {
+        foreach ( paintops_estimate_upsells( (int) $estimate->estID ) as $po_ups_r ) {
+            if ( (int) $po_ups_r['accepted'] !== 1 && (float) $po_ups_r['price'] > 0 ) {
+                $po_ups_offer[] = $po_ups_r;
+            }
+        }
+    }
+    $po_ups_rate = ( function_exists( 'paintops_job_tax_rate' ) && !empty( $job->id ) ? paintops_job_tax_rate( (int) $job->id ) : 0.0 );
+    ?>
+    <?php 
+    if ( $po_ups_offer ) {
+        ?>
+        <p class="paintops-quote-meta" id="paintops-total-note">Base quote. Tick any add-ons below and this total updates.</p>
+    <?php 
+    }
+    ?>
 
     <details class="paintops-quote-toggle">
         <summary>Show Quote Details</summary>
@@ -569,16 +616,39 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         }
         ?>
 
+        <div id="paintops-deposit-line">
         <?php 
         if ( $deposit_info['requires_deposit'] ) {
             ?>
             <p>A deposit of <strong><?php 
             echo esc_html( paintops_currency_symbol() . number_format( $deposit_info['amount'], 2 ) );
             ?></strong> (<?php 
-            echo esc_html( (string) $deposit_info['percent'] );
-            ?>%) is required before work begins. The remaining <strong><?php 
+            echo esc_html( rtrim( rtrim( number_format( (float) $deposit_info['percent'], 2 ), '0' ), '.' ) );
+            ?>% of the work) is required before work begins. The remaining <strong><?php 
             echo esc_html( paintops_currency_symbol() . number_format( $deposit_info['remaining'], 2 ) );
             ?></strong> is due upon completion.</p>
+            <?php 
+            // Say so here, next to the Accept & Pay button, rather than
+            // letting Stripe be the first place the customer sees a
+            // bigger number than the one they agreed to (2026-09-16).
+            // Nothing renders when the fee is switched off.
+            ?>
+            <?php 
+            $po_dep_fee = ( $can_pay_online && function_exists( 'paintops_card_fee_on' ) ? paintops_card_fee_on( (float) $deposit_info['amount'] ) : 0.0 );
+            ?>
+            <?php 
+            if ( $po_dep_fee > 0.005 ) {
+                ?>
+            <p style="font-size:13px;color:#666;">Paying by card adds a <?php 
+                echo esc_html( rtrim( rtrim( number_format( paintops_card_fee_percent(), 2 ), '0' ), '.' ) );
+                ?>% processing fee of <?php 
+                echo esc_html( paintops_currency_symbol() . number_format( $po_dep_fee, 2 ) );
+                ?>, so the card is charged <?php 
+                echo esc_html( paintops_currency_symbol() . number_format( (float) $deposit_info['amount'] + $po_dep_fee, 2 ) );
+                ?>. The fee covers card processing and does not reduce what is left on the job.</p>
+            <?php 
+            }
+            ?>
         <?php 
         } elseif ( $payment_plan === 'no_deposit' ) {
             ?>
@@ -590,10 +660,99 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         <?php 
         }
         ?>
+        </div>
 
         <form method="post">
             <?php 
         paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
+        ?>
+            <?php 
+        if ( $po_ups_offer ) {
+            ?>
+            <?php 
+            // THE DEPOSIT FIGURES ARE COMPUTED HERE, ON THE SERVER, FOR
+            // EVERY COMBINATION THE CUSTOMER COULD TICK, and handed to the
+            // script as a lookup table. The obvious alternative is to
+            // reimplement the deposit tiers in JavaScript, and that would
+            // be a second copy of pricing logic free to drift from
+            // paintops_calculate_deposit(). The option count is capped at
+            // a handful, so the whole table is a few dozen rows.
+            $po_ups_combos = [];
+            $po_ups_n = count( $po_ups_offer );
+            for ($po_ups_mask = 0; $po_ups_mask < 1 << $po_ups_n; $po_ups_mask++) {
+                $po_ups_net = 0.0;
+                for ($po_ups_b = 0; $po_ups_b < $po_ups_n; $po_ups_b++) {
+                    if ( $po_ups_mask & 1 << $po_ups_b ) {
+                        $po_ups_net += (float) $po_ups_offer[$po_ups_b]['price'];
+                    }
+                }
+                $po_ups_add = paintops_upsell_price_with_tax( $po_ups_net, $po_ups_rate );
+                $po_ups_total = (float) $estimate->estTotal + $po_ups_add;
+                $po_ups_key = (string) round( $po_ups_total, 2 );
+                if ( isset( $po_ups_combos[$po_ups_key] ) ) {
+                    continue;
+                    // different ticks, same total
+                }
+                $po_ups_dep = paintops_calculate_deposit( $po_ups_total, $payment_plan, (float) ($estimate->estTax ?? 0) + ($po_ups_add - $po_ups_net) );
+                // The card fee rides along in the table too, so rebuilding
+                // the deposit sentence in the browser cannot drop the fee
+                // disclosure that sits inside it.
+                $po_ups_fee = ( $can_pay_online && function_exists( 'paintops_card_fee_on' ) ? paintops_card_fee_on( (float) $po_ups_dep['amount'] ) : 0.0 );
+                $po_ups_combos[$po_ups_key] = [
+                    'total'     => round( $po_ups_total, 2 ),
+                    'deposit'   => (float) $po_ups_dep['amount'],
+                    'remaining' => (float) $po_ups_dep['remaining'],
+                    'percent'   => (float) $po_ups_dep['percent'],
+                    'requires'  => !empty( $po_ups_dep['requires_deposit'] ),
+                    'fee'       => round( $po_ups_fee, 2 ),
+                    'feePct'    => ( function_exists( 'paintops_card_fee_percent' ) ? paintops_card_fee_percent() : 0 ),
+                ];
+            }
+            ?>
+            <div class="paintops-quote-upsells">
+                <h3>Would you like to add anything?</h3>
+                <p class="paintops-quote-upsell-lead">These are optional. Tick anything you would like included and the total above updates. Leave them unticked and your quote is unchanged.</p>
+                <?php 
+            foreach ( $po_ups_offer as $po_ups_item ) {
+                ?>
+                    <?php 
+                $po_ups_add_one = paintops_upsell_price_with_tax( (float) $po_ups_item['price'], $po_ups_rate );
+                ?>
+                    <label class="paintops-quote-upsell">
+                        <input type="checkbox" class="paintops-upsell-box" name="paintops_upsell[]"
+                               value="<?php 
+                echo (int) $po_ups_item['id'];
+                ?>"
+                               data-add="<?php 
+                echo esc_attr( (string) round( $po_ups_add_one, 2 ) );
+                ?>">
+                        <span class="paintops-quote-upsell-body">
+                            <span class="paintops-quote-upsell-title"><?php 
+                echo esc_html( (string) $po_ups_item['title'] );
+                ?></span>
+                            <?php 
+                if ( trim( (string) ($po_ups_item['description'] ?? '') ) !== '' ) {
+                    ?>
+                                <span class="paintops-quote-upsell-desc"><?php 
+                    echo esc_html( (string) $po_ups_item['description'] );
+                    ?></span>
+                            <?php 
+                }
+                ?>
+                        </span>
+                        <span class="paintops-quote-upsell-price">+<?php 
+                echo esc_html( paintops_currency_symbol() . number_format( $po_ups_add_one, 2 ) );
+                ?></span>
+                    </label>
+                <?php 
+            }
+            ?>
+            </div>
+            <?php 
+            paintops_customer_doc_upsell_script( 'var paintopsUpsellBaseTotal = ' . (float) $estimate->estTotal . ";\n" . 'var paintopsUpsellCombos = ' . wp_json_encode( array_values( $po_ups_combos ) ) . ";\n" . 'var paintopsUpsellCurrency = ' . wp_json_encode( paintops_currency_symbol() ) . ";\n" . 'var paintopsUpsellPlan = ' . wp_json_encode( $payment_plan ) . ';' );
+            ?>
+            <?php 
+        }
         ?>
             <?php 
         if ( $exclusions !== '' ) {
@@ -755,12 +914,16 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
         $workLang = 'Description';
     }
     $estTotal = (float) $estimate->estTotal;
-    // Sales Tax/VAT amount saved with this specific quote (see
+    // Tax amount saved with this specific quote (see
     // paintops_tax_percent()/paintops_tax_label() in paintops.php),
     // $estTotal already has this baked in (it's the actual amount
     // charged), this is just so it can be broken out as its own line
     // for the customer rather than a silent part of the total.
     $estTax = (float) ($estimate->estTax ?? 0);
+    // The NAME of the tax comes off the job's own stamp, so a quote
+    // printed today still says what it said when the job was tagged,
+    // even if the owner has since renamed or retired that rate.
+    $paintopsTaxLineLabel = ( function_exists( 'paintops_job_tax_label' ) ? paintops_job_tax_label( (int) ($estimate->jobID ?? 0) ) : (( function_exists( 'paintops_tax_label' ) ? paintops_tax_label() : 'Tax' )) );
     $supplyDesc = [
         $estimate->supplyDesc1,
         $estimate->supplyDesc2,
@@ -802,24 +965,36 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     $show_itemized = (int) ($estimate->show_itemized ?? 0) === 1 && $has_line_items;
     $priceListBody = '';
     if ( $show_itemized ) {
-        $priceListHeadLabel = 'Unit Price';
+        // "Price", not "Unit Price": this column holds whole-line totals,
+        // so a $1,900 cabinet line read to the customer as $1,900 per
+        // door. The non-itemized branch below always had the right word.
+        $priceListHeadLabel = 'Price';
         $totalSupplyCost = array_sum( array_map( 'floatval', $supplyCost ) );
         foreach ( $supplyDesc as $i => $desc ) {
-            if ( trim( (string) $desc ) === '' ) {
+            // A line with a cost but no description used to be skipped
+            // from the table while its cost was still subtracted from the
+            // balancing row below, so the printed rows came up short of
+            // the Total by exactly that amount, on a document the
+            // customer signs. Print it under a neutral label instead;
+            // only a genuinely empty line is skipped (2026-09-16 audit).
+            if ( trim( (string) $desc ) === '' && (float) ($supplyCost[$i] ?? 0) == 0.0 ) {
                 continue;
+            }
+            if ( trim( (string) $desc ) === '' ) {
+                $desc = 'Additional work';
             }
             $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $desc ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( (float) $supplyCost[$i], 2 ) ) . '</td></tr>';
         }
         $otherCostDiff = $estTotal - $totalSupplyCost - $estTax;
         $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">Misc material/operational/' . esc_html( strtolower( ( function_exists( 'paintops_spelling' ) ? paintops_spelling( 'Labor', 'Labour' ) : 'Labor' ) ) ) . ' expense</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $otherCostDiff, 2 ) ) . '</td></tr>';
         if ( $estTax > 0 ) {
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( ( function_exists( 'paintops_tax_label' ) ? paintops_tax_label() : 'Sales Tax' ) ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '</td></tr>';
+            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( $paintopsTaxLineLabel ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '</td></tr>';
         }
     } else {
         $priceListHeadLabel = 'Price';
         $priceListBody = '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $job->jobTitle ) . '<br>Please see &quot;' . esc_html( $workLang ) . ' of Work&quot; below for more details.</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $estTotal, 2 ) ) . '</td></tr>';
         if ( $estTax > 0 ) {
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;font-size:11px;color:#666;" colspan="2">Includes ' . esc_html( ( function_exists( 'paintops_tax_label' ) ? paintops_tax_label() : 'Sales Tax' ) ) . ' of ' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '.</td></tr>';
+            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;font-size:11px;color:#666;" colspan="2">Includes ' . esc_html( $paintopsTaxLineLabel ) . ' of ' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '.</td></tr>';
         }
     }
     $ourStandards = ( function_exists( 'paintops_get_category_details' ) ? (string) paintops_get_category_details( $jobCat, 2 ) : '' );
@@ -864,6 +1039,24 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     </thead>
     <tbody><?php 
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped at assignment or assembled above from escaped and fixed internal parts
+    // Accepted add-ons appear as their own lines on the document, so the
+    // paper record says WHAT was bought and not just a bigger number
+    // (2026-09-16). Only accepted ones: an option the customer passed on
+    // has no business being on the contract they signed. estTotal already
+    // includes these, so they are itemization, never an extra addition.
+    if ( function_exists( 'paintops_estimate_accepted_upsells' ) ) {
+        foreach ( paintops_estimate_accepted_upsells( (int) $estimate->estID ) as $po_ups_done ) {
+            // The STAMPED amount, not a fresh calculation: this is what
+            // the customer was charged for this add-on, so it is what the
+            // line has to say however the tax rate has moved since.
+            $po_ups_amt = (float) ($po_ups_done['accepted_amount'] ?? 0);
+            if ( $po_ups_amt <= 0 ) {
+                $po_ups_amt = (float) $po_ups_done['price'];
+                // pre-stamp rows
+            }
+            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( 'Added: ' . (string) $po_ups_done['title'] ) . (( trim( (string) ($po_ups_done['description'] ?? '') ) !== '' ? '<br><span style="font-size:11px;color:#666;">' . esc_html( (string) $po_ups_done['description'] ) . '</span>' : '' )) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $po_ups_amt, 2 ) ) . '</td></tr>';
+        }
+    }
     echo wp_kses( $priceListBody, paintops_kses_allowed_html(), paintops_kses_protocols() );
     ?></tbody>
     <tfoot>
@@ -1091,6 +1284,27 @@ function paintops_customer_doc_scripts() : void {
         false
     );
     wp_print_scripts( ['paintops-customer-poll'] );
+}
+
+/**
+ * The add-ons script for the customer quote page.
+ *
+ * This page is a STANDALONE document: no wp_head(), no wp_footer(), so
+ * the app's paintops_enqueue_script() helper prints nothing here and the
+ * running total would never have updated. Printed directly, the same way
+ * paintops_customer_doc_styles() and the poll script above already are.
+ * $config is inline data, wp_add_inline_script'd ahead of the file.
+ */
+function paintops_customer_doc_upsell_script(  string $config  ) : void {
+    wp_register_script(
+        'paintops-customer-upsells',
+        plugins_url( 'assets/js/customer-quote-upsells.js', PAINTOPS_PLUGIN_FILE ),
+        [],
+        PAINTOPS_VERSION,
+        false
+    );
+    wp_add_inline_script( 'paintops-customer-upsells', $config, 'before' );
+    wp_print_scripts( ['paintops-customer-upsells'] );
 }
 
 function paintops_render_customer_quote_shell(  string $body_html  ) : void {

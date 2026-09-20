@@ -234,6 +234,7 @@ $ck_noreceipt = $wpdb->get_results($wpdb->prepare(
     "SELECT e.id AS expense_id, e.job_id, e.vendor, e.amount, e.expense_date, j.jobTitle, j.custFirst, j.custLast, j.id
      FROM %i e INNER JOIN %i j ON j.id = e.job_id
      WHERE YEAR(e.expense_date) = %d
+       AND COALESCE(j.exclude_from_reports, 0) = 0
        AND NOT EXISTS (SELECT 1 FROM %i p WHERE p.expense_id = e.id AND p.context = 'receipt')
      ORDER BY e.expense_date DESC", $ck_exp, $ck_jobs, $ck_year, $ck_photos)) ?: [];
 $ck_noreceipt_items = [];

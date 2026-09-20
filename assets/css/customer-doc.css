@@ -34,3 +34,57 @@ body.po-doc-full { font-family: Arial, sans-serif; }
 @media print {
   .paintops-quote-toolbar { display:none !important; }
 }
+
+/* Optional add-ons on the customer's quote (2026-09-16). Cards rather
+ * than a bare checkbox list: each one is a small buying decision with a
+ * name, a description and a price, and it has to be tappable on a phone
+ * without hitting the wrong one. Ticked state is drawn clearly because
+ * the customer is signing for whatever is ticked. */
+.paintops-quote-upsells { margin: 18px 0 20px; }
+.paintops-quote-upsells h3 { font-size: 16px; margin: 0 0 4px; }
+.paintops-quote-upsell-lead { font-size: 13px; color: #666; margin: 0 0 10px; line-height: 1.5; }
+.paintops-quote-upsell {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 12px 14px;
+	margin-bottom: 8px;
+	border: 1px solid #d8dee4;
+	border-radius: 8px;
+	cursor: pointer;
+	background: #fff;
+}
+.paintops-quote-upsell:hover { border-color: #b7c2cc; }
+.paintops-quote-upsell:focus-within { outline: 2px solid #2271b1; outline-offset: 1px; }
+.paintops-quote-upsell input { margin: 2px 0 0; width: 20px; height: 20px; flex: 0 0 auto; }
+.paintops-quote-upsell:has(input:checked) { border-color: #1a7a43; background: #f4faf6; }
+.paintops-quote-upsell-body { flex: 1 1 auto; min-width: 0; }
+.paintops-quote-upsell-title { display: block; font-weight: 600; font-size: 15px; }
+.paintops-quote-upsell-desc { display: block; font-size: 13px; color: #5a6672; margin-top: 3px; line-height: 1.5; }
+.paintops-quote-upsell-price { flex: 0 0 auto; font-weight: 700; font-size: 15px; white-space: nowrap; }
+@media (max-width: 420px) {
+	.paintops-quote-upsell { flex-wrap: wrap; }
+	.paintops-quote-upsell-price { width: 100%; text-align: right; }
+}
+
+/* The add-ons editor on the quote form (staff side). */
+.po-quote-upsells { margin: 18px 0; }
+.po-ups-head { display: block; font-weight: 600; margin-bottom: 2px; }
+.po-ups-head span { font-weight: 400; color: #667581; font-size: 13px; }
+.po-ups-row {
+	display: flex; gap: 14px; flex-wrap: wrap;
+	padding: 12px; margin-bottom: 8px;
+	border: 1px solid #dde4ea; border-radius: 8px; background: #fff;
+}
+.po-ups-row.is-accepted { background: #f4faf6; border-color: #bcdcc8; }
+.po-ups-main { flex: 1 1 320px; min-width: 0; }
+.po-ups-main input[type="text"], .po-ups-main textarea { width: 100%; box-sizing: border-box; }
+.po-ups-main textarea { margin-top: 6px; }
+.po-ups-money { flex: 0 0 auto; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.po-ups-money label { font-size: 12px; font-weight: 600; color: #4a5560; display: block; }
+.po-ups-money label span { color: #8a949e; font-weight: 400; }
+.po-ups-money input { width: 110px; display: block; margin-top: 3px; }
+.po-ups-locked-tag {
+	font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
+	color: #1a7a43; background: #dcf0e4; border-radius: 4px; padding: 4px 8px;
+}

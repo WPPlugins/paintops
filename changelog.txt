@@ -4,6 +4,187 @@ Complete release history. The most recent releases also appear in the Changelog 
 
 == Changelog ==
 
+= 1.2.038 =
+* The New Job button on the Jobs page is aligned properly on a laptop and on a phone. The title now sits on its own line with one rule under it, and the button and the View All / Board links sit in a clean row beneath, the same shape as the Expenses page.
+
+= 1.2.037 =
+* The Profits page reads properly on a phone. The year cards used to hold the stats beside the big Profit figure no matter how narrow the screen got, which squeezed them to nothing: every label was cut to two letters ("SALES TA...") and the dollar figures ran into each other. On a phone the card now stacks, Profit first, with the stats under it in as many columns as actually fit.
+* Same fix on a small laptop window. At 1024px the stat strip was holding five columns in the space for three and clipping the same way.
+* The Top and Bottom jobs ranking no longer pushes the whole app sideways on a very narrow phone.
+
+= 1.2.036 =
+* One load control in the Visualizer, not two. While the photo area is empty it is the button; once a photo is in, the toolbar button comes back as "Change photo", which is what it does at that point.
+* New Job at the top of the Jobs page.
+* File a Receipt at the top of the Expenses page.
+
+= 1.2.035 =
+* The empty photo area in the Visualizer is now the button. Tap or click anywhere in it to load a photo, instead of reaching back up to the toolbar. On a desktop you can also drop a file straight onto it.
+* Take a photo with the camera. On a phone the empty area offers "Take a Photo" alongside "Choose a Photo", so you can shoot the wall you are standing in front of rather than hunting for it in your library.
+* Selection tolerance moved up again, to directly under the file name. The hint you read once should not sit above the slider you drag all day.
+
+= 1.2.034 =
+* All three receipt forms now open the same way. Business Related asks "Scan Receipt with AI" or "Manually Enter" first, the way the vehicle and job forms already did, instead of dropping a full form on you with the scan button buried inside it.
+* Removed the "File a Vehicle Receipt" button from the Vehicle Log. It sat directly above the form it linked to.
+
+= 1.2.033 =
+* One menu on a phone. The hamburger beside the search box is gone; the bottom bar and its More sheet are the menu. Everything the hamburger reached is in the sheet, including Checkup, which it was missing, plus your version, who you are signed in as, and the WP Admin link for administrators. Tablets keep the hamburger, because they have no bottom bar.
+* Renamed "Completed & all jobs" to "View All Jobs".
+
+= 1.2.032 =
+* Deleting a job now clears everything it owns. Quote add-ons were being left behind entirely, and so were logged messages. Photos, notes, receipts and their images, the time clock, financials, payments, paint colors, invoices, follow-up visits and quotes all go, verified table by table against a test job built with one of everything.
+* An overhead expense or a vehicle trip that was tagged to a deleted job keeps the record and loses the tag. Neither is the job's money, so neither is removed.
+* Every delete in the app is now a button rather than a link: business notes, vehicle log entries, automatic vehicle costs, and the permanent job delete. A link that deletes can be fetched twice, which is what was swallowing the confirmations, and could be fired by anything that follows a URL.
+* New vendor names now match what is already on your books. Type a name that differs only in capitalization or spacing and it saves under the spelling you already use. Type something close, like sherwin-williams when Sherwin-Williams is on file, and the form offers it before you save. Your choice either way, and once you take it the next receipt matches on its own.
+* The Expenses page sections fold, one open at a time: Where it went, Month by month, Who you paid.
+* The duplicate receipt finder moved from Business to Expenses, next to the spending it asks about.
+* Taxes & Filing reads shorter. The explanation of what goes in each tax bucket is still there, folded into About this data.
+* Removed two database queries that ran on every visit to the Business page and fed nothing.
+
+= 1.2.031 =
+* Business overhead is back on the Business page. The list of logged overhead, with its edit and delete, now lives inside the Business Expenses & Overhead section where it used to be, instead of on a page of its own. Filing a receipt is still File a Receipt's job.
+* The Expenses page is now a summary of the year. Job materials, vehicle and overhead side by side with what each one did against last year, every category ranked largest first, who you paid ranked by size, and a month by month list you can open and check against a card statement.
+* Fixed: deleting an overhead expense never showed its confirmation. The app's offline worker was fetching the delete link a second time, and the second fetch, finding the row already gone, drew the page with nothing to say. Deleting is now a button rather than a link and confirms properly.
+* Fixed: opening a section on the Business page. Two sections claimed to open by default and three more worked out which should open only after they had already been drawn, so the section you got was whichever came first in the file. The page now decides once, before anything is drawn.
+
+= 1.2.030 =
+* File a Receipt is now the one place every receipt starts. Vehicle, Business Related and Job Cost each have their own form on that page, folded into three cards with one open at a time. Landing there opens none of them, because the question the page asks is which kind of receipt this is.
+* Links can still go straight to the right form. A job's Add Expense page is unchanged, and the Vehicle page has a new File a Vehicle Receipt button that lands on the vehicle form with it already open.
+* Fixed: on the Business Related form, picking "+ New vendor" did not open the box to type the name in, and the Scan with AI button did nothing. Both had been broken since the form moved to this page in 1.2.027.
+
+= 1.2.029 =
+* The Board and Row view switch now agrees with itself. The link text was being drawn before the click was processed, so it showed the view you had just left. The view itself was always right; only the label was a click behind.
+* Moving a card on the Job Board now says so. Mark as Job, Mark as Not Won, Mark Completed and Back to Request all rewrote the record and then the card simply vanished from its column, which looks the same as a click that did nothing. Each one now names the record and what it became.
+* The folded sections on the Jobs page have a light outline, so a closed section reads as a card that is shut rather than a line of text floating on the page.
+
+= 1.2.028 =
+* The Business page is a stack of accordions again, one open at a time. Taxes & Filing is first and opens by default, because it is what you came for; the roster and the vehicle list are reference and stay folded until you want them.
+* The Vendors & 1099 table finally works on a phone. Each vendor is a card with its own labels instead of a seven-column table dragged sideways, so the two decisions you are there to make are a tap each.
+* "Do not track" is now "1099 not needed". The decision you are recording is about the form, not about the vendor.
+* The 1099 threshold moved to PaintClarity > Business > 1099 Reporting. It is a setting, not something you do while reading a vendor list, and it had been sitting inside that list's Save button making it look like the button only saved the number beside it. The Business page now shows one line saying which figure is in force and why.
+* The rest of that block is regrouped: saving says what it saves, the bulk action is named in plain words and asks before it writes, and the two accountant exports sit apart under their own label.
+* Two lines of page furniture removed: the paragraph describing the Business page to someone already on it, and the sentence explaining the year switch sitting directly below the year switch.
+
+= 1.2.027 =
+* File a Receipt is now genuinely the one front door for every receipt. The overhead form used to live on the Expenses page and had to be summoned with a second parameter, so the one-front-door page had one door that opened onto a different building. The form is on File a Receipt itself now, at one route with one parameter.
+* The Expenses page is the ledger and nothing else: what has been logged this tax year, and editing or deleting a row in it. Its File a Receipt button goes straight to the overhead form.
+* If overhead is the only place you can file a receipt, File a Receipt takes you straight to the form instead of asking a question with one answer, the same way it already did for a lone job or the vehicle log.
+
+= 1.2.026 =
+* Quotes Out and Needs Your Attention now stay folded until you open them. They were set to open themselves whenever something was in them, which on a working business is every day, so neither was ever actually seen folded. The counts in each heading are what tell you whether to look.
+* Receipt search moved from the Business page to File a Receipt. Checking whether a stack of paper receipts is already filed is a filing job, so it now sits on the filing page, right above the chooser you use when the answer is no. The duplicate finder stays on Business, where the year picker it uses lives.
+* The Expenses page is a ledger again. The add form sits behind a File a Receipt button, which is the one front door for a job receipt, a vehicle receipt or an overhead receipt.
+* The Scan Receipt with AI and Manually Enter buttons above that form are gone. The form has its own Scan with AI button on the receipt photo field, so those two asked a question about a choice the form already offered. Picking a photo still starts a scan on its own.
+
+= 1.2.025 =
+* Message History can now start the next contact, not just write down the last one. Call, Text and Email open your own phone or mail app and log themselves into the history below; Email Quote, Send Follow-Up Email and Text Follow-Up are the same composed sends the quote screen and the alerts card already offer, shown only when they actually apply to the record.
+* Record a contact folds away on that page. It was six fields sitting above the history, so reading what had already happened started with a scroll past a form nobody had asked for. It reopens by itself if an entry fails to save.
+* The Communication section on Jobs folds away too, alongside Quotes Out and Needs Your Attention.
+* Mark quote declined now appears only when there is something to decline: a request with a quote on it the customer has not accepted. A request nobody has priced and an already accepted quote no longer offer the button, and the same test is enforced when the form is submitted, not just when it is drawn.
+* The Communication section's replies say whether they worked. Four of its five messages are refusals and every one of them was being drawn in the green success box.
+* Today's Crew is gone from the Jobs page. It listed the jobs scheduled for today, all of which were already in Active Jobs at the top of the same page with more detail; on the commonest day it was a card that existed to say nothing was scheduled.
+
+= 1.2.024 =
+* The Jobs page is now organized by what you can do about it. Active Jobs and Upcoming come first and are always open; Quotes Out and Needs Your Attention fold away underneath, opening on their own when there is something in them worth looking at.
+* Every job list has column headers now, so the date, the crew and the value are labeled instead of guessed at. On a phone, where the rows stack, each value keeps its own small label.
+* Wrapping Up is gone. Every row it drew was already in Needs Your Attention one heading higher, and it was drawing them from the same two scans, doubling the work the page did on every load. Its Collect link and its Actions menu moved up into Needs Your Attention, so nothing you could reach from it is lost.
+* Two bugs went with it. Staff who are not allowed to see money were reading balances in Wrapping Up that were hidden from them in the card above. And a completed job that already had an unpaid invoice was counted twice, once as a job and once as an invoice, which is the double-counted total the September 16 fix corrected in one place and not the other.
+* New Communication section at the foot of Jobs: the last contact logged against each open job and quote, and a picker to start the next one. Pending quotes are in the picker too.
+* From that same picker you can mark a quote declined. It moves out of Quotes Out and into Not Won, where Board view's Back to Request brings it back if the customer changes their mind.
+* Request Performance moved to a page of its own, reached from the acceptance rate shown on the New Quote screen, where the number is worth a glance before you price something. It charts the rate by year and keeps the year by year figures in a show and hide underneath.
+* Completed & all jobs and the Board and Row switch moved up beside the Jobs heading on a wide screen, instead of sitting at the bottom under three lists of rows.
+
+= 1.2.023 =
+* The 1099 threshold now follows the year you are reporting on. The IRS figure was $600 for payments made through 2025 and is $2,000 from 2026, so those two years are no longer judged against the same number. If your site still had the old $600 sitting in it only because that used to be the shipped default, it is cleared for you. Type your own figure any time to override it.
+* The Upgrade to Pro button turned purple once you had clicked it. It was falling through to the browser's default link colors.
+* Color Visualizer: selection tolerance moved out of the right rail to sit directly under the photo, where you can see what it is doing while you drag it. This matters most on a phone, where the rail sits below the photo entirely. Its minimum is now 1 instead of 4, for finer cuts.
+* Color Visualizer: the color card moved above the surface card. Colors get changed over and over while trying options in front of a customer; the surface is set once.
+* The AI Job Photo Estimator moved above the Description of Work instead of sitting in a drawer below it. It writes that field, so it now comes before it.
+* The estimator has its own box to say what is being painted, with guidance. It used to quietly send whatever was in the Description of Work, which on a new quote was nothing at all.
+* The estimator's result is more compact. Paint and supplies sit side by side, and the write-up with its Insert buttons sits directly under the figures instead of a screen below them.
+
+= 1.2.022 =
+* Moved paintops_render_settings_page(), paintops_render_business_settings_page() and paintops_render_workers_page() into includes/admin-pages.php, unchanged. The main file was 523KB; Freemius's deployment edits the main file's header after re-emitting it, and above roughly half a megabyte of printed output that edit silently yields a zero-byte paintops.php. Proven on 2026-09-19: the edit works at 490,687 printed bytes and fails at 561,037. Main file is now 374KB.
+* 1.2.021 was a diagnostic build only and was never released.
+
+= 1.2.020 =
+* Housekeeping. The plugin now states where its own updates come from, so a Pro install is never offered the free version by mistake. Nothing you can see has changed.
+
+= 1.2.019 =
+* Renamed to Message History, and moved into the job's More Actions menu directly above Call Customer and Text Customer. Reading the history and making contact are the same errand, so they now sit together as one group.
+* The record-a-contact form is properly laid out. Fields line up on one baseline, labels read as labels, and the date and notes boxes match every other field in the app instead of being whatever the browser drew.
+* Two field types, date-and-time and multi-line notes, were missing from the app's form styling everywhere, not just here. They now match the rest, including the larger touch targets phones need.
+* The Message History panel on the job page shows even when a job has nothing logged, and says so, rather than disappearing.
+
+= 1.2.018 =
+* Communications is now a button you can see on the job page, next to Directions and Add Expense, instead of being tucked inside the More Actions menu. It shipped one collapse away in 1.2.017, which was the same thing that hid the old log for months.
+* The Communications panel on the job page no longer disappears when a job has nothing logged. It says so, and links to the full log, so you learn the feature exists before you need it rather than after.
+* That panel now shows the same marks the full page does, so you can tell at a glance whether a line was sent by PaintClarity or is somebody's account of a call, and it carries a link through to record one.
+
+= 1.2.017 =
+* New: a Communications page on every job, in the job menu. Every way you talked to this customer about this job, in one list, newest first.
+* Record what happened outside the app: a call from your own phone, a text thread, an email you pasted into your mail app, a conversation on site. Mark whether you contacted them or they contacted you, set the date it actually happened rather than today, and write down what was agreed.
+* Every entry says how much it is worth. "Sent by PaintClarity" means the app composed it and handed it to your mail server. "Link opened" means somebody tapped a call or text link and what happened next is anyone's guess. "Recorded by hand" means a person says it happened. Those first two used to look identical, which quietly overstated the second.
+* Your crew can record a contact on a job they are on, which is often the only way a driveway conversation ever gets written down. They do not see the history back; customer contact history stays in the office.
+* Anything PaintClarity sent itself can never be edited or deleted, by anyone. A record you can rewrite is not a record. Entries written by hand can be corrected, and a corrected entry says it was edited, when, and by whom.
+* Quotes, invoices, payment reminders, follow-ups and review requests have been logging themselves since July. That history was only ever visible in a collapsed drawer at the bottom of the job page that showed nothing when empty, so most people never found it. It has a real page now.
+
+= 1.2.016 =
+* The review request now delivers the customer their paint colors. Color, product, sheen and where each one went, in the same email that asks for the review. Give and get at the same time.
+* Colors have only ever been recorded for your crew. Sending them turns a pure request into something the customer actually wants to receive, and it answers in advance the call every painter gets two years later asking what was on the hallway wall. That email then sits in their inbox with your name on it and the exact product, which is where they look when they want the trim done.
+* How many gallons is deliberately left out. That is a purchasing note, it reads like a line on a bill to a homeowner, and it is no use to them when they want to match a color later.
+* A job with no colors logged sends exactly the email it sends today, with no empty heading and no gap. Rows with nothing but a location are skipped.
+* Place the list yourself with {paint_colors}, or leave your message as it is: one written before this existed does not need editing, the colors go in just after your review link. There is a switch under Settings > Google Reviews to turn the whole thing off.
+* The preview on the send screen is the email. What you read there is what goes out, colors included.
+
+= 1.2.015 =
+* New: Vendors and 1099, under Business. Everyone the business paid in a year, added up from job receipts, business overhead, and the hours of anyone you have marked as paid on a subcontractor basis, ranked biggest first.
+* Subcontractor hours count. For most painting shops the real 1099 money is the person paid by the hour who is not on payroll, and those dollars live in the time log rather than in the receipts. Tick "Paid as sub" next to someone on Painters/Helpers and their hours roll up like any other vendor, at the rate stamped when the hours were logged, so a raise in March cannot restate January.
+* Record a decision per vendor once and it sticks: Track for 1099, 1099 not needed, or Undecided. Vendors over the threshold that nobody has ruled on are pulled to the top and highlighted, so a paint store you will never 1099 stops competing for attention with the drywall sub you will.
+* Different capitalization and spacing fold together on their own, so "Sherwin Williams" and "sherwin  williams" are one line. For the ones that cannot fold automatically, "Same as" folds two rows into one for good.
+* A printable sheet to hand your accountant, and a CSV to send them.
+* It says plainly what it cannot do: whether a payment is reportable depends on the vendor's business type, whether you bought services or goods, and whether it went out on a card, none of which the app can know. It totals the year accurately and holds your decisions. It does not fill in a form.
+* Spend on jobs marked "exclude from reports" stays out of the totals, as it does in every accountant-facing report here, but the amount is named on the page instead of disappearing quietly.
+* Fixed: on PHP 8.4 the Export Data download wrote PHP deprecation warnings into the .csv file itself, so the export opened with warning text mixed into the rows.
+
+= 1.2.014 =
+* New: the job form now checks your crew before you save. Tick a worker who has approved time off during the job and the box will not stay ticked, with the days named. Tick someone already booked on another job in that window and you get a warning naming the job and the dates, and you decide: a supervisor covering three jobs on one schedule, or two callbacks in a day, is normal work and is not blocked.
+* Time off and overlapping jobs are both checked live, as you change the dates, the length, or who is on the job, on a new job and on one you are editing.
+* The check reads the whole job, not just its first day. A three-day job that runs over someone's Thursday off is caught now; the old check only looked at the start date, only ran on jobs already saved, and never looked at time off at all.
+* Repeating time off is respected across years, so a standing day off still blocks a booking on next year's calendar.
+* The old note on the job form saying conflicts were not checked until the job was saved is gone, because it is no longer true.
+
+= 1.2.013 =
+* New: optional add-ons on a quote. Quote the work the customer has decided on, then offer the rest as tick boxes they check when they sign. The homeowner who wants the living room and kitchen now, and is undecided about the bedrooms, gets one quote instead of two. Add them under "Optional add-ons" on the quote form with a title, description, price and your cost.
+* On the customer's quote page the add-ons appear as tappable cards. Ticking one updates the total and the deposit on the spot, and whatever is ticked when they type their name is what they have agreed to and what the quote total becomes.
+* Accepted add-ons are itemized on the quote document, so the signed paperwork says what was bought and not just a larger number, and the amount printed is the amount charged at the time, even if your tax rate changes later.
+* Your cost for each add-on feeds the job's expected profit, so selling one raises revenue and costs together. An add-on priced with no cost is caught: Job Pulse leaves expected profit off rather than reporting it too high by the whole add-on, and tells you which one to fix.
+* The quote view shows what was accepted and what was passed on, so the office knows what the crew is walking into.
+* An accepted add-on is locked on the quote form: editing the quote afterwards cannot reprice or delete something the customer has already signed for.
+
+= 1.2.012 =
+* The app now says which build you are on: "PaintClarity Free" or "PaintClarity Pro", in the sidebar, the sidebar footer, and the version lines in Business Settings. A Pro copy with no active license reads Free, because that is what it can actually do.
+* Fixed: clicking the Complete / Not Complete pill on a job worked, but left you on a broken half-loaded page with no confirmation. The job flipped and the date was recorded correctly; it was the page afterward that failed. It now lands cleanly on the job with "Marked complete." (or "Marked as not complete."), and a refresh can no longer flip the job a second time.
+
+= 1.2.011 =
+* Job Pulse is honest now when nobody is logging hours. Plenty of shops do not run a clock, and the page used to answer anyway: a job with nothing on the clock showed a pace, a projection built from zero, and a per-hour figure in the hundreds of thousands. Pace, per-hour and the projection are left out when there are no real hours, and the page says so and says what still holds (revenue, costs, profit and what is owed never depended on hours).
+* Fixed: being far behind the schedule's hours was marked green. Running over is a warning, running level is good, and running well under is now neither, because it can mean an efficient crew or it can mean hours are not being logged and the page cannot tell which.
+* Fixed: a job could report that "every hour was logged by someone with no hourly rate on file" when no hours had been logged at all.
+* The "What this job is telling you" lines now carry a mark and a verdict: Went well, Worth watching, Needs attention, or Worth knowing for the lines that are a statement rather than a pass or a fail. The colored edge alone asked you to already know what green and red meant.
+* The AI's "Next time" advice has to be an instruction you can act on, naming what to change on the next quote, instead of repeating this job's hours and days back as though that were the advice.
+
+= 1.2.010 =
+* Sales tax, VAT, gross receipts tax: whatever it is called where you work, it is now tagged per JOB rather than applied to everything. Painting is not taxed in Florida, is taxed in California and South Dakota, is hit with gross receipts tax in New Mexico, and carries VAT in Germany, and a shop near a line works both sides of one. Set your rate (and what to call it) under Business Settings > Pricing Rules, then tick "Has 6.5% tax" on the jobs it applies to. Add more rates if you work more than one jurisdiction and the job form offers a picker instead.
+* Tax you collect is no longer counted as money you earned. Profit, margin, profit per hour, the Profits page, crew and classification reports, job rankings, customer lifetime value, Job Pulse and the job coversheet all read the job net of tax now, and the Business Financial Report shows what you collected, the tax inside it, and your actual income as three separate lines for your accountant. What the customer owes is unchanged: the quote, deposit, invoice and balance due all still include the tax, because they still owe it.
+* A job keeps the rate and the name it was tagged with. Changing or retiring a rate later never restates a year you have already filed.
+* Nothing changes at all if you do not charge tax. Leave the rate at 0 and no tax option appears anywhere.
+* Fixed: the credit card fee was written on every quote and never actually charged. There is now a switch for it. Off (the default) means no fee is added and the quote stops mentioning one. On means the fee shows as its own line on the payment page, and the quote, the deposit page and the pay button all say what it is before your customer commits. The fee is not counted as income on the job, the same as your processor's cut is not counted as an expense.
+* Fixed: the deposit schedule could go backwards. With the shipped tiers a $4,001 job asked for $1,200 where a $3,999 job asked for $1,400, so pricing a job two dollars higher collected two hundred less up front. A deposit now only ever rises with the job. It is also worked out on the job itself rather than on the job plus tax, since the tax is not yours to finance.
+* New: refunds. "Record a Refund" sits beside Add Payment on Job Financials. Enter a positive amount and the reason; it reduces what the job has collected, re-opens the balance due, puts the job back on your receivables, flips its invoice back from paid, and comes out of the year's income. Recording it here does not move money, put the refund through however you took the payment.
+* Job Pulse is now a link beside the status on the job page, instead of only living under More Actions.
+* Fixed: the Time Clock offered Check In on a job already marked complete. Check In is available on upcoming, active and running-long jobs, and closes once the job is completed. Anyone on the clock when a job is completed can still check out, and a punch made offline still syncs.
+* Fixed: a payment logged as "check" instead of "Check" did not match the dropdown, so the next save of Job Financials silently changed its method. Existing entries are tidied up on update.
+* Job Financials payments now take an optional note, so a check number or the reason for a refund lives with the row.
+
 = 1.2.009 =
 * A pass over the everyday screens, from a page-by-page walkthrough of the app. (The 1.2.008 build was an internal step and was never released; everything from it is here.)
 * Fixed: Email Quote landed on the "this page needs to know which job" message instead of the email screen. The helper message added this cycle for a bare ?estimates=1 did not know about the Email Quote address, which carries the quote id rather than the job id. All four ways into the quote screens are recognized now.

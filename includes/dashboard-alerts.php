@@ -115,6 +115,13 @@ function paintops_get_jobs_missing_expenses(): array {
  */
 function paintops_get_unpaid_invoices(): array {
     global $wpdb;
+
+    // ALL sent invoices, not a capped slice. The netting below removes
+    // covered ones, so a LIMIT applied first meant the 15 oldest were
+    // fetched, most of them already settled, and newer live receivables
+    // were never seen at all, while the section heading still printed a
+    // figure that read as the whole book (2026-09-16 audit). The display
+    // cap now lives with the display, after the filter.
     $rows = $wpdb->get_results( $wpdb->prepare(
         "SELECT i.id, i.invoice_number, i.amount_cents, i.job_id,
                 COALESCE(i.sent_at, i.created_on) AS owed_since,
@@ -122,8 +129,7 @@ function paintops_get_unpaid_invoices(): array {
          FROM %i i
          LEFT JOIN %i j ON j.id = i.job_id
          WHERE i.status = 'sent'
-         ORDER BY owed_since ASC
-         LIMIT 15", paintops_table('job_invoices'), paintops_table('jobs')) ) ?: [];
+         ORDER BY owed_since ASC", paintops_table('job_invoices'), paintops_table('jobs')) ) ?: [];
     if (empty($rows)) {
         return [];
     }
@@ -131,33 +137,68 @@ function paintops_get_unpaid_invoices(): array {
     // Reconcile against real payments (Mike 2026-09-10): an invoice's status
     // only flips to 'paid' when it's cleared from the invoice screen, but
     // payments logged in the job's Payments log (or a deposit, Stripe, etc.)
-    // reduce what's actually owed. So each sent invoice is netted against its
-    // job's remaining balance (the same canonical figure the invoice page and
-    // Profits use, which already counts every payment), allocated oldest
-    // invoice first. A fully covered invoice drops off; a partly paid one
-    // shows the reduced amount in $ui->outstanding_cents. Without this, the
-    // dashboard kept showing the full invoice total after payments were
-    // recorded anywhere but the invoice's own "Mark as Paid".
-    $job_remaining = [];
-    $out = [];
+    // reduce what's actually owed.
+    //
+    // REWRITTEN 2026-09-16 after an audit found two defects in how that was
+    // done:
+    //
+    // 1. It allocated the job's REMAINING balance oldest-invoice-first.
+    //    That is backwards. Money paid retires the oldest invoices first,
+    //    so what is still unpaid belongs to the NEWEST ones. The old order
+    //    attached every per-invoice figure, and its age, to the wrong
+    //    invoice: a settled first invoice showed as 107 days overdue while
+    //    the genuinely unpaid second one vanished.
+    //
+    // 2. It measured against the job's gross rather than against what has
+    //    been invoiced. A job with no Payout and no quote has gross 0, so a
+    //    real $9,500 sent invoice netted to zero and disappeared from the
+    //    list and from the total.
+    //
+    // The model now: for each job, what is owed on invoices is the total
+    // sent-invoice face value minus everything paid on that job, floored at
+    // zero, and that residue is assigned to the newest invoices first.
+    $by_job = [];
     foreach ($rows as $r) {
-        $jid = (int) $r->job_id;
-        if (!array_key_exists($jid, $job_remaining)) {
-            $fin = function_exists('paintops_job_financial_summary') ? paintops_job_financial_summary($jid) : null;
-            $job_remaining[$jid] = is_array($fin)
-                ? max(0.0, round((float) ($fin['remaining_balance'] ?? 0), 2))
-                : (((int) $r->amount_cents) / 100);
-        }
-        $face  = ((int) $r->amount_cents) / 100;
-        $alloc = min($face, $job_remaining[$jid]);
-        if ($alloc <= 0.005) {
-            continue; // covered by recorded payments, not a live receivable
-        }
-        $job_remaining[$jid] = round($job_remaining[$jid] - $alloc, 2);
-        $r->outstanding_cents = (int) round($alloc * 100);
-        $out[] = $r;
+        $by_job[(int) $r->job_id][] = $r;
     }
-    return $out;
+
+    $keep = [];
+    foreach ($by_job as $jid => $job_rows) {
+        $invoiced = 0.0;
+        foreach ($job_rows as $r) {
+            $invoiced += ((int) $r->amount_cents) / 100;
+        }
+
+        $paid = function_exists('paintops_job_amount_paid') ? (float) paintops_job_amount_paid((int) $jid) : 0.0;
+        $owed = round(max(0.0, $invoiced - $paid), 2);
+
+        // Newest first, so the residue lands on the invoices the payments
+        // have not reached yet.
+        $newest_first = array_reverse($job_rows);
+        foreach ($newest_first as $r) {
+            $face  = ((int) $r->amount_cents) / 100;
+            $alloc = min($face, $owed);
+            if ($alloc <= 0.005) {
+                continue; // covered by recorded payments, not a live receivable
+            }
+            $owed = round($owed - $alloc, 2);
+            $r->outstanding_cents = (int) round($alloc * 100);
+            $keep[] = $r;
+        }
+    }
+
+    // Oldest still-owed first, which is the order the section reads in,
+    // then cap for display.
+    usort($keep, static function ($a, $b) {
+        return strcmp((string) $a->owed_since, (string) $b->owed_since);
+    });
+
+    // NOT sliced here. The caller prints a total in the section heading,
+    // and slicing before that total is computed made "Unpaid Invoices,
+    // $15,000 outstanding" the sum of the fifteen rows that fit rather
+    // than the receivables book (2026-09-16 audit). The display cap is
+    // applied where the rows are rendered.
+    return $keep;
 }
 
 /**
@@ -174,17 +215,46 @@ function paintops_get_unpaid_completed_jobs(): array {
     if (!function_exists('paintops_job_financial_summary')) {
         return [];
     }
+    // The balance test used to run in PHP AFTER a SQL `LIMIT 40`, so the
+    // scan covered "the 40 newest completed jobs" rather than "jobs with
+    // money owed": a shop whose 40 newest were all settled was told
+    // everything was collected while older jobs still owed thousands
+    // (2026-09-16 audit). The filter is now in SQL, using the same gross
+    // fallback and payments roll-up as paintops_job_financial_summary(),
+    // so the cap applies to jobs that actually owe. exclude_from_reports
+    // is honored here too, matching every other scan on the page.
+    $jobs_t = paintops_table('jobs');
+    $fin_t  = paintops_table('job_financials');
+    $pay_t  = paintops_table('job_payments');
+    $est_t  = paintops_table('estimates');
+
     $rows = $wpdb->get_results( $wpdb->prepare(
-        "SELECT id, jobTitle, jobCat, custFirst, custLast FROM %i WHERE jobType = 2 AND completed = 1 ORDER BY id DESC LIMIT 40", paintops_table('jobs')) ) ?: [];
+        "SELECT j.id, j.jobTitle, j.jobCat, j.custFirst, j.custLast,
+                COALESCE(f.gross_amount, 0) AS gross_raw,
+                COALESCE((SELECT e.estTotal FROM %i e WHERE e.jobID = j.id ORDER BY e.estID DESC LIMIT 1), 0) AS quote_total,
+                COALESCE(p.paid, 0) AS paid
+           FROM %i j
+           LEFT JOIN %i f ON f.job_id = j.id
+           LEFT JOIN ( SELECT job_id, SUM(amount) AS paid FROM %i GROUP BY job_id ) p ON p.job_id = j.id
+          WHERE j.jobType = 2
+            AND j.completed = 1
+            AND COALESCE(j.exclude_from_reports, 0) = 0
+       ORDER BY j.id DESC", $est_t, $jobs_t, $fin_t, $pay_t) ) ?: [];
+
     $out = [];
     foreach ($rows as $j) {
-        $fin = paintops_job_financial_summary((int) $j->id);
-        if ((float) ($fin['gross'] ?? 0) > 0 && (float) ($fin['remaining_balance'] ?? 0) > 0.005) {
-            $j->po_balance = round((float) $fin['remaining_balance'], 2);
-            $out[] = $j;
-            if (count($out) >= 15) {
-                break;
-            }
+        $gross = (float) $j->gross_raw > 0 ? (float) $j->gross_raw : (float) $j->quote_total;
+        if ($gross <= 0) {
+            continue;
+        }
+        $balance = $gross - (float) $j->paid;
+        if ($balance <= 0.005) {
+            continue;
+        }
+        $j->po_balance = round($balance, 2);
+        $out[] = $j;
+        if (count($out) >= 15) {
+            break;
         }
     }
     return $out;
@@ -251,11 +321,23 @@ function paintops_render_dashboard_alerts(): string {
     $can_view_financials = function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
     $missing_expenses = $can_view_financials ? paintops_get_jobs_missing_expenses() : [];
     $unpaid_invoices = $can_view_financials ? paintops_get_unpaid_invoices() : [];
-    // Free tier only: Pro collects through invoices (Unpaid Invoices
-    // above) and the Financials Payments log, listing the same jobs
-    // twice would be noise there.
+    // The job-level list exists because free has no invoices and would
+    // otherwise show a balance forever with no way to clear it. Whether a
+    // debt already appears above is a property of the DATA, not of the
+    // licence: a site that raised invoices under Pro and then lapsed had
+    // both lists running and showed one $9,500 receivable twice, reading
+    // as $19,000 with two competing "clear this" buttons (2026-09-16
+    // audit). So the tier gate is gone and the overlap is removed per
+    // job instead.
     $is_free = !function_exists('paintops_pro_active') || !paintops_pro_active();
-    $unpaid_jobs = ($can_view_financials && $is_free) ? paintops_get_unpaid_completed_jobs() : [];
+    $unpaid_jobs = $can_view_financials ? paintops_get_unpaid_completed_jobs() : [];
+    if ($unpaid_jobs && $unpaid_invoices) {
+        $po_invoiced_jobs = [];
+        foreach ($unpaid_invoices as $ui) { $po_invoiced_jobs[(int) $ui->job_id] = true; }
+        $unpaid_jobs = array_values(array_filter($unpaid_jobs, static function ($uj) use ($po_invoiced_jobs) {
+            return empty($po_invoiced_jobs[(int) $uj->id]);
+        }));
+    }
 
     if (empty($stale_quotes) && empty($missing_expenses) && empty($unpaid_invoices) && empty($unpaid_jobs) && $paid_notice === '' && $archive_notice === '') {
         return '';
@@ -281,10 +363,43 @@ function paintops_render_dashboard_alerts(): string {
         "});"
     );
 
+    // ACCORDION (Mike 2026-09-19). This card used to sit above the job
+    // lists and open on every load. Active and Upcoming come first now, and
+    // this folds under them, summarizing itself in the summary line so the
+    // count is readable without opening it.
+    //
+    // It starts OPEN when anything here is genuinely overdue or a notice
+    // just fired, and closed otherwise. An accordion that hides a problem
+    // by default is worse than the old always-open card; one that stays
+    // open forever is the thing being fixed. The test is whether a person
+    // needs to act, not whether the list is non-empty.
+    $po_att_counts = [];
+    if (!empty($unpaid_jobs))      { $po_att_counts[] = count($unpaid_jobs) . ' unpaid'; }
+    if (!empty($unpaid_invoices))  { $po_att_counts[] = count($unpaid_invoices) . ' ' . (count($unpaid_invoices) === 1 ? 'invoice' : 'invoices'); }
+    if (!empty($stale_quotes))     { $po_att_counts[] = count($stale_quotes) . ' quiet ' . (count($stale_quotes) === 1 ? 'quote' : 'quotes'); }
+    if (!empty($missing_expenses)) { $po_att_counts[] = count($missing_expenses) . ' missing receipts'; }
+    $po_att_total = count($unpaid_jobs) + count($unpaid_invoices) + count($stale_quotes) + count($missing_expenses);
+    // CLOSED unless an action just fired (Mike 2026-09-20, asked twice).
+    // The old test also opened it for any unpaid job or invoice, which on a
+    // working business is nearly always true, so it was open every load and
+    // never read as an accordion. The count pill and the "3 unpaid, 2
+    // invoices" line in the summary are what carry the urgency now; opening
+    // the list is the person deciding to deal with it.
+    //
+    // A NOTICE still forces it open, because a notice is the confirmation of
+    // something the person just did on this card, and hiding that behind a
+    // closed summary would read as the action having failed.
+    $po_att_open  = ($paid_notice !== '' || $archive_notice !== '');
+
     ob_start();
     ?>
+    <details class="paintops-alerts-acc"<?php echo $po_att_open ? ' open' : ''; ?>>
+    <summary class="paintops-alerts-summary">
+        <span class="paintops-alerts-sum-title">Needs Your Attention</span>
+        <span class="paintops-alerts-sum-count"><?php echo (int) $po_att_total; ?></span>
+        <span class="paintops-alerts-sum-meta"><?php echo esc_html(implode(', ', $po_att_counts)); ?></span>
+    </summary>
     <div class="paintops-alerts-card">
-        <h3>Needs Your Attention</h3>
 
         <?php if ($paid_notice !== '') : ?>
             <div class="paintops-notice is-success" style="margin:0 0 10px;"><?php echo esc_html($paid_notice); ?></div>
@@ -317,6 +432,32 @@ function paintops_render_dashboard_alerts(): string {
                             <button type="submit" name="paintops_mark_job_paid" value="1" class="paintops-btn paintops-btn-secondary" style="padding:2px 10px;font-size:12px;">Mark as Paid</button>
                         </form>
                         <?php endif; ?>
+                        <?php
+                        // COLLECT and ACTIONS, inherited from the Wrapping Up
+                        // section deleted on 2026-09-19 (see the note in
+                        // job-rows.php). These were the only two things that
+                        // list had which this one did not, so they moved here
+                        // rather than being lost with it.
+                        //
+                        // Collect's target branches on the tier on purpose: on
+                        // free, the Pro Financials payments anchor is an
+                        // upgrade teaser, which reads as a paywall on a money
+                        // button (2026-08-31), so free goes to the job view
+                        // where the free Mark as Paid lives.
+                        $uj_collect = (function_exists('paintops_is_pro') && paintops_is_pro())
+                            ? paintops_admin_url(['jobFinancials' => (int) $uj->id]) . '#paintops-payments'
+                            : paintops_admin_url(['viewEid' => (int) $uj->id]);
+                        ?>
+                        <a href="<?php echo esc_url($uj_collect); ?>">Collect</a>
+                        <?php
+                        // The row Actions menu is the ONLY way to reach Reopen
+                        // as Job from this screen.
+                        if ($uj_can_manage && function_exists('paintops_render_jobs_row_actions')) {
+                            $uj_acts = paintops_render_jobs_row_actions($uj, 'completed');
+                            echo wp_kses($uj_acts['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols());
+                            echo wp_kses($uj_acts['panel'], paintops_kses_allowed_html(), paintops_kses_protocols());
+                        }
+                        ?>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -324,12 +465,17 @@ function paintops_render_dashboard_alerts(): string {
 
         <?php if (!empty($unpaid_invoices)) :
             $currency = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
+            // The heading totals EVERY live receivable; only the rows are
+            // capped, and the cap is announced. Totalling the capped list
+            // reported a fraction of the book as if it were the book.
             $owed_total = 0;
             foreach ($unpaid_invoices as $ui) { $owed_total += (int) ($ui->outstanding_cents ?? $ui->amount_cents); }
+            $po_inv_shown  = array_slice($unpaid_invoices, 0, 15);
+            $po_inv_hidden = count($unpaid_invoices) - count($po_inv_shown);
         ?>
             <div class="paintops-alerts-section">
                 <h4>Unpaid Invoices - <?php echo esc_html($currency . number_format($owed_total / 100, 2)); ?> outstanding</h4>
-                <?php foreach ($unpaid_invoices as $ui) :
+                <?php foreach ($po_inv_shown as $ui) :
                     $days = max(0, (int) floor((current_time('timestamp') - strtotime((string) $ui->owed_since)) / DAY_IN_SECONDS));
                     $who = trim((string) $ui->custFirst . ' ' . (string) $ui->custLast);
                 ?>
@@ -338,9 +484,23 @@ function paintops_render_dashboard_alerts(): string {
                         &middot; <?php echo esc_html($who !== '' ? $who : 'Customer'); ?>
                         &middot; <strong><?php echo esc_html($currency . number_format((int) ($ui->outstanding_cents ?? $ui->amount_cents) / 100, 2)); ?></strong>
                         <span class="<?php echo esc_attr($days >= 14 ? 'paintops-alert-flag' : ''); ?>">&middot; sent <?php echo (int) $days; ?> day<?php echo esc_attr($days === 1 ? '' : 's'); ?> ago</span>
+                        <?php
+                        // Free has no Financials page (the whole box is
+                        // stripped), so this link used to land the one
+                        // actionable control on a receivable squarely on a
+                        // paywall. Same treatment job-rows.php already
+                        // gives its money links (2026-09-16 audit).
+                        $po_can_record = function_exists('paintops_is_pro') && paintops_is_pro()
+                            && function_exists('paintops_pro_code_present');
+                        ?>
+                        <?php if ($po_can_record) : ?>
                         &middot; <a href="<?php echo esc_url(paintops_admin_url(['jobFinancials' => (int) $ui->job_id]) . '#paintops-payments'); ?>">Record Payment</a>
+                        <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
+                <?php if ($po_inv_hidden > 0) : ?>
+                    <div class="paintops-alert-row"><?php echo esc_html('and ' . (int) $po_inv_hidden . ' more'); ?></div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -417,11 +577,24 @@ function paintops_render_dashboard_alerts(): string {
                               // have the data waiting when they upgrade
                               // (Mike 2026-07-22). ?>
                         &middot; <a href="<?php echo esc_url(paintops_admin_url(['jobAddReceipt' => (int) $job->id])); ?>">Add Expenses</a>
+                        <?php
+                        // Same inheritance as the balance-due rows above: the
+                        // deleted Wrapping Up section carried an Actions menu
+                        // on its "No receipts" rows, and it is the only route
+                        // to Reopen as Job from here.
+                        if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()
+                            && function_exists('paintops_render_jobs_row_actions')) {
+                            $me_acts = paintops_render_jobs_row_actions($job, 'completed');
+                            echo wp_kses($me_acts['toggle'], paintops_kses_allowed_html(), paintops_kses_protocols());
+                            echo wp_kses($me_acts['panel'], paintops_kses_allowed_html(), paintops_kses_protocols());
+                        }
+                        ?>
                     </div>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
     </div>
+    </details>
     <?php
     return ob_get_clean();
 }

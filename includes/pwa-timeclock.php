@@ -73,7 +73,13 @@ function paintops_timeclock_sync_endpoint(): void {
         // Convert the device's REAL epoch to the local pseudo-epoch the
         // checkin module now expects (timezone refactor, 2026-07-21); the
         // future-timestamp clamp above stays real-vs-real on purpose.
-        $r = paintops_checkin_apply_in($job_id, $user_id, $client_ts + (current_time('timestamp') - time()));
+        // false = do not re-test the job's state (2026-09-16). A queued
+        // punch was made while the job was still open, possibly hours ago
+        // with no signal, and the client silently drops anything this
+        // endpoint refuses, so enforcing the completed-job rule here would
+        // quietly lose a real session. The live button enforces it; see
+        // paintops_job_accepts_checkin().
+        $r = paintops_checkin_apply_in($job_id, $user_id, $client_ts + (current_time('timestamp') - time()), false);
         if ($r['status'] === 'error') {
             wp_send_json(['ok' => false, 'error' => 'db'], 500);
         }

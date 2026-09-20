@@ -105,10 +105,23 @@ function paintops_customer_lifetime_value(array $jobs): float {
 
     $total = 0.0;
     foreach ($jobs as $job) {
-        if ((int) $job->jobType === 2) {
-            $summary = paintops_job_financial_summary((int) $job->id);
-            $total += (float) ($summary['gross'] ?? 0);
+        if ((int) $job->jobType !== 2) {
+            continue;
         }
+        // Honor the owner's "exclude from reports" flag, as every other
+        // money total in the app does. Without it a duplicate or
+        // personal job the owner had flagged still inflated this
+        // customer's lifetime value, and the figure contradicted every
+        // report on the same install (2026-09-16 audit).
+        if ((int) ($job->exclude_from_reports ?? 0) === 1) {
+            continue;
+        }
+        // Revenue, not what was billed: tax collected on this
+        // customer's jobs was held for the state, never earned from
+        // them, so it does not belong in a lifetime-value figure. Equal
+        // to gross on any job tagged at rate 0. (2026-09-16)
+        $summary = paintops_job_financial_summary((int) $job->id);
+        $total += (float) ($summary['revenue'] ?? $summary['gross'] ?? 0);
     }
 
     return $total;
@@ -443,7 +456,10 @@ function paintops_render_customer_detail(int $customer_id): string {
         <?php
         // Known addresses (2026-07-19, Mike's multi-address ask, derived
         // design): every distinct service address across this customer's
-        // jobs, with usage counts. Grows automatically as jobs are added,
+        // jobs, with usage counts. Counts REAL JOBS only: quotes that
+        // never went anywhere and follow-up visits used to count too, so
+        // an address quoted three times and won once read as "(5 jobs)"
+        // (2026-09-16 audit). Grows automatically as jobs are added,
         // nothing to maintain. Only shown when there's more than the
         // primary, a single-address customer sees no extra noise.
         global $wpdb;
@@ -451,6 +467,8 @@ function paintops_render_customer_detail(int $customer_id): string {
             "SELECT custServiceAddress, custServiceCity, custServiceState, custServiceZip, COUNT(*) AS uses
              FROM %i
              WHERE customer_id = %d AND custServiceAddress != ''
+               AND jobType = 2
+               AND COALESCE(visit_type, 'original') = 'original'
              GROUP BY custServiceAddress, custServiceCity, custServiceState, custServiceZip
              ORDER BY uses DESC", paintops_table('jobs'), $customer_id));
         // Merge rows that are really the SAME street (Mike 2026-07-23:

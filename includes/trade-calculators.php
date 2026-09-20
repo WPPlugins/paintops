@@ -584,7 +584,15 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
     $exteriorRate   = (float) $val('pc_exterior_rate');
     $trimLevel      = (string) $val('pc_trim_level');
 
-    $trimRates = ['none' => 0, 'light' => 0.25, 'moderate' => 0.5, 'heavy' => 1.0];
+    // The trim surcharge is a rate PER UNIT OF WALL AREA, so it needs the
+    // same metric twin every other rate in this calculator already has
+    // (pc_exterior_rate 2.50/sf -> 27.00/sm, and so on). Without it a
+    // metric site charged 1/10.76 of the intended surcharge, and could
+    // not compensate because trim is a fixed dropdown rather than an
+    // editable rate. 1 sq m = 10.7639 sq ft (2026-09-16 audit).
+    $trimRates = $metric
+        ? ['none' => 0, 'light' => 2.70, 'moderate' => 5.40, 'heavy' => 10.75]
+        : ['none' => 0, 'light' => 0.25, 'moderate' => 0.50, 'heavy' => 1.00];
     if (!array_key_exists($trimLevel, $trimRates)) {
         $trimLevel = 'moderate';
     }
@@ -692,7 +700,7 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
             }
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers to Quote</button>'
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
                 . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills empty itemized Supply Cost field(s) below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
         }
 
@@ -854,7 +862,7 @@ function paintops_render_paint_materials_calculator(array $context = []): string
                 'desc' => 'Paint & Primer Materials (' . number_format($totalVolume, 0) . ' ' . $volUnit . ')',
                 'cost' => (int) round($materialCost),
             ]];
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers to Quote</button>'
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
                 . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills an empty itemized Supply Cost field below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
@@ -969,7 +977,7 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
             ];
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers to Quote</button>'
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
                 . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
@@ -1055,14 +1063,22 @@ function paintops_render_labor_days_calculator(array $context = []): string {
     $resultsHtml = '';
     if ($showResults) {
         $painterDays = $area / $productionRate;
+        // Calendar days round UP, because you cannot send a crew out for
+        // two thirds of a day. COST does not: billing ceil(days) x the
+        // full crew charged every partial day at full crew size, which
+        // made the figure non-monotonic in crew size (a crew of 4 came
+        // out $1,000 dearer than a crew of 3 on identical work) and put
+        // it up to 60% above the painter-days the same box prints one
+        // line above. Cost is the work itself: painter-days x the day
+        // rate (2026-09-16 audit).
         $estimatedDays = max(1, (int) ceil($painterDays / $crewSize));
-        $laborCost = $estimatedDays * $crewSize * $dailyRate;
+        $laborCost = $painterDays * $dailyRate;
 
         $resultsHtml = '<div class="results paintops-calc-results" id="paintopsLaborResults">'
             . '<p>Estimated ' . esc_html($laborWord) . ': ' . esc_html(number_format($painterDays, 1)) . ' painter-days of work</p>'
             . '<p>With a crew of ' . esc_html((string) $crewSize) . ': ~' . esc_html((string) $estimatedDays) . ' day' . ($estimatedDays === 1 ? '' : 's') . '</p>'
             . '<p style="font-size:1.2em;">Suggested Total ' . esc_html($laborWord) . ' Cost: <strong>' . esc_html($currencySymbol . number_format($laborCost, 2)) . '</strong></p>'
-            . '<p style="font-size:12px;color:#777;">' . esc_html((string) $crewSize) . ' painter(s) &times; ' . esc_html((string) $estimatedDays) . ' day(s) &times; ' . esc_html($currencySymbol . number_format($dailyRate, 2)) . '/day</p>';
+            . '<p style="font-size:12px;color:#777;">' . esc_html(number_format($painterDays, 1)) . ' painter-day(s) &times; ' . esc_html($currencySymbol . number_format($dailyRate, 2)) . '/day. The ' . esc_html((string) $estimatedDays) . ' day(s) above is how long it takes on the calendar with ' . esc_html((string) $crewSize) . ' painter(s); it does not change the cost of the work.</p>';
 
         if ($laborCost > 0) {
             // 'tag' has to be a fixed prefix (not something like "N
@@ -1071,7 +1087,7 @@ function paintops_render_labor_days_calculator(array $context = []): string {
             // paintops_calc_add_to_quote_script() for the matching logic.
             $addToQuoteItems = [[
                 'tag'       => $laborWord . ' Cost (',
-                'desc'      => $laborWord . ' Cost (' . $crewSize . ' Painter(s), ' . $estimatedDays . ' Day(s))',
+                'desc'      => $laborWord . ' Cost (' . number_format($painterDays, 1) . ' painter-days, ' . $crewSize . ' painter(s) over ' . $estimatedDays . ' day(s))',
                 'cost'      => (int) round($laborCost),
                 // Slot 1 is always pre-filled by estimates.php with a
                 // default crew guess ("N Workers On-Site" / $750) before
@@ -1082,7 +1098,7 @@ function paintops_render_labor_days_calculator(array $context = []): string {
                 // line, so always claiming it here is correct.
                 'forceSlot' => 1,
             ]];
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers to Quote</button>'
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
                 . '<p style="margin-top:8px;font-size:12px;color:#777;">Replaces the Total ' . esc_html($laborWord) . ' Description &amp; Cost field below and refreshes Quote Total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
@@ -1199,7 +1215,7 @@ function paintops_render_deck_fence_calculator(array $context = []): string {
             ];
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers to Quote</button>'
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
                 . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';

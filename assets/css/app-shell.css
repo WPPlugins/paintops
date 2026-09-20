@@ -49,6 +49,29 @@
 .paintops-shell .po-side-mark { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 6px; background: #fff; padding: 3px; box-sizing: border-box; display: block; }
 .paintops-shell .po-side-logo { max-width: 150px; max-height: 34px; height: auto; width: auto; display: block; }
 .paintops-shell .po-side-word { font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--po-on-nav-strong, #fff); line-height: 1.1; }
+/* Which build this is, beside the product name (2026-09-16). A quiet chip
+ * rather than part of the wordmark: the product is PaintClarity in both
+ * builds, and the edition is a qualifier on it. Pro is the accent color
+ * the rail already uses for its active marker; Free is a plain outline,
+ * because Free is a statement of fact and not a nag to upgrade. */
+.paintops-shell .po-side-edition {
+	font-size: 10px;
+	font-weight: 800;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	line-height: 1;
+	padding: 3px 6px;
+	border-radius: 4px;
+	white-space: nowrap;
+}
+.paintops-shell .po-side-edition.is-pro {
+	color: #0d2233;
+	background: var(--po-nav-marker, #98C1D9);
+}
+.paintops-shell .po-side-edition.is-free {
+	color: var(--po-on-nav, rgba(255,255,255,.80));
+	border: 1px solid var(--po-on-nav-line, rgba(255,255,255,.28));
+}
 /* The business name still belongs here: it says WHOSE books these are.
  * It is subordinate to the product mark, on its own line, quiet. */
 .paintops-shell .po-side-biz { flex: 1 1 100%; color: var(--po-on-nav-muted, rgba(255,255,255,.56)); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin: 0; padding: 0; border-bottom: 0; }
@@ -213,4 +236,26 @@
 	 * app-nav.css already hides it whole below 782px. */
 	.paintops-shell .po-topbar .po-new,
 	.paintops-shell .po-topbar .po-new-btn { display: none !important; }
+
+	/* ONE MENU ON A PHONE (Mike 2026-09-20: "there are 2 menus... hide the
+	 * top menu on the mobile app").
+	 *
+	 * Below this width the bottom bar is back, so the hamburger beside the
+	 * search box was a second, competing way into the same destinations, and
+	 * the two lists were not even the same: the drawer had Checkup and the
+	 * sheet did not. The More sheet now carries everything the drawer did,
+	 * including the version, who you are signed in as, and an administrator's
+	 * WP Admin link, so nothing is lost by hiding this.
+	 *
+	 * 782px ON PURPOSE, matching the bottom nav's own breakpoint exactly.
+	 * The drawer is still the only menu between 782 and 900px, where the
+	 * sidebar is off-canvas and there is no bottom bar, so the hamburger has
+	 * to survive there. Do not raise this to 900. */
+	.paintops-shell .po-side-toggle { display: none !important; }
+	/* The spacer sits BEFORE the search in the DOM, where its job is pushing
+	 * "signed in as" and "+ New" to the right. Both are hidden at this width,
+	 * so with the hamburger gone too it was just holding 55px of empty space
+	 * on the left and pushing the search box off-centre. */
+	.paintops-shell .po-topbar-spacer { display: none; }
+	.paintops-shell .po-topbar { gap: 10px; }
 }

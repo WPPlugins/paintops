@@ -776,6 +776,10 @@
 			baseData = wctx.getImageData(0, 0, W, H).data;
 			surfaces = []; activeId = null;
 			els.stage.classList.remove('is-empty');
+			// With a photo in, the stage is the painting surface rather than a
+			// file picker, so the toolbar regains the only way to swap.
+			var loadBtn = $('poVisLoad');
+			if (loadBtn) { loadBtn.hidden = false; }
 			els.stageNote.textContent = note;
 			els.hint.innerHTML = '<b>' + startHint + '</b> Shift-click adds another patch to the same ' +
 				'surface, and raising the tolerance spreads it further. For a big flat wall, switch to ' +
@@ -1041,15 +1045,50 @@
 		render();
 	});
 
-	$('poVisLoad').addEventListener('click', function () { $('poVisFile').click(); });
-	$('poVisFile').addEventListener('change', function (e) {
-		var f = e.target.files && e.target.files[0];
-		if (!f) { return; }
+	// ---- getting a photo in ------------------------------------------------
+	// Three ways in, one handler out. The toolbar button and the empty stage
+	// both open the library; the camera button opens the camera through a
+	// SEPARATE input carrying capture="environment" (see the markup for why it
+	// cannot be the same one); a dragged file skips the picker entirely.
+	function takeFile(f) {
+		if (!f || !/^image\//.test(f.type || '')) { return; }
 		lastFile = f;
 		var rd = new FileReader();
 		rd.onload = function () { setImage(rd.result, f.name); };
 		rd.readAsDataURL(f);
-	});
+	}
+	function onPicked(e) { takeFile(e.target.files && e.target.files[0]); }
+
+	$('poVisLoad').addEventListener('click', function () { $('poVisFile').click(); });
+	$('poVisFile').addEventListener('change', onPicked);
+	var camInput = $('poVisCamera');
+	if (camInput) { camInput.addEventListener('change', onPicked); }
+
+	var drop = $('poVisDrop');
+	if (drop) {
+		// Anywhere in the empty area opens the library. The two buttons inside
+		// stop the event so a deliberate tap on one is not also treated as a
+		// tap on the zone behind it.
+		drop.addEventListener('click', function () { $('poVisFile').click(); });
+		var pick = $('poVisDropPick');
+		if (pick) { pick.addEventListener('click', function (ev) { ev.stopPropagation(); $('poVisFile').click(); }); }
+		var cam = $('poVisDropCam');
+		if (cam && camInput) { cam.addEventListener('click', function (ev) { ev.stopPropagation(); camInput.click(); }); }
+
+		// Drag and drop, desktop only in practice. dragover must be cancelled
+		// or the browser navigates away to the dropped file instead.
+		['dragenter', 'dragover'].forEach(function (t) {
+			drop.addEventListener(t, function (ev) { ev.preventDefault(); drop.classList.add('is-over'); });
+		});
+		['dragleave', 'dragend'].forEach(function (t) {
+			drop.addEventListener(t, function () { drop.classList.remove('is-over'); });
+		});
+		drop.addEventListener('drop', function (ev) {
+			ev.preventDefault();
+			drop.classList.remove('is-over');
+			takeFile(ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]);
+		});
+	}
 
 	var MODE_NOTE = {
 		connected: 'One continuous surface, stopping at any edge. Right for stucco, siding and a wall plane.',

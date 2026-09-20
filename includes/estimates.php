@@ -124,7 +124,7 @@ if ($postAction=='addEstimate'
 	// descriptions into one unformatted blob.
 	$estDetails    = wp_kses_post(wp_unslash($_POST['estDetails'] ?? ''));
 	$estTotal	   = intval($_POST['estTotal'] ?? 0);
-	// Sales Tax / VAT amount, computed client-side by the itemize card's
+	// Tax amount, computed client-side by the itemize card's
 	// own calculateTotal() JS (see further down this file and
 	// paintops_calc_tax_amount() in paintops.php) and submitted alongside
 	// estTotal (which already has tax baked into it). Stored as its own
@@ -134,6 +134,29 @@ if ($postAction=='addEstimate'
 	// just one lump estTotal. Defaults to 0 for quotes saved before this
 	// feature existed or with tax_percent at 0 (no tax configured).
 	$estTax        = intval($_POST['estTax'] ?? 0);
+	// RECOMPUTED SERVER-SIDE from the total that was actually submitted
+	// (2026-09-16 audit). The itemize card only re-syncs estTax when a
+	// COST LINE changes; typing straight into Quote Total, which is what
+	// happens on every negotiated price, left the old tax figure behind.
+	// The customer's quote then printed "Includes Tax of $495.00"
+	// under a $6,000 total, where $495 is not the configured rate on any
+	// number on the document, and Job Pulse read revenue off that stale
+	// figure too.
+	//
+	// estTotal is tax-INCLUSIVE, so the tax inside it is
+	// total x pct / (100 + pct). With no rate configured the answer is 0,
+	// which is exactly what a site that has never set one already stores.
+	//
+	// The rate comes from THE JOB, not from Business Settings: tax
+	// on painting services exists in some states and not others, so a job
+	// carries its own stamped rate (cs_jobs.tax_rate) and an untagged job
+	// is simply not taxed. See the PER-JOB SALES TAX block in paintops.php.
+	if (function_exists('paintops_job_tax_rate')) {
+		$paintops_tax_pct = (float) paintops_job_tax_rate((int) $jobID);
+		$estTax = ($paintops_tax_pct > 0 && $estTotal > 0)
+			? (int) round($estTotal * $paintops_tax_pct / (100 + $paintops_tax_pct))
+			: 0;
+	}
 	// Exclusions for this specific quote/estimate document, see
 	// paintops_scope_terms()/paintops_scope_situational_clauses() and the
 	// scanner+checklist above the quote editor.
@@ -197,6 +220,26 @@ if ($postAction=='addEstimate'
 	foreach (array_keys($est_data) as $est_data_key) {
 		$est_formats[] = $formats[$est_data_key] ?? '%s';
 	}
+
+	// Optional add-ons (2026-09-16). Collected here and written after the
+	// insert below, because they hang off the estimate id that insert
+	// creates. Parallel arrays from the repeatable rows; empty rows are
+	// dropped by paintops_save_estimate_upsells().
+	$paintops_upsell_rows = [];
+	if (isset($_POST['upsell_title']) && is_array($_POST['upsell_title'])) {
+		$po_ups_titles = (array) wp_unslash($_POST['upsell_title']);
+		$po_ups_descs  = (array) wp_unslash($_POST['upsell_desc'] ?? []);
+		$po_ups_prices = (array) wp_unslash($_POST['upsell_price'] ?? []);
+		$po_ups_costs  = (array) wp_unslash($_POST['upsell_cost'] ?? []);
+		foreach ($po_ups_titles as $po_ups_i => $po_ups_title) {
+			$paintops_upsell_rows[] = [
+				'title'       => (string) $po_ups_title,
+				'description' => (string) ($po_ups_descs[$po_ups_i] ?? ''),
+				'price'       => (string) ($po_ups_prices[$po_ups_i] ?? ''),
+				'cost'        => (string) ($po_ups_costs[$po_ups_i] ?? ''),
+			];
+		}
+	}
 	$result = $wpdb->insert(
 		paintops_table('estimates'),
 		$est_data,
@@ -206,12 +249,42 @@ if ($postAction=='addEstimate'
 		paintops_report_db_error('save estimate');
 
 	} else {
+		// Every save writes a NEW estimates row, so the add-ons have to be
+		// written onto that new revision or an edit would silently drop
+		// the options the customer is about to be shown.
+		$paintops_new_est_id = (int) $wpdb->insert_id;
+		if ($paintops_new_est_id > 0 && function_exists('paintops_save_estimate_upsells')) {
+			// Anything already ACCEPTED on the revision being edited comes
+			// across first and untouched: a customer's signature travels
+			// with the money it agreed to, and the editor cannot unpick it.
+			if (isset($getEditId) && (int) $getEditId > 0 && function_exists('paintops_estimate_accepted_upsells')) {
+				foreach (paintops_estimate_accepted_upsells((int) $getEditId) as $po_ups_kept) {
+					$wpdb->insert(paintops_table('estimate_upsells'), [
+						'estID'       => $paintops_new_est_id,
+						'sort_order'  => (int) $po_ups_kept['sort_order'],
+						'title'       => (string) $po_ups_kept['title'],
+						'description' => (string) ($po_ups_kept['description'] ?? ''),
+						'price'       => (int) $po_ups_kept['price'],
+						'cost'        => (int) $po_ups_kept['cost'],
+						'accepted'        => 1,
+						'accepted_at'     => (string) ($po_ups_kept['accepted_at'] ?? ''),
+						'accepted_amount' => (int) ($po_ups_kept['accepted_amount'] ?? 0),
+					], ['%d','%d','%s','%s','%d','%d','%d','%s','%d']);
+				}
+			}
+			paintops_save_estimate_upsells($paintops_new_est_id, $paintops_upsell_rows);
+		}
+
 		if (isset($editJobId) && $editJobId > 0){
 			echo wp_kses("<div class=\"paintops-notice is-success\">{$paintopsSaveDocWord} was updated.</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 
 		}
 		else{
-			$newEstId = intval($wpdb->insert_id);
+			// Captured BEFORE the add-on inserts below ran, because each of
+			// those is its own $wpdb->insert() and moves insert_id. Reading
+			// it here would have handed back an add-on row's id and sent
+			// the owner's "Open quote" link to a quote that does not exist.
+			$newEstId = $paintops_new_est_id;
 			// The old one-line banner sat alone on an otherwise empty page and
 			// its convert-to-PDF mention was not even a link (2026-08-31
 			// walkthrough). Give the three real next steps as actions instead;
@@ -689,6 +762,19 @@ $paintops_is_edit = (isset($getEditId) && $getEditId);
     <p class="po-quote-head-meta"><?php echo esc_html(implode(' · ', $paintops_head_meta)); ?></p>
     <?php endif; ?>
 </div>
+<?php
+// REQUEST PERFORMANCE TEASER (Mike 2026-09-19). It used to sit at the
+// bottom of the Jobs page, which is not where anyone thinks about their
+// win rate. Here, on the screen where a quote is being written, "you close
+// two out of three" is context for the number you are about to type.
+//
+// New quotes only, not a revision: on an edit the quote already exists and
+// the figure is noise. Its own gate is paintops_user_can_view_financials(),
+// and it renders nothing on a site that has never quoted anything.
+if (!$paintops_is_edit && function_exists('paintops_render_quote_stats_teaser')) {
+    echo wp_kses(paintops_render_quote_stats_teaser(), paintops_kses_allowed_html(), paintops_kses_protocols());
+}
+?>
 <?php if (!empty($paintops_carried_forward_quote)): ?>
 <div class="paintops-notice is-success" style="margin-top:8px;">Prefilled from this job's most recent quote so you can adjust it. Saving creates a new quote and leaves the previous one intact.</div>
 <?php endif; ?>
@@ -766,7 +852,7 @@ paintops_enqueue_style('estimates-quote-form');
 ?>
 <div id="aiPhotoEstimate" style="display:none;border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:14px 16px;margin-bottom:18px;background:var(--po-tile-bg,#f9fafb);color:var(--po-text,#333);">
     <strong style="display:inline-flex;align-items:center;gap:6px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg>AI Job Photo Estimator (beta)</strong>
-    <p class="description" style="margin-top:4px;">Pick up to 3 photos of the room or area and OpenAI will estimate its dimensions, the paint and primer it needs by surface, and a supplies list, plus a draft Description of Work. Whatever's already typed above is sent along as context. Photos are only sent to OpenAI for this one analysis, PaintClarity doesn't save the ones you upload here.</p>
+    <p class="description" style="margin-top:4px;">Pick up to 3 photos of the room or area and OpenAI will estimate its dimensions, the paint and primer it needs by surface, and a supplies list, plus a draft Description of Work. Photos are only sent to OpenAI for this one analysis, PaintClarity doesn't save the ones you upload here.</p>
 
     <?php if (!$openai_ready) : ?>
         <p style="color:#a94442;">OpenAI isn't configured yet. Add an API key under <a href="<?php echo esc_url(admin_url('admin.php?page=paintops-settings')); ?>" target="_blank" rel="noopener noreferrer">PaintClarity Settings &gt; AI Photo Estimating</a>.</p>
@@ -797,6 +883,24 @@ paintops_enqueue_style('estimates-quote-form');
             <span id="aiSelCount" style="color:#777;font-size:12px;">0 of 3 selected</span>
         </div>
         <div id="aiNewThumbs" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
+
+        <?php // ITS OWN INPUT, NOT THE QUOTE (Mike 2026-09-19). This used to send
+              // whatever was in the Description of Work as context, which meant
+              // the estimator was steered by a field the painter had not written
+              // yet, with nothing on screen saying so. On a new quote that field
+              // is empty, so the photo went up with no context at all; on an edit
+              // it went up with finished customer-facing prose, which is not the
+              // same thing as telling the model what to look at.
+              //
+              // A box of its own, inside the panel, asked for plainly. It is
+              // optional: with it empty the analysis still runs, just with less
+              // to go on. Nothing here is saved with the quote; it exists only
+              // for the one request. ?>
+        <div style="margin-top:14px;">
+            <label for="aiPhotoNotes" style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">What is being painted <span style="font-weight:400;color:#6b7280;">(optional, but it helps a lot)</span></label>
+            <textarea id="aiPhotoNotes" rows="3" style="width:100%;" placeholder="Describe what in the photo you are painting and anything the picture cannot show. For example: just the front door and its frame, walls only and not the ceiling, two coats over bare drywall, ceilings are 9 ft, skip the built-ins."></textarea>
+            <p class="description" style="margin:4px 0 0;">Say what to include and what to leave out, plus anything a photo hides: ceiling height, the condition of the surface, how many coats, whether trim is in scope. The more specific this is, the closer the estimate lands.</p>
+        </div>
 
         <div style="margin-top:12px;">
             <button type="button" id="aiPhotoAnalyzeBtn" class="paintops-btn paintops-btn-primary" onclick="paintopsAnalyzePhoto()">Analyze Photos</button>
@@ -910,6 +1014,25 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
 </details>
 <?php endif; ?>
 
+<?php
+// THE PHOTO ESTIMATOR SITS ABOVE THE DESCRIPTION (Mike 2026-09-19). It used
+// to live in the collapsed "AI Tools" drawer BELOW the editor, alongside the
+// feedback and rewrite buttons. That was backwards: those tools read what you
+// have already written, while this one WRITES the description for you. Having
+// it below meant scrolling past the empty field you were trying to fill, and
+// its own guidance was out of sight while you typed.
+//
+// The scope tools stayed where they were. Only the estimator moved.
+$po_ai_photo_ok = function_exists('paintops_pro_active') && paintops_pro_active();
+$po_ai_scope_ok = function_exists('paintops_render_ai_scope_tools') && function_exists('paintops_is_pro') && paintops_is_pro() && function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
+if ($po_ai_photo_ok) : ?>
+    <?php // estimates-ai-box-mover moves #aiPhotoEstimate to sit directly
+          // under this link, wherever the link happens to be, so relocating
+          // the link is all it takes to relocate the panel. ?>
+    <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
+    <?php paintops_enqueue_script('estimates-ai-box-mover'); ?>
+<?php endif; ?>
+
     <label for="estDetails"><?php echo esc_attr(($recordWord === 'Bid') ? 'Inclusions' : 'Description of Work'); ?></label>
 
 	<?php // fillTextareaFromSelect(), formatText(), and syncEditor() ship
@@ -945,16 +1068,15 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
 // moved by estimates-ai-box-mover to sit right after the link below, so it
 // opens inside this drawer. Gates preserved: the Photo Estimator shows on
 // an active Pro license; the scope buttons self-gate on Pro + OpenAI.
-$po_ai_photo_ok = function_exists('paintops_pro_active') && paintops_pro_active();
-$po_ai_scope_ok = function_exists('paintops_render_ai_scope_tools') && function_exists('paintops_is_pro') && paintops_is_pro() && function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
-if ($po_ai_photo_ok || $po_ai_scope_ok) : ?>
+// $po_ai_photo_ok is already computed above the editor, where the Photo
+// Estimator now lives. This drawer keeps only the tools that READ the
+// description (feedback, rewrite, materials): they need something written
+// before they can do anything, so they belong after the editor, while the
+// estimator produces the description and belongs before it.
+if ($po_ai_scope_ok) : ?>
 <details class="cs-fin-acc po-ai-tools" style="margin:10px 0 18px;">
     <summary><span class="cs-fin-acc-title">AI Tools</span></summary>
     <div class="cs-fin-acc-body">
-        <?php if ($po_ai_photo_ok) : ?>
-        <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
-        <?php paintops_enqueue_script('estimates-ai-box-mover'); ?>
-        <?php endif; ?>
         <?php if (function_exists('paintops_render_ai_scope_tools')) { paintops_render_ai_scope_tools('quoteEditor', 'contenteditable', (int) $getJobID); } ?>
     </div>
 </details>
@@ -1146,19 +1268,28 @@ paintops_enqueue_script(
 		<?php // paintopsRevealNextSupplyRow() ships in estimates-quote-form.js, enqueued above. ?>
 
 		<?php
-		// Sales Tax / VAT, see paintops_tax_percent()/paintops_tax_label()
+		// Tax on the work, see paintops_tax_percent()/paintops_tax_label()
 		// in paintops.php (driven by PaintClarity > Business > Pricing Rules).
 		// Defaults to 0%, in which case $showTaxLine stays false and
 		// nothing below changes at all from how this looked before tax
 		// support existed, same "Total Suggested" line, no extra rows,
 		// no behavior change for anyone who hasn't set a rate.
-		$paintopsTaxPercent = function_exists('paintops_tax_percent') ? paintops_tax_percent() : 0;
-		$paintopsTaxLabel   = function_exists('paintops_tax_label') ? paintops_tax_label() : 'Sales Tax';
+		// The rate and its name come off THE JOB'S stamp, so a quote for
+		// an untagged job shows no tax line and one for a tagged job
+		// shows the rate that job was tagged with, even after the owner
+		// changes or retires that rate in Business Settings. An estimate
+		// being edited (?editEid=) carries its own row's jobID, which the
+		// extract above put in $jobID; a new quote has ?jobID= only.
+		$paintopsTaxJobId   = (isset($jobID) && (int) $jobID > 0) ? (int) $jobID : (int) $getJobID;
+		$paintopsTaxPercent = function_exists('paintops_job_tax_rate') ? paintops_job_tax_rate($paintopsTaxJobId) : 0;
+		$paintopsTaxLabel   = function_exists('paintops_job_tax_label') ? paintops_job_tax_label($paintopsTaxJobId) : 'Tax';
 		$showTaxLine        = $paintopsTaxPercent > 0;
 		// Trimmed display like "8.25" or "20" instead of "8.250000",
 		// number_format always pads to 2 decimals, so strip trailing
 		// zeros (and a trailing dot if nothing's left after that).
-		$paintopsTaxPercentDisplay = rtrim(rtrim(number_format($paintopsTaxPercent, 2), '0'), '.');
+		$paintopsTaxPercentDisplay = function_exists('paintops_format_tax_percent')
+			? paintops_format_tax_percent((float) $paintopsTaxPercent)
+			: rtrim(rtrim(number_format($paintopsTaxPercent, 2), '0'), '.');
 		?>
 		<?php
 		// calculateTotal() and its listeners live in
@@ -1193,6 +1324,66 @@ paintops_enqueue_script(
 <?php endif; ?>
 <input type="number" step="1" min="0" max="500000" inputmode="numeric" id="estTotal" name="estTotal" value="<?php echo esc_attr($estTotal); ?>" required>
 <input type="hidden" id="estTax" name="estTax" value="<?php echo esc_attr($estTax); ?>">
+
+<?php
+// ---------------------------------------------------------------------
+// OPTIONAL ADD-ONS
+// ---------------------------------------------------------------------
+// Quote the work the customer has decided on, and offer the rest here.
+// They tick what they want when they sign, and the ticked prices fold
+// into the total at that moment (see paintops_accept_estimate_upsells).
+// These are PRICES, unlike the itemize card above, which is a cost
+// basis; the cost box beside each price is what keeps the profit figures
+// honest once one is sold.
+$po_ups_existing = function_exists('paintops_estimate_upsells') && isset($getEditId) && (int) $getEditId > 0
+    ? paintops_estimate_upsells((int) $getEditId)
+    : [];
+$po_ups_max  = function_exists('paintops_estimate_upsell_max') ? paintops_estimate_upsell_max() : 6;
+// Always one blank row to type into, and never more rows than the cap.
+$po_ups_rows = $po_ups_existing;
+if (count($po_ups_rows) < $po_ups_max) {
+    $po_ups_rows[] = ['id' => 0, 'title' => '', 'description' => '', 'price' => '', 'cost' => '', 'accepted' => 0];
+}
+$po_ups_sym = paintops_currency_symbol();
+?>
+<div class="po-quote-upsells">
+  <label class="po-ups-head">Optional add-ons <span>(shown to the customer as tick boxes when they accept)</span></label>
+  <p class="po-quote-note" style="margin:2px 0 10px;">Use these for work the customer has not committed to. Quote the living room and kitchen above, then offer the bedrooms here. Nothing is added to the total unless they tick it.</p>
+  <div id="po-ups-list">
+  <?php foreach ($po_ups_rows as $po_ups_i => $po_ups_row) : ?>
+    <?php $po_ups_locked = ((int) ($po_ups_row['accepted'] ?? 0) === 1); ?>
+    <div class="po-ups-row<?php echo $po_ups_locked ? ' is-accepted' : ''; ?>">
+      <div class="po-ups-main">
+        <input type="text" name="upsell_title[]" maxlength="190" placeholder="Add-on title, e.g. Master bedroom" value="<?php echo esc_attr((string) $po_ups_row['title']); ?>"<?php echo $po_ups_locked ? ' readonly' : ''; ?>>
+        <textarea name="upsell_desc[]" rows="2" placeholder="What it covers (optional)"<?php echo $po_ups_locked ? ' readonly' : ''; ?>><?php echo esc_textarea((string) ($po_ups_row['description'] ?? '')); ?></textarea>
+      </div>
+      <div class="po-ups-money">
+        <label>Price <span><?php echo esc_html($po_ups_sym); ?></span>
+          <input type="number" step="1" min="0" max="500000" inputmode="numeric" class="po-ups-price" name="upsell_price[]" value="<?php echo esc_attr((string) $po_ups_row['price']); ?>"<?php echo $po_ups_locked ? ' readonly' : ''; ?>>
+        </label>
+        <label>Your cost <span><?php echo esc_html($po_ups_sym); ?></span>
+          <input type="number" step="1" min="0" max="500000" inputmode="numeric" class="po-ups-cost" name="upsell_cost[]" value="<?php echo esc_attr((string) $po_ups_row['cost']); ?>"<?php echo $po_ups_locked ? ' readonly' : ''; ?>>
+        </label>
+        <?php if ($po_ups_locked) : ?>
+          <span class="po-ups-locked-tag">Accepted</span>
+        <?php else : ?>
+          <button type="button" class="button po-ups-remove">Remove</button>
+        <?php endif; ?>
+      </div>
+    </div>
+  <?php endforeach; ?>
+  </div>
+  <p><button type="button" class="button" id="po-ups-add">+ Add another option</button></p>
+  <p class="po-quote-note" style="margin:0;">"Your cost" is what the add-on costs you to do, the same basis as the cost lines above. It is never shown to the customer; it is what keeps profit right if they buy it. An accepted add-on is locked here so a later edit cannot reprice something already signed for.</p>
+</div>
+<?php
+// Cost prefill and the repeatable row live in one small script, enqueued
+// through the styles/scripts API like the rest of this page's JS.
+paintops_enqueue_script('estimates-upsells',
+    'var paintopsUpsellMax = ' . (int) $po_ups_max . ";\n"
+    . 'var paintopsUpsellMarkup = ' . (float) $quoteMarkupPercent . ";\n"
+    . 'var paintopsUpsellSymbol = ' . wp_json_encode($po_ups_sym) . ';');
+?>
 
     <?php echo wp_kses($formAction, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
     <input type="hidden" name="jobID" value="<?php echo (int) $getJobID; ?>">
@@ -1631,6 +1822,36 @@ if (!empty($d_jobID)){
 			$statusBadgesHtml .= '<span class="job-badge job-badge-complete-yes">Accepted' . ($legacyAccepted !== '' ? ' - ' . esc_html($legacyAccepted) : '') . '</span>';
 		}
 	}
+	// Optional add-ons, as a badge per outcome (2026-09-16). The one thing
+	// the office needs at a glance on an accepted quote is WHAT the
+	// customer bought beyond the base scope, because that is the part
+	// nobody discussed on the phone and the crew has to be told about.
+	if (function_exists('paintops_estimate_upsells')) {
+		$po_ups_all = paintops_estimate_upsells((int) $viewID);
+		if ($po_ups_all) {
+			$po_ups_yes = array_values(array_filter($po_ups_all, static function ($r) { return (int) $r['accepted'] === 1; }));
+			$po_ups_no  = array_values(array_filter($po_ups_all, static function ($r) { return (int) $r['accepted'] !== 1; }));
+			if ($po_ups_yes) {
+				$po_ups_names = [];
+				$po_ups_sum   = 0.0;
+				foreach ($po_ups_yes as $po_ups_y) {
+					$po_ups_names[] = (string) $po_ups_y['title'];
+					$po_ups_sum    += (float) $po_ups_y['price'];
+				}
+				$statusBadgesHtml .= '<span class="job-badge job-badge-complete-yes" title="' . esc_attr(implode(', ', $po_ups_names)) . '">'
+					. esc_html(count($po_ups_yes) . ' add-on' . (count($po_ups_yes) === 1 ? '' : 's') . ' accepted, +' . paintops_currency_symbol() . number_format($po_ups_sum, 2) . ' before tax')
+					. '</span>';
+			}
+			if ($po_ups_no) {
+				$po_ups_names2 = [];
+				foreach ($po_ups_no as $po_ups_n2) { $po_ups_names2[] = (string) $po_ups_n2['title']; }
+				$statusBadgesHtml .= '<span class="job-badge job-badge-muted" title="' . esc_attr(implode(', ', $po_ups_names2)) . '">'
+					. esc_html(count($po_ups_no) . ' add-on' . (count($po_ups_no) === 1 ? '' : 's') . ($d_accepted === 1 ? ' not taken' : ' offered'))
+					. '</span>';
+			}
+		}
+	}
+
 	// Declined (v1.0.105): red badge with the customer's optional reason in
 	// the tooltip. Only while not accepted, an accept clears the decline
 	// (re-accept allowed), so the two never show together.
@@ -1880,12 +2101,24 @@ if (!empty($d_jobID)){
 			  <!-- Payments -->
 			  <?php
 			  $pricing = paintops_pricing_rules();
-			  $cardFeeText = "We also accept credit card payments, but there is a " . rtrim(rtrim(number_format($pricing['card_fee_percent'], 2), '0'), '.') . "% processing fee.";
+			  // Only promise a fee the checkout actually collects
+			  // (2026-09-16). This used to render on every quote off
+			  // card_fee_percent alone, while the Stripe session was built
+			  // from the deposit amount with nothing added, so the quote
+			  // told the customer about a fee they were never charged.
+			  // paintops_card_fee_percent() returns 0 whenever the fee is
+			  // switched off, so the sentence and the charge now come from
+			  // the same source. Card is still offered either way; it is
+			  // only the fee sentence that comes and goes.
+			  $paintopsCardFeePct = function_exists('paintops_card_fee_percent') ? paintops_card_fee_percent() : 0.0;
+			  $cardFeeText = $paintopsCardFeePct > 0
+				  ? "We also accept credit card payments, but there is a " . rtrim(rtrim(number_format($paintopsCardFeePct, 2), '0'), '.') . "% processing fee added at checkout."
+				  : "We also accept credit card payments.";
 			  // Business Settings > Company Profile > Currency's symbol, was
 			  // hardcoded "$" below regardless of what currency was configured.
 			  $currencySymbol = paintops_currency_symbol();
 			  $payment_plan = paintops_sanitize_payment_plan((string) ($payment_plan ?? 'deposit_online'));
-			  $deposit_info = paintops_calculate_deposit((float) $estTotal, $payment_plan);
+			  $deposit_info = paintops_calculate_deposit((float) $estTotal, $payment_plan, (float) ($estTax ?? 0));
 
 			  // This is a larger job.
 			  if ($isBid==1){
@@ -1896,14 +2129,23 @@ if (!empty($d_jobID)){
 			  // the flag that keeps a Stripe deposit link from ever being
 			  // offered/charged for this job.
 			  elseif ($payment_plan === 'no_deposit'){
-				  $paymentMsg = "As a valued repeat customer, no deposit is required for this job. Payment is due upon completion of work. Payments can be made in cash, check, or card. {$cardFeeText}";
+				  $paymentMsg = "As a valued repeat customer, no deposit is required for this job. Payment is due upon completion of work. Payments can be made in cash or by check. {$cardFeeText}";
 			  }
 			  elseif ($deposit_info['requires_deposit']){
-				  $depositPct = $deposit_info['percent'];
+				  $depositPct = rtrim(rtrim(number_format((float) $deposit_info['percent'], 2), '0'), '.');
 				  $deposit = $deposit_info['amount'];
 				  $remainingBalance = $deposit_info['remaining'];
-				  $paymentMsg = "A deposit of <b>{$currencySymbol}{$deposit}</b> ({$depositPct}%) must be made within 10 days before work begins. If scheduled sooner than 10 days, please submit payment as soon as possible to avoid delays. This allows {$company['name']} to purchase materials and secures scheduling.<br><br>
-				  The remainder <b>{$currencySymbol}{$remainingBalance}</b> (" . (100 - $depositPct) . "%) is due upon completion of work. Payments can be made in cash or by check. {$cardFeeText}";
+				  // The percentage belongs to the DEPOSIT only. It is a
+				  // percentage of the job before tax (see
+				  // paintops_calculate_deposit), while the remainder is
+				  // tax-inclusive because the customer still owes the tax,
+				  // so "(100 - deposit%)" was simply not the remainder's
+				  // share of anything on a taxed job, and stopped being
+				  // right at all once the deposit could be clamped
+				  // upward by the monotonic floor (2026-09-16). The
+				  // remainder now states its amount and leaves it there.
+				  $paymentMsg = "A deposit of <b>{$currencySymbol}{$deposit}</b> ({$depositPct}% of the work) must be made within 10 days before work begins. If scheduled sooner than 10 days, please submit payment as soon as possible to avoid delays. This allows {$company['name']} to purchase materials and secures scheduling.<br><br>
+				  The remainder <b>{$currencySymbol}{$remainingBalance}</b> is due upon completion of work. Payments can be made in cash or by check. {$cardFeeText}";
 			  }
 			  // This is a small job (or the deposit percentage came out to $0).
 			  else{

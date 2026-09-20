@@ -230,3 +230,20 @@
 			.pbn-sheet a .dashicons { font-size: 22px; width: 22px; height: 22px; color: var(--po-accent, #4682B4); }
 			.pbn-sheet a.is-active { color: var(--po-accent, #4682B4) !important; }
 			.pbn-sheet .pro-badge, .pbn-sheet .paintops-nav-upgrade { }
+			/* The sheet's foot: version, who you are, and WP Admin for an
+			 * administrator. Carried over from the sidebar's foot when the
+			 * hamburger was hidden on phones (2026-09-20), so this sheet is a
+			 * complete menu rather than most of one. Quiet: it is reference,
+			 * not navigation, so it does not wear the 16px row treatment. */
+			.pbn-sheet-foot {
+				display: flex; flex-wrap: wrap; gap: 4px 14px;
+				margin: 16px 4px 0; padding-top: 12px;
+				border-top: 1px solid var(--po-line, #eee);
+				font-size: 12px; color: var(--po-text-muted, #8a929b);
+			}
+			.pbn-sheet-foot a {
+				display: inline; padding: 0; border-bottom: 0;
+				font-size: 12px; font-weight: 600;
+				color: var(--po-accent, #4682B4) !important;
+				text-decoration: underline; text-underline-offset: .16em;
+			}

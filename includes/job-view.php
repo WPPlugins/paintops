@@ -137,6 +137,10 @@ function paintops_action_icon(string $key): string {
         'directions' => '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
         'expense'    => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
         'photos'     => '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+        // A heartbeat trace: deliberately not a chart and not a dollar
+        // sign, because Job Pulse is the reading of the money rather
+        // than the money itself, and it sits right beside 'financials'.
+        'pulse'      => '<path d="M3 12h4l2.5-7 4 14L16 12h5"/>',
         'financials' => '<line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
         // A document with a dollar sign: deliberately different from
         // 'quote' (document with ruled lines), 'expense' (torn receipt)
@@ -150,6 +154,7 @@ function paintops_action_icon(string $key): string {
         'callback'   => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4M12 14v4M10 16h4"/>',
         'call'       => '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z"/>',
         'text'       => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+        'comms'      => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M7 7h10M7 11h6"/>',
         'more'       => '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
     ];
     $inner = $p[$key] ?? '';
@@ -316,6 +321,17 @@ function paintops_job_action_items(object $row): array {
                 && paintops_user_can_manage_invoices(),
         ],
         [
+            // "Job Pulse", directly above Job Financials because it is the
+            // reading of the same numbers rather than a different set of
+            // them. Gated identically to Financials and never more
+            // loosely: the page it lands on shows the same money, so the
+            // same permission has to open both.
+            'key' => 'pulse', 'icon' => 'dashicons-chart-line', 'label' => 'Job Pulse',
+            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
+            'url' => paintops_admin_url(['jobPulse' => $job_id]),
+            'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
+        ],
+        [
             // "Job Financials", ABOVE Create Quote (Mike 2026-07-23), the
             // renderers preserve THIS master array's order, so position
             // here is what changes the menu.
@@ -351,6 +367,21 @@ function paintops_job_action_items(object $row): array {
         [
             'key' => 'callback', 'icon' => 'dashicons-calendar-alt', 'label' => 'Add Callback / Punchlist',
             'url' => paintops_admin_url(['scheduleFollowUp' => $job_id]), 'show' => $is_staff,
+        ],
+        [
+            // DECLARED HERE, directly above Call and Text, because the menu
+            // renders in THIS array's order, not in the order of the key
+            // list handed to paintops_filter_job_action_items(). Reading
+            // the history and making contact are one errand (Mike
+            // 2026-09-17), so they read as one group.
+            //
+            // Staff read the history and record contact; an assigned
+            // worker gets the record-it form only (the page enforces that
+            // split, see job-communications.php), which is why this shows
+            // on the wider paintops_user_can_view_job() test.
+            'key' => 'comms', 'icon' => 'dashicons-phone', 'label' => 'Message History',
+            'url' => paintops_admin_url(['jobComms' => $job_id]),
+            'show' => function_exists('paintops_can_log_communication') && paintops_can_log_communication($job_id),
         ],
         [
             // 'comm' marks a CUSTOMER-contact action: both action-item
@@ -512,7 +543,11 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
     $quick = paintops_render_job_actions_inline($row, ['directions', 'expense', 'photos'], $active_key);
     $group = paintops_build_job_actions_group(
         $row,
-        ['quote', 'visualizer', 'edit', 'callback', 'invoices', 'financials', 'call', 'text'],
+        // 'comms' sits directly above 'call' and 'text' on purpose (Mike
+        // 2026-09-17): reading the history and making contact are the same
+        // errand, so they belong as one group rather than with the money
+        // and scheduling items above them.
+        ['quote', 'visualizer', 'edit', 'callback', 'invoices', 'pulse', 'financials', 'comms', 'call', 'text'],
         'pv-actions-more-' . $job_id,
         'More Actions',
         $active_key,
@@ -550,7 +585,7 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
  * rather than two separate submenus.
  */
 function paintops_render_job_actions_menu(object $row, string $dom_id): string {
-    $all_keys = ['directions', 'invoices', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'call', 'text'];
+    $all_keys = ['directions', 'invoices', 'pulse', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'comms', 'call', 'text'];
     $group = paintops_build_job_actions_group($row, $all_keys, $dom_id, 'Actions');
 
     if ($group['toggle'] === '') {
@@ -1052,8 +1087,25 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     }
     ?>
     <div class="cs-financial-box">
-        <?php if ($jobStatusLine !== ''): ?>
-            <div class="pv-glance-row"><strong>Status:</strong> <?php echo wp_kses($jobStatusLine, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
+        <?php
+        // Job Pulse beside the status chip (Mike 2026-09-16). It was only
+        // reachable from More Actions, which buries the one screen that
+        // reads this job's money, and the status chip is exactly where
+        // someone is already asking "how is this job doing?". Gated
+        // identically to the More Actions entry and to the Financials
+        // page it shares its numbers with, never more loosely.
+        $pvPulseLink = '';
+        if (function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials()
+            && function_exists('paintops_pro_code_present')) {
+            $pvPulseUrl   = paintops_admin_url(['jobPulse' => (int) $row->id]);
+            $pvPulseIsPro = function_exists('paintops_pro_active') && paintops_pro_active();
+            $pvPulseLink  = ' <a class="pv-pulse-link" href="' . esc_url($pvPulseUrl) . '" title="See how this job is tracking against its quote, hours, and profit">Job Pulse'
+                . ($pvPulseIsPro ? '' : ' <sup class="pro-badge">Pro</sup>')
+                . '</a>';
+        }
+        ?>
+        <?php if ($jobStatusLine !== '' || $pvPulseLink !== ''): ?>
+            <div class="pv-glance-row"><strong>Status:</strong> <?php echo wp_kses($jobStatusLine . $pvPulseLink, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
         <?php endif; ?>
         <?php // Customer contact is a two-click reveal (Mike 2026-07-22):
               // tapping the NAME shows the Call/Text pills, so a pocket
@@ -1195,19 +1247,38 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     // workers, it is customer-contact history, not field information.
     if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()
         && function_exists('paintops_get_job_communications')) {
-        $pv_comms = paintops_get_job_communications((int) $row->id);
-        if ($pv_comms) {
-            echo wp_kses('<details class="cs-fin-acc" style="margin-top:18px;"><summary><span class="cs-fin-acc-title">Communications</span><span class="cs-fin-acc-meta">' . count($pv_comms) . ' sent</span></summary><div class="cs-fin-acc-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
+        $pv_comms = paintops_get_job_communications((int) $row->id, 8);
+        // ALWAYS RENDERS NOW, including when empty. The old guard
+        // (`if ($pv_comms)`) is why this log went unfound for months: a
+        // drawer that disappears when it has nothing to say never teaches
+        // anyone it exists, so the first time it appears you do not know
+        // what it is. An empty state that names the feature and links to
+        // the full page costs one line and fixes that.
+        $pv_comms_url = paintops_admin_url(['jobComms' => (int) $row->id]);
+        $pv_comms_meta = $pv_comms ? (count($pv_comms) . ' logged') : 'None yet';
+        echo wp_kses('<details class="cs-fin-acc" style="margin-top:18px;"><summary><span class="cs-fin-acc-title">Message History</span><span class="cs-fin-acc-meta">' . esc_html($pv_comms_meta) . '</span></summary><div class="cs-fin-acc-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
+        if (!$pv_comms) {
+            echo '<p style="margin:0 0 8px;font-size:13px;color:var(--po-text-muted,#777);">Nothing logged for this job yet. Quotes, invoices, payment reminders and review requests sent from PaintClarity land here on their own. Anything that happened elsewhere, a call, a text, a conversation on site, you record yourself.</p>';
+        } else {
             echo '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
             foreach ($pv_comms as $pv_cm) {
+                $pv_conf = function_exists('paintops_comm_confidence') ? paintops_comm_confidence($pv_cm) : ['label' => '', 'confirmed' => true, 'key' => 'confirmed'];
+                $pv_when = strtotime((string) ($pv_cm->occurred_at ?: $pv_cm->sent_at));
+                $pv_in   = ((string) ($pv_cm->direction ?? 'out') === 'in');
+                $pv_bg   = !empty($pv_conf['confirmed']) ? '#e4f0e6' : (($pv_conf['key'] ?? '') === 'opened' ? '#f6e4c4' : '#e7ecf2');
+                $pv_fg   = !empty($pv_conf['confirmed']) ? '#1f5b2c' : (($pv_conf['key'] ?? '') === 'opened' ? '#6d4a06' : '#3a4b5c');
                 echo '<tr style="border-bottom:1px solid var(--po-card-border,#eee);">'
-                    . '<td style="padding:6px 8px 6px 0;white-space:nowrap;vertical-align:top;">' . esc_html(date('M j, Y g:i a', strtotime((string) $pv_cm->sent_at))) . '</td>'
-                    . '<td style="padding:6px 0 6px 8px;vertical-align:top;"><strong>' . esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $pv_cm->comm_type) : $pv_cm->comm_type) . '</strong> to ' . esc_html($pv_cm->recipient)
+                    . '<td style="padding:6px 8px 6px 0;white-space:nowrap;vertical-align:top;">' . esc_html($pv_when ? date('M j, Y g:i a', $pv_when) : '') . '</td>'
+                    . '<td style="padding:6px 0 6px 8px;vertical-align:top;"><strong>' . esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $pv_cm->comm_type) : $pv_cm->comm_type) . '</strong> '
+                    . esc_html($pv_in ? 'from ' : 'to ') . esc_html($pv_cm->recipient)
+                    . ' <span style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:' . esc_attr($pv_bg) . ';color:' . esc_attr($pv_fg) . ';white-space:nowrap;">' . esc_html((string) ($pv_conf['label'] ?? '')) . '</span>'
                     . '<br><span style="color:var(--po-text-muted,#777);">' . esc_html($pv_cm->subject) . '</span></td>'
                     . '</tr>';
             }
-            echo '</table></div></details>';
+            echo '</table>';
         }
+        echo '<p style="margin:10px 0 0;"><a href="' . esc_url($pv_comms_url) . '">Open the full log, and record a call, text or visit</a></p>';
+        echo '</div></details>';
     }
     ?>
     <?php // Map as a collapsed drawer (Mike 2026-07-22): usually already
@@ -1514,8 +1585,20 @@ function paintops_render_worker_hours(int $user_id): string {
         if (!isset($weeks[$monday])) {
             $weeks[$monday] = ['hours' => 0.0, 'earnings' => 0.0, 'rows' => []];
         }
+        // Same rate precedence the business side uses
+        // (paintops_job_labor_cost): the rate stamped on the row, falling
+        // back to the worker's current rate for rows written before rates
+        // were recorded. Reading the stamp alone silently valued every
+        // legacy row at zero, so a painter was shown less than the
+        // business booked for the identical hours, and a week made
+        // entirely of legacy rows printed no pay at all (2026-09-16
+        // audit).
+        $po_mh_rate = (float) $r->hourly_rate;
+        if ($po_mh_rate <= 0 && function_exists('paintops_get_worker_hourly_rate')) {
+            $po_mh_rate = paintops_get_worker_hourly_rate($user_id);
+        }
         $weeks[$monday]['hours'] += (float) $r->hours;
-        $weeks[$monday]['earnings'] += (float) $r->hours * (float) $r->hourly_rate;
+        $weeks[$monday]['earnings'] += (float) $r->hours * $po_mh_rate;
         $weeks[$monday]['rows'][] = $r;
     }
     krsort($weeks);
