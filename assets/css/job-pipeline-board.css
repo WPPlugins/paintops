@@ -27,13 +27,13 @@
         a.paintops-pipeline-tag-link:hover { background:#fbd9d5; }
         .paintops-pipeline-card-actions { margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; }
         .paintops-pipeline-card-actions .paintops-btn { font-size:11px; padding:4px 10px; }
-        /* The ONE deliberate exception to the app-wide 44px button
-         * min-height: the board's "+ New Request" column button (marked
-         * po-btn-compact in job-pipeline.php). box-sizing keeps min-height
-         * measuring the full border box on themes without a global
-         * border-box reset (Mike 2026-07-28; everything else reverted to
-         * the long-standing app-wide sizing). */
-        .paintops-btn.po-btn-compact { box-sizing:border-box; min-height:0; line-height:1.3; padding:0.55rem 1.2rem !important; }
+        /* po-btn-compact lived here: the ONE deliberate exception to the
+         * app-wide 44px button min-height, for the board's "+ New Request"
+         * column button. That button was removed on 2026-09-20 as a
+         * duplicate of the page's own New Job button, so the exception went
+         * with it and EVERY button in the app is back to the 44px minimum.
+         * Do not reintroduce this rule for a new button without a reason of
+         * its own; 44px is a touch-target floor, not a style choice. */
         /* "View Job" footer: a consistent bottom-aligned CTA on every card. The
          * body flexes to fill, so this footer is pushed to the card bottom and
          * lands in the same place on each card regardless of content above.

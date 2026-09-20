@@ -65,6 +65,10 @@ if(d){d.value=item.desc;}
 if(c){c.value=item.cost;c.dispatchEvent(new Event('input',{bubbles:true}));}
 });
 var box=document.getElementById('quote1');if(box){box.style.display='block';}
+// The card's header twisty reads .is-open on the card, and opening the
+// panel from out here has to set it too, or the arrow points the wrong
+// way at a panel this code just opened.
+var oc=document.querySelector('.paintops-itemize-card');if(oc){oc.classList.add('is-open');}
 var panel=document.getElementById(panelId);if(panel){panel.classList.remove('show');}
 var card=document.querySelector('.paintops-itemize-card');if(card&&card.scrollIntoView){card.scrollIntoView({behavior:'smooth',block:'center'});}
 if(skipped>0){window.alert(skipped+' item(s) didn\'t fit, the itemized Supply Cost fields are already full. Add the rest by hand, or clear a slot and click again.');}
@@ -91,9 +95,13 @@ var items=JSON.parse(h.getAttribute('data-calc-items'));
 if(Array.isArray(items)){allItems=allItems.concat(items);}
 }catch(e){}
 });
-if(allItems.length===0){window.alert('Calculate at least one calculator above first, then click Add ALL.');return;}
-paintopsAddCalcToQuote(allItems,null);
+if(allItems.length===0){window.alert('Calculate at least one calculator first, then click Add ALL.');return;}
+// Overlays close BEFORE the add, not after (2026-09-20). The add ends by
+// smooth-scrolling the itemize card into view, and starting that scroll
+// while a full-screen fixed overlay is still painted means the first
+// frames of the animation happen behind it.
 document.querySelectorAll('.paintops-modal-overlay.show').forEach(function(p){p.classList.remove('show');});
+paintopsAddCalcToQuote(allItems,null);
 }
 // Every calculator now shares ONE <form method="get">
 // (paintops_render_category_calculators()) that reloads the page

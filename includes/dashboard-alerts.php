@@ -421,7 +421,7 @@ function paintops_render_dashboard_alerts(): string {
                 ?>
                     <div class="paintops-alert-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <span>
-                            <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $uj->id])); ?>"><?php echo esc_html(trim($uj_category . ' ' . $uj->jobTitle)); ?></a>
+                            <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $uj->id])); ?>"><?php echo esc_html(paintops_job_display_title($uj_category, $uj->jobTitle)); ?></a>
                             <?php if ($uj_name !== '') : ?> &middot; <?php echo esc_html($uj_name); ?><?php endif; ?>
                             &middot; <strong class="paintops-alert-flag"><?php echo esc_html($uj_currency . number_format((float) $uj->po_balance, 2)); ?> due</strong>
                         </span>
@@ -531,7 +531,7 @@ function paintops_render_dashboard_alerts(): string {
                 ?>
                     <div class="paintops-alert-row">
                         <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $job->id])); ?>">
-                            <?php echo esc_html(trim($category . ' ' . $job->jobTitle)); ?>
+                            <?php echo esc_html(paintops_job_display_title($category, $job->jobTitle)); ?>
                         </a>
                         <?php if ($custName !== '') : ?> &middot; <?php echo esc_html($custName); ?><?php endif; ?>
                         <span class="paintops-alert-flag">(<?php echo esc_html((string) $days); ?> days, no update)</span>
@@ -568,7 +568,7 @@ function paintops_render_dashboard_alerts(): string {
                     $custName = trim($job->custFirst . ' ' . $job->custLast);
                 ?>
                     <div class="paintops-alert-row">
-                        <?php echo esc_html(trim($category . ' ' . $job->jobTitle)); ?>
+                        <?php echo esc_html(paintops_job_display_title($category, $job->jobTitle)); ?>
                         <?php if ($custName !== '') : ?> &middot; <?php echo esc_html($custName); ?><?php endif; ?>
                         <span class="paintops-alert-flag">(no materials logged)</span>
                         <?php // Routes to the Add Expense page (free feature),

@@ -28,14 +28,29 @@ function fillTextareaFromSelect() {
   textarea.value = select.value;
 }
 
-function formatText(command, value = null) {
+/* TWO RICH-TEXT EDITORS ON THIS SCREEN SINCE 1.2.044: the Description of
+ * Work (#quoteEditor) and Exclusions (#scopeNotesEditor). execCommand acts
+ * on the current selection, so the toolbar has to put the caret back in the
+ * right box: this used to hardcode #quoteEditor, which would have applied
+ * the Exclusions toolbar's Bold to the description. The Exclusions buttons
+ * name their target explicitly rather than trusting focus, because clicking
+ * a button can move focus before the command runs. */
+function formatText(command, value = null, targetId = null) {
+  var el = document.getElementById(targetId || 'quoteEditor');
+  if (el) { el.focus(); }
   document.execCommand(command, false, value);
-  document.getElementById('quoteEditor').focus();
+  if (el) { el.focus(); }
 }
 
+/* Both contenteditables hand their HTML to the hidden field that actually
+ * posts. Guarded: Exclusions only renders when the screen has it. */
 function syncEditor() {
-  document.getElementById('estDetails').value =
-	document.getElementById('quoteEditor').innerHTML;
+  var d = document.getElementById('estDetails');
+  var q = document.getElementById('quoteEditor');
+  if (d && q) { d.value = q.innerHTML; }
+  var s = document.getElementById('scopeNotes');
+  var se = document.getElementById('scopeNotesEditor');
+  if (s && se) { s.value = se.innerHTML; }
 }
 
 function paintopsRevealNextSupplyRow() {

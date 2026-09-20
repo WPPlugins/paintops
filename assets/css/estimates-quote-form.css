@@ -130,21 +130,38 @@
     font-size: 15px;
 }
 
-/* The rich-text editor is a contenteditable <div>, so it never picked up
- * the 2rem bottom margin every real field in a .job-form carries. That is
- * why the gap under the Description of Work was the odd one out. */
-.editor-box {
-    margin-bottom: 2rem;
-}
+/* The 2rem gap under the field now sits on .po-editor-shell, which IS the
+ * field. Leaving it on the box as well would put the gap inside the border. */
 
+/* ONE FIELD, THREE PARTS (Mike 2026-09-20: "neither above nor below feels
+ * right. Living as a form control would tie it in perfectly").
+ *
+ * The Scope wording helper had been moved twice, above the editor and then
+ * down beside Exclusions, and neither read well, because the problem was
+ * never which side of the field it sat on. It WRITES INTO this field, so it
+ * belongs TO this field, the way a formatting toolbar belongs to the box it
+ * formats. The shell now carries the border and the radius; the toolbar,
+ * the helper strip and the text box each drop their own and are divided by
+ * hairlines instead, so the whole thing reads as one control. */
+.po-editor-shell {
+  border: 1px solid var(--po-input-border, #ccc);
+  border-radius: 4px;
+  background: var(--po-card-bg, #fff);
+  margin-bottom: 2rem;
+  overflow: hidden;
+}
+.po-editor-shell:focus-within {
+  border-color: var(--nv-primary-accent, #4682B4);
+  box-shadow: 0 0 0 1px var(--nv-primary-accent, #4682B4);
+}
 .editor-toolbar {
   display: flex;
   align-items: center;
   gap: 2px;
   background: var(--po-tile-bg, #f6f7f8);
-  border: 1px solid var(--po-input-border, #ccc);
-  border-bottom: none;
-  border-radius: 4px 4px 0 0;
+  border: 0;
+  border-bottom: 1px solid var(--po-input-border, #ccc);
+  border-radius: 0;
   padding: 6px;
 }
 
@@ -186,18 +203,22 @@
 }
 
 .editor-box {
-  border: 1px solid var(--po-input-border, #ccc);
-  border-top: none;
-  border-radius: 0 0 4px 4px;
-  min-height: 220px;
+  border: 0;
+  border-radius: 0;
+  /* 420px, up from 220px (Mike 2026-09-20). A real description runs longer
+   * than six lines, and the old height meant scrolling inside a box that was
+   * itself inside a scrolling page. min-height, not height: the box still
+   * grows past this when the text does. */
+  min-height: 420px;
   padding: 10px;
   background: var(--po-card-bg, #fff);
   color: var(--po-text, #333);
 }
 
+/* Focus is drawn on the shell (:focus-within above), so the whole control
+ * lights up rather than a box inside a box. */
 .editor-box:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1px var(--nv-primary-accent, #4682B4);
 }
 
 .paintops-itemize-card {
@@ -209,10 +230,418 @@
     box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04));
     margin-bottom: 18px;
 }
+/* The header is the card's open/close control, so it looks like one now
+ * (2026-09-20): a twisty, a hover, and a real focus ring for the keyboard.
+ * The twisty reads .is-open on the CARD, which the header's own click sets
+ * and trade-calc-add-to-quote.js sets when a calculator opens the panel
+ * from outside. */
 .paintops-itemize-card-header {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
     cursor: pointer;
     font-size: 15px;
+    margin: -4px -6px 0;
+    padding: 4px 6px;
+    border-radius: var(--po-radius-xs, 4px);
 }
 .paintops-itemize-card-header:hover {
     color: var(--po-heading, #2563eb);
+    background: var(--po-tile-bg, #f6f8fa);
 }
+.paintops-itemize-card-header:focus-visible {
+    outline: 2px solid var(--po-accent, #437bab);
+    outline-offset: 1px;
+}
+.po-itemize-twisty {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid var(--po-text-soft, #9aa5b1);
+    border-bottom: 2px solid var(--po-text-soft, #9aa5b1);
+    transform: rotate(-45deg);
+    transition: transform .15s ease;
+}
+.paintops-itemize-card.is-open .po-itemize-twisty { transform: rotate(45deg); }
+.po-itemize-head-sub {
+    color: var(--po-text-muted, #6b7684);
+    font-weight: 400;
+}
+
+/* QUOTE TOOLS DRAWER (Mike 2026-09-20). Google Earth, the Price List and
+ * this category's calculators, in one place at the top of the screen. They
+ * are references you open while pricing, not fields, so the drawer is
+ * quiet: a hairline, a small caps label and no fill until you hover. It
+ * must not compete with the Title field directly beneath it. */
+.po-quote-tools {
+    margin: 0 0 20px;
+    border: 1px solid var(--po-card-border, #e3e6ea);
+    border-radius: var(--po-radius, 6px);
+    background: var(--po-card-bg, #fff);
+}
+.po-quote-tools > summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 11px 14px;
+    cursor: pointer;
+    list-style: none;
+    border-radius: var(--po-radius, 6px);
+}
+/* Both spellings: Safari still uses the WebKit pseudo-element. */
+.po-quote-tools > summary::-webkit-details-marker { display: none; }
+.po-quote-tools > summary::marker { content: ''; }
+.po-quote-tools > summary:hover { background: var(--po-tile-bg, #f6f8fa); }
+.po-quote-tools > summary:focus-visible {
+    outline: 2px solid var(--po-accent, #437bab);
+    outline-offset: -2px;
+}
+/* The twisty is drawn here rather than left to the UA marker, so it is the
+ * same shape as every other accordion in the app. */
+.po-quote-tools > summary::before {
+    content: '';
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-right: 2px;
+    border-right: 2px solid var(--po-text-soft, #9aa5b1);
+    border-bottom: 2px solid var(--po-text-soft, #9aa5b1);
+    transform: rotate(-45deg) translateY(-2px);
+    transition: transform .15s ease;
+}
+.po-quote-tools[open] > summary::before { transform: rotate(45deg) translateY(-2px); }
+.po-quote-tools-title {
+    font-size: var(--po-fs-label, 11px);
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--po-text-muted, #6b7480);
+}
+.po-quote-tools-sub {
+    font-size: var(--po-fs-meta, 13px);
+    color: var(--po-text-soft, #9aa5b1);
+}
+.po-quote-tools-body {
+    padding: 0 14px 4px;
+    border-top: 1px solid var(--po-line, #eef1f4);
+}
+/* A GRID, NOT A WRAPPED ROW (Mike 2026-09-20: the calculators "can have
+ * display improvements"). As inline links of wildly different lengths they
+ * wrapped into a ragged block: one line held two tools, the next held one,
+ * and the Google Earth item, which can carry a two-line warning about a
+ * missing API key, threw the rest out of line entirely. Now each tool is a
+ * row of its own with its description under its name, laid out in as many
+ * equal columns as fit. Everything lines up, every tool is the same shape,
+ * and each one is a real tap target rather than a few words of link. */
+.po-quote-tools-body .paintops-tool-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 2px 20px;
+    margin: 10px 0 12px;
+}
+.po-quote-tools-body .paintops-tool-card {
+    display: block;
+    padding: 8px 10px;
+    margin: 0 -10px;
+    border-radius: var(--po-radius-xs, 4px);
+}
+.po-quote-tools-body .paintops-tool-card:hover,
+.po-quote-tools-body .paintops-tool-card:focus-visible {
+    background: var(--po-tile-bg, #f6f8fa);
+}
+.po-quote-tools-body .paintops-tool-card .tool-card-title {
+    display: block;
+    white-space: normal;
+    font-size: 14px;
+}
+.po-quote-tools-body .paintops-tool-card .tool-card-sub {
+    display: block;
+    margin-top: 1px;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.45;
+}
+/* The Earth entry renders as a <div> rather than an <a> when there is no
+ * link to give, and in that state it is carrying an error and a settings
+ * pointer. Let it have the full width instead of squeezing a sentence of
+ * red text into one column. */
+.po-quote-tools-body div.paintops-tool-card { grid-column: 1 / -1; }
+.po-quote-tools-body div.paintops-tool-card:hover { background: none; }
+
+/* EXCLUSIONS AS ONE SECTION, CLAUSES FIRST (Mike 2026-09-20). The chips
+ * write into the textarea, so they are an input to it and now sit above
+ * it; the border is what says the three parts are one thing. */
+.po-excl {
+    margin: 0 0 22px;
+    padding: 16px 16px 4px;
+    border: 1px solid var(--po-card-border, #e3e6ea);
+    border-radius: var(--po-radius, 6px);
+    background: var(--po-card-bg, #fff);
+}
+.po-excl-head { margin: 0 0 14px; }
+.po-excl-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--po-heading, #293241);
+    line-height: 1.3;
+}
+.po-excl-note {
+    margin: 3px 0 0;
+    font-size: var(--po-fs-meta, 13px);
+    line-height: 1.5;
+    color: var(--po-text-muted, #5b6673);
+}
+.po-excl-clauses {
+    margin: 0 0 16px;
+    padding: 12px 12px 14px;
+    border-radius: var(--po-radius-xs, 4px);
+    background: var(--po-tile-bg, #f6f8fa);
+}
+.po-excl-clauses-lede {
+    margin: 0 0 10px;
+    font-size: var(--po-fs-meta, 13px);
+    line-height: 1.45;
+    color: var(--po-text-muted, #5b6673);
+}
+/* The label sits directly on the textarea it names, tight, so the pair
+ * reads as one unit under the chips rather than as a third loose item. */
+.po-excl .po-excl-label {
+    display: block;
+    margin: 0 0 6px;
+    font-weight: 600;
+}
+.po-excl textarea { margin-bottom: 16px; }
+
+/* THE "show an itemized breakdown" QUESTION, INSIDE THE CARD IT GOVERNS
+ * (Mike 2026-09-20). Separated from the card header by a hairline so it
+ * reads as a setting on the card rather than a second heading. */
+.po-itemize-show {
+    margin: 12px 0 0;
+    padding: 12px 0 2px;
+    border-top: 1px solid var(--po-line, #eef1f4);
+}
+.po-itemize-show-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    cursor: pointer;
+    font-weight: 600;
+}
+.po-itemize-show-label input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+.po-itemize-show-note {
+    display: block;
+    margin: 5px 0 0 30px;
+    font-size: var(--po-fs-meta, 13px);
+    line-height: 1.5;
+    color: var(--po-text-muted, #5b6673);
+}
+/* On a phone the note loses the indent: at that measure a 30px gutter
+ * costs a word per line and buys nothing, the checkbox is right above. */
+@media (max-width: 600px) {
+    .po-itemize-show-note { margin-left: 0; }
+    .po-excl { padding: 14px 12px 4px; }
+    .po-excl-clauses { padding: 10px 10px 12px; }
+    .po-quote-tools-body { padding: 0 12px 4px; }
+    .po-quote-tools > summary { padding: 11px 12px; }
+}
+
+/* TOOL ICONS (Mike 2026-09-20). Inline SVG on currentColor, so each icon
+ * takes the color of the link it sits in with no second rule. Sized in em
+ * so it tracks the title's font-size rather than needing its own breakpoint,
+ * and pinned with flex-shrink so a long two-line title cannot squash it. */
+.po-quote-tools-body .paintops-tool-card .tool-card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.po-tool-icon {
+  flex: 0 0 auto;
+  width: 1.15em;
+  height: 1.15em;
+  /* Optically centered on the first line of the title rather than on the
+   * whole block, so a title that wraps keeps its icon beside the first
+   * line instead of drifting to the middle. */
+  margin-top: 0.12em;
+  color: var(--po-accent, #3D5A80);
+}
+/* The Earth entry with no API key renders muted; its icon follows. */
+.po-quote-tools-body div.paintops-tool-card .po-tool-icon {
+  color: var(--po-text-muted, #6b7684);
+}
+/* The description lines up under the title text, not under the icon. */
+.po-quote-tools-body .paintops-tool-card .tool-card-sub {
+  padding-left: calc(1.15em + 8px);
+}
+
+/* The one line the Scope wording helper prints when a tick inserts or
+ * removes wording. It sits below the Description of Work now, so this is
+ * the only evidence the tick did anything. */
+.po-scope-echo {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-accent-soft, #eef5fc);
+  color: var(--po-text, #2b3440);
+  font-size: var(--po-fs-meta, 13px);
+  line-height: 1.45;
+}
+
+/* The Exclusions editor. 280px (Mike 2026-09-20), and now a contenteditable
+ * rather than a textarea, so the height lives here and #scopeNotes is the
+ * hidden field that posts. This box collects the situational clauses as well
+ * as anything typed by hand, so on a quote with three or four clauses ticked
+ * the old 96px was showing a fifth of its own contents. */
+.editor-box-excl {
+  min-height: 280px;
+}
+/* A contenteditable has no placeholder attribute, so the hint is drawn from
+ * data-placeholder and only while the box is genuinely empty. :empty is
+ * false the moment the browser drops its first <br> in, which is why the
+ * second selector is here. */
+.editor-box-excl:empty::before,
+.editor-box-excl:has(> br:only-child)::before {
+  content: attr(data-placeholder);
+  color: var(--po-text-soft, #9aa5b1);
+  pointer-events: none;
+}
+/* Exclusions sits inside the .po-excl card, which already has a background,
+ * so its shell needs no margin under it. */
+.po-excl .po-editor-shell {
+  margin-bottom: 16px;
+}
+/* The clause strip inside the Exclusions field: same control as Standard
+ * lines on the description, so it gets the same treatment by class. */
+.po-excl-tool .po-excl-clauses-lede {
+  margin: 0 0 10px;
+  font-size: var(--po-fs-meta, 13px);
+  line-height: 1.45;
+  color: var(--po-text-muted, #5b6673);
+}
+
+/* Optional add-ons as an accordion (Mike 2026-09-20). Most quotes have none,
+ * and the section was three fields, a paragraph and two buttons sitting open
+ * at the foot of every quote. Same shape as the itemize card above it, so
+ * the two collapsible sections at the bottom of this screen match. */
+.po-ups-acc {
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: 8px;
+  background: var(--po-card-bg, #fff);
+  box-shadow: var(--po-card-shadow, 0 1px 2px rgba(0,0,0,.04));
+  margin: 18px 0;
+}
+.po-ups-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 8px;
+}
+.po-ups-summary::-webkit-details-marker { display: none; }
+.po-ups-summary::marker { content: ''; }
+.po-ups-summary:hover { background: var(--po-tile-bg, #f6f8fa); }
+.po-ups-summary:focus-visible {
+  outline: 2px solid var(--po-accent, #437bab);
+  outline-offset: -2px;
+}
+.po-ups-twisty {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--po-text-soft, #9aa5b1);
+  border-bottom: 2px solid var(--po-text-soft, #9aa5b1);
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+.po-ups-acc[open] .po-ups-twisty { transform: rotate(45deg); }
+/* The count badge is the whole reason this is safe to fold: it says there
+ * is something in there without opening it. */
+.po-ups-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--po-accent, #4682B4);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+}
+.po-ups-acc .po-ups-body {
+  padding: 0 16px 14px;
+  border-top: 1px solid var(--po-line, #eef1f4);
+  margin-top: 0;
+}
+.po-ups-acc .po-ups-body > :first-child { margin-top: 12px; }
+@media (max-width: 600px) {
+  .po-ups-summary { padding: 13px 12px; }
+  .po-ups-acc .po-ups-body { padding: 0 12px 12px; }
+}
+
+/* The Standard lines strip: a control on the field, between its toolbar and
+ * its text box. Deliberately quieter than the toolbar above it, because it
+ * is used once or twice per quote, not on every sentence. */
+.po-scope-tool {
+  border-bottom: 1px solid var(--po-input-border, #ccc);
+  background: var(--po-card-bg, #fff);
+}
+.po-scope-tool-sum {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+}
+.po-scope-tool-sum::-webkit-details-marker { display: none; }
+.po-scope-tool-sum::marker { content: ''; }
+.po-scope-tool-sum:hover { background: var(--po-tile-bg, #f6f8fa); }
+.po-scope-tool-sum:focus-visible {
+  outline: 2px solid var(--po-accent, #437bab);
+  outline-offset: -2px;
+}
+.po-scope-tool-twisty {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--po-text-soft, #9aa5b1);
+  border-bottom: 2px solid var(--po-text-soft, #9aa5b1);
+  transform: rotate(-45deg);
+  transition: transform .15s ease;
+}
+.po-scope-tool[open] .po-scope-tool-twisty { transform: rotate(45deg); }
+.po-scope-tool-lab { font-weight: 600; color: var(--po-text, #2b3440); }
+.po-scope-tool-meta { color: var(--po-text-muted, #6b7684); font-size: 12.5px; }
+.po-scope-tool-body { padding: 2px 12px 12px; }
+/* Tighter chips in here than in the Exclusions section: this panel opens
+ * inside a field, so it should cost as little height as it can. */
+.po-scope-tool-body .paintops-situational-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.po-scope-tool-body .paintops-situational-chip {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.po-scope-tool-body .po-scope-echo { margin-top: 10px; }
+@media (max-width: 600px) {
+  .po-scope-tool-sum { padding: 10px; }
+  .po-scope-tool-body { padding: 2px 10px 10px; }
+}
+
+/* Space between Remove and "+ Add another option" (Mike 2026-09-20). They
+ * sat a few pixels apart, which reads as one control that has been split
+ * rather than two separate actions, and one of them deletes a row. */
+.po-ups-acc .po-ups-remove { margin-top: 6px; }
+.po-ups-acc #po-ups-add { margin-top: 4px; }
+.po-ups-acc #po-ups-list + p { margin: 20px 0 0; }

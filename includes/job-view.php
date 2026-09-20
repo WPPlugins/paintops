@@ -863,6 +863,17 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     $addedByName = $addedByUser ? $addedByUser->display_name : 'Unknown';
 
     $categoryName = function_exists('paintops_get_category_details') ? paintops_get_category_details($row->jobCat, 0) : '';
+    // The <h1> below reads "{type} #{id} {category} {title}". A job with no
+    // resolvable category would make that "Job #1 Uncategorized Kitchen
+    // repaint", so the heading drops the segment and lets the job's own
+    // title carry the line. The More Details table further down still shows
+    // "Uncategorized" under Job Category, where naming the state is the
+    // point. (Before 2026-09-20 this printed "[0]" in the heading.)
+    // paintops_job_display_title() is the shared rule; the alert rows, the
+    // jobs board and the calendar feed compose the same string with it.
+    $headingTitle = function_exists('paintops_job_display_title')
+        ? paintops_job_display_title($categoryName, (string) $row->jobTitle)
+        : trim($categoryName . ' ' . (string) $row->jobTitle);
 
     $customerPhoneDigits = preg_replace('/\D+/', '', (string) $row->custPhone);
     $customerPhFm = function_exists('paintops_format_phone_number') ? paintops_format_phone_number((string) $row->custPhone, 1) : esc_html($row->custPhone);
@@ -924,7 +935,10 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     $latest_scope_notes = $wpdb->get_var($wpdb->prepare(
         "SELECT scope_notes FROM %i WHERE jobID = %d AND scope_notes IS NOT NULL AND scope_notes != '' ORDER BY estID DESC LIMIT 1", paintops_table('estimates'), (int) $row->id));
     if (!empty($latest_scope_notes)) {
-        $scopeNotesHtml = nl2br(esc_html(stripslashes($latest_scope_notes)));
+        // Same helper the customer-facing quote uses, so the internal view
+        // and the document the customer signs can never render the same
+        // exclusions differently (1.2.044, when the field became rich text).
+        $scopeNotesHtml = paintops_exclusions_to_html((string) $latest_scope_notes);
     }
 
     // When this record is an awarded Job (not a quote/estimate/bid) that has a
@@ -956,7 +970,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
     paintops_enqueue_style('job-view-card'); ?>
 
     <h1 class="job-title">
-        <span class="job-id"><?php echo esc_html(stripslashes("{$isJobType} #{$row->id} {$categoryName} {$row->jobTitle}")); ?><?php echo wp_kses($visitBadge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($isCompleted, paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($balanceBadge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+        <span class="job-id"><?php echo esc_html(preg_replace('/\s+/', ' ', trim(stripslashes("{$isJobType} #{$row->id} {$headingTitle}")))); ?><?php echo wp_kses($visitBadge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($isCompleted, paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($balanceBadge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
     </h1>
 
     <?php

@@ -60,12 +60,25 @@ return '<svg xmlns="http://www.w3.org/2000/svg" width="' . $size . '" height="' 
  * the note is a one-time clarification rather than something worth
  * always keeping visible.
  */
-function paintops_tooltip(string $text, string $id = ''): string {
+function paintops_tooltip(string $text, string $id = '', string $title = ''): string {
     // $id is for the handful of tooltips whose text changes at runtime (the
     // Color Visualizer's mode note), so the script has something to write to
     // rather than the page needing a second tooltip implementation.
     $attr = $id !== '' ? ' id="' . esc_attr($id) . '"' : '';
-    return '<span class="paintops-tooltip" tabindex="0">i<span class="paintops-tooltip-text"' . $attr . '>' . esc_html($text) . '</span></span>';
+    // The keep-it-on-screen script travels with the tooltip rather than
+    // being enqueued per screen, so a tooltip added anywhere later is
+    // covered without anyone remembering to wire it up. Once per request.
+    static $paintops_tip_js = false;
+    if (!$paintops_tip_js && function_exists('paintops_enqueue_script')) {
+        $paintops_tip_js = true;
+        paintops_enqueue_script('tooltip-position');
+    }
+    // Optional bold first line (2026-09-20). A tooltip carrying a whole
+    // paragraph reads better with a name on it, and it lets a notice that
+    // used to be a banner become a tooltip without losing what it was
+    // called. Rendered as a block by CSS, so no <br> is needed here.
+    $head = $title !== '' ? '<strong class="paintops-tooltip-title">' . esc_html($title) . '</strong>' : '';
+    return '<span class="paintops-tooltip" tabindex="0">i<span class="paintops-tooltip-text"' . $attr . '>' . $head . esc_html($text) . '</span></span>';
 }
 
 // Note: this used to be where create_customer_user_if_needed() lived,
@@ -231,7 +244,24 @@ function paintops_get_category_details($jobCat, $opt) {
 	$jobCat = (int) $jobCat;
 	$category = $categories[$jobCat] ?? null;
 
-	$jobCatName = $category['name'] ?? "[$jobCat]";
+	// FALLBACK IS A WORD, NOT A BRACKETED ID (2026-09-20 painter audit).
+	//
+	// This returned "[$jobCat]" for any job whose category is missing, and
+	// opt 0 feeds the JOB TITLE, so a painter's screen read
+	// "Job #1 [0] Kitchen repaint". The same string goes into the More
+	// Details table, the quote PDF headline (opt 1) and the customer email
+	// phrase (opt 3), so a deleted category could print a debug-looking
+	// token in front of a customer. A category goes missing two ways: a job
+	// saved before categories existed (jobCat 0), or a category deleted in
+	// Settings while jobs still point at it.
+	//
+	// "Uncategorized" is deliberately plain: it reads as a real state, and
+	// it sorts and searches like a word instead of punctuation. Do not put
+	// the id back; if the id is ever needed for support, log it, do not
+	// print it on a customer document.
+	$jobCatName = (isset($category['name']) && trim((string) $category['name']) !== '')
+		? (string) $category['name']
+		: (function_exists('paintops_uncategorized_label') ? paintops_uncategorized_label() : 'Uncategorized');
 	$ourStandards = $category['standards'] ?? '';
 	$jobCatN1 = !empty($category['email_phrase']) ? $category['email_phrase'] : null;
 
@@ -804,7 +834,16 @@ function paintops_render_app_nav(string $active = ''): string {
 			<span class="dashicons dashicons-clock" aria-hidden="true"></span><span class="pab-label">My Hours</span>
 		</a>
 		<?php endif; ?>
-		<?php if ($can_view_financials && $pro_nav_show) : ?>
+		<?php // STAFF ONLY SINCE 2026-09-20 (painter audit). $can_view_financials
+		      // is true for a Painter/Helper with the "Can manage financials"
+		      // permission, and Profits is business-wide with no job to scope
+		      // it by, so this was showing one painter the whole book plus
+		      // every other crew member's profit share. Their permission is
+		      // per-job and the nav now says so. Same for Checkup, Expenses
+		      // and Business below, which were ALSO dead links for a worker:
+		      // the router never had a branch for them, so clicking one
+		      // silently reloaded My Jobs. ?>
+		<?php if ($is_staff_nav && $can_view_financials && $pro_nav_show) : ?>
 		<a class="pab-item<?php echo esc_attr($is_profits); ?>" href="<?php echo esc_url(paintops_admin_url(['profits' => 1])); ?>">
 			<span class="dashicons dashicons-chart-bar" aria-hidden="true"></span><span class="pab-label">Profits<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
 		</a>
@@ -823,7 +862,7 @@ function paintops_render_app_nav(string $active = ''): string {
 				<?php if ($is_staff_nav) : ?>
 				<a class="<?php echo esc_attr(trim('' . $is_resources)); ?>" href="<?php echo esc_url(paintops_admin_url(['resources' => 1])); ?>"><span class="dashicons dashicons-book-alt" aria-hidden="true"></span>Resources</a>
 				<?php endif; ?>
-				<?php if ($can_view_financials) : ?>
+				<?php if ($is_staff_nav && $can_view_financials) : ?>
 				<div class="pab-group">Office</div>
 				<a class="<?php echo esc_attr(trim('' . $is_checkup)); ?>" href="<?php echo esc_url(paintops_admin_url(['checkup' => 1])); ?>"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>Checkup</a>
 				<?php if ($pro_nav_show) : ?>
@@ -925,7 +964,16 @@ function paintops_render_app_nav(string $active = ''): string {
 			<a class="<?php echo esc_attr($active === 'customers' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>"><span class="dashicons dashicons-groups" aria-hidden="true"></span>Customers</a>
 			<?php endif; ?>
 
-			<?php if ($can_view_financials && $pro_nav_show) : ?>
+			<?php // STAFF ONLY, third copy of this gate (2026-09-20 painter audit).
+			      // THERE ARE THREE NAV RENDERERS IN THIS FILE that each decide
+			      // the Office group for themselves: the appbar (pab-), the
+			      // sidebar (po-side-) and this bottom sheet (pbn-sheet-).
+			      // Fixing the first two left these four links sitting in the
+			      // DOM on both widths, invisible only because the sheet was
+			      // closed. IF YOU CHANGE WHO SEES A NAV ITEM, CHANGE IT IN
+			      // ALL THREE AND THEN COUNT THE LINKS IN THE RENDERED PAGE,
+			      // not just the ones you can see. ?>
+			<?php if ($is_staff_nav && $can_view_financials && $pro_nav_show) : ?>
 			<div class="pbn-sheet-group">Office</div>
 			<a class="<?php echo esc_attr($active === 'profits' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['profits' => 1])); ?>"><span class="dashicons dashicons-chart-bar" aria-hidden="true"></span>Profits<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
 			<a class="<?php echo esc_attr($active === 'expenses' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['expenses' => 1])); ?>"><span class="dashicons dashicons-media-spreadsheet" aria-hidden="true"></span>Expenses<?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
@@ -942,7 +990,7 @@ function paintops_render_app_nav(string $active = ''): string {
 			      // sheet did not (2026-09-20 menu reconciliation, before the
 			      // hamburger was hidden on phones). Gated the same way it is
 			      // gated in the sidebar and in the desktop appbar menu. ?>
-			<?php if ($can_view_financials) : ?>
+			<?php if ($is_staff_nav && $can_view_financials) : ?>
 			<a class="<?php echo esc_attr($active === 'checkup' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['checkup' => 1])); ?>"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>Checkup</a>
 			<?php endif; ?>
 			<a class="<?php echo esc_attr($active === 'help' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['help' => 1])); ?>"><span class="dashicons dashicons-editor-help" aria-hidden="true"></span>Help</a>
@@ -1096,9 +1144,23 @@ function paintops_render_sidebar(): string {
 				<a<?php echo $active === 'expenses' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['newReceipt' => 1])); ?>"><?php echo paintops_shell_icon('receipt'); ?><span class="po-side-label">File a Receipt</span></a>
 			<?php endif; ?>
 
-			<?php if (($can_view_financials && $pro_nav_show) || $can_vehicle) : ?>
+			<?php // THE MONEY GROUP IS STAFF ONLY SINCE 2026-09-20 (painter audit).
+			      // It used to key off $can_view_financials alone, which a
+			      // Painter/Helper can hold through the "Can manage financials"
+			      // permission. That produced two problems at once. Profits
+			      // WORKED and showed the whole business (no job in the route
+			      // to scope it by, so a painter read year-to-date profit,
+			      // margin, rankings across jobs they were never on, and every
+			      // other worker's profit share), while Expenses and Business
+			      // did NOT work at all: the worker router has no branch for
+			      // either, so clicking one silently reloaded My Jobs. A
+			      // painter's financial access is per-job, reached from the job
+			      // itself, and the nav now matches that. Vehicle stays: it has
+			      // its own worker permission AND a real worker route. ?>
+			<?php $money_grp_staff = $is_staff && $can_view_financials && $pro_nav_show; ?>
+			<?php if ($money_grp_staff || $can_vehicle) : ?>
 				<div class="po-side-grp">Money</div>
-				<?php if ($can_view_financials && $pro_nav_show) : ?>
+				<?php if ($money_grp_staff) : ?>
 					<?php echo $link('profits', 'Profits', ['profits' => 1], $pro_unlicensed || $pro_teaser); ?>
 					<?php echo $link('expenses', 'Expenses', ['expenses' => 1], $pro_unlicensed || $pro_teaser); ?>
 					<?php echo $link('business', 'Business', ['business' => 1], $pro_unlicensed || $pro_teaser); ?>
@@ -1114,7 +1176,8 @@ function paintops_render_sidebar(): string {
 				<?php echo $link('notes', 'Notes', ['notes' => 1]); ?>
 				<?php echo $link('resources', 'Resources', ['resources' => 1]); ?>
 			<?php endif; ?>
-			<?php if ($can_view_financials) : ?>
+			<?php // Staff only too, same reason: no worker route exists for it. ?>
+			<?php if ($is_staff && $can_view_financials) : ?>
 				<?php echo $link('checkup', 'Checkup', ['checkup' => 1]); ?>
 			<?php endif; ?>
 			<?php echo $link('help', 'Help', ['help' => 1]); ?>
@@ -1217,21 +1280,46 @@ function paintops_fetch_csjobs() {
 
         $workerAllowed = $workerJobId > 0 && function_exists('paintops_user_can_view_job') && paintops_user_can_view_job($workerJobId);
 
-        // The two permission-gated routes below have no existing job to
-        // check against (a brand-new job doesn't exist yet; Profits/worker
-        // rankings are business-wide), so they're evaluated separately
-        // from the per-job check above.
+        // The permission-gated routes below have no existing job to check
+        // against (a brand-new job doesn't exist yet; Help, the vehicle log
+        // and File a Receipt are business-wide), so they're evaluated
+        // separately from the per-job check above.
         $workerCanCreateJob = !$workerAllowed && isset($_GET['newJob']) && !isset($_GET['editEid'])
             && function_exists('paintops_user_can_create_job') && paintops_user_can_create_job();
         if ($workerCanCreateJob) {
             $allowedKey = 'newJob';
         }
 
-        $workerCanViewFinancials = !$workerAllowed && !$workerCanCreateJob
-            && (isset($_GET['profits']) || isset($_GET['jobRanks']))
-            && function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
-        if ($workerCanViewFinancials) {
-            $allowedKey = isset($_GET['profits']) ? 'profits' : 'jobRanks';
+        // PROFITS AND RANKINGS ARE NO LONGER REACHABLE BY A PAINTER/HELPER
+        // (2026-09-20 painter audit). They used to be, gated on
+        // paintops_user_can_view_financials() alone.
+        //
+        // THE FLAW WAS THAT THOSE ARE THE ONLY TWO FINANCIAL ROUTES WITH NO
+        // JOB ID IN THEM. Every other one (jobFinancials, jobPulse,
+        // jobInvoice) names a job, so paintops_user_can_view_job() scopes it
+        // to that worker's own assignments and the per-job promise holds.
+        // profits=1 and jobRanks=1 name nothing, so there was nothing to
+        // scope by, and a painter with "Can manage financials" ticked saw
+        // the whole book: year-to-date profit and margin for the business,
+        // rankings across every job including ones they were never on, and a
+        // Profit by Worker table listing each crew member's hours and profit
+        // share. The permission's own tooltip promised the opposite ("only
+        // for jobs this person is assigned to").
+        //
+        // The permission still does what it says: full financial access to
+        // the jobs they are assigned to. It no longer means the business's
+        // books. DO NOT ADD A JOB-LESS FINANCIAL ROUTE TO A WORKER'S ALLOWED
+        // KEYS; if one is ever wanted, it has to filter by assignment itself.
+        $workerCanViewFinancials = false;
+
+        // Help is routable for a worker (2026-09-20 painter audit). The
+        // sidebar has always shown it to everyone, but the worker router had
+        // no branch for it, so a painter clicking Help silently got My Jobs
+        // back. paintops_render_help_center() already gates its own setup
+        // checklist on manage_options, so a worker sees only the guides link.
+        $workerCanSeeHelp = !$workerAllowed && !$workerCanCreateJob && isset($_GET['help']);
+        if ($workerCanSeeHelp) {
+            $allowedKey = 'help';
         }
 
         // Vehicle log is business-wide (each worker logs their own trips/
@@ -1250,7 +1338,7 @@ function paintops_fetch_csjobs() {
         // list through paintops_user_can_add_job_receipt(), so any logged-in
         // worker may open it; someone with nothing available gets an empty
         // state rather than a permission error.
-        $workerCanFileReceipt = !$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
+        $workerCanFileReceipt = !$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle && !$workerCanSeeHelp
             && isset($_GET['newReceipt']);
         if ($workerCanFileReceipt) {
             $allowedKey = 'newReceipt';
@@ -1261,7 +1349,7 @@ function paintops_fetch_csjobs() {
         // own rows (the renderer is called with get_current_user_id(),
         // the request carries no user id to tamper with).
         if (!$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
-            && !$workerCanFileReceipt && isset($_GET['myHours'])) {
+            && !$workerCanFileReceipt && !$workerCanSeeHelp && isset($_GET['myHours'])) {
             ob_start();
             require __DIR__ . '/job-style.php';
             echo wp_kses(paintops_render_app_nav(''), paintops_kses_allowed_html(), paintops_kses_protocols());
@@ -1273,7 +1361,7 @@ function paintops_fetch_csjobs() {
         }
 
         if (!$workerAllowed && !$workerCanCreateJob && !$workerCanViewFinancials && !$workerCanUseVehicle
-            && !$workerCanFileReceipt) {
+            && !$workerCanFileReceipt && !$workerCanSeeHelp) {
             // No specific job/action matched. This is a worker's HOME, not
             // an error (2026-07-19, pre-launch audit P0 #5): before this, a
             // default worker who typed the app's base URL or tapped "Jobs"
@@ -1284,7 +1372,6 @@ function paintops_fetch_csjobs() {
             // paintops_render_worker_home() in job-view.php) plus links to
             // anything their individual permissions unlock.
             $can_create_job_general = function_exists('paintops_user_can_create_job') && paintops_user_can_create_job();
-            $can_view_financials_general = function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
 
             ob_start();
             require __DIR__ . '/job-style.php';
@@ -1292,15 +1379,21 @@ function paintops_fetch_csjobs() {
             echo wp_kses(function_exists('paintops_render_worker_home')
                 ? paintops_render_worker_home(get_current_user_id())
                 : '<div class="job-form"><h2>PaintClarity ' . esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() : '') . '</h2></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
-            if ($can_create_job_general || $can_view_financials_general) {
-                echo '<div class="job-form" style="margin-top:14px;"><ul style="font-size:16px;line-height:2;margin:0;">';
-                if ($can_create_job_general) {
-                    echo '<li><a href="' . esc_url(paintops_admin_url(['newJob' => 1])) . '">+ New Request</a></li>';
-                }
-                if ($can_view_financials_general) {
-                    echo '<li><a href="' . esc_url(paintops_admin_url(['profits' => 1])) . '">Profits</a></li>';
-                }
-                echo '</ul></div>';
+            // A BUTTON, NOT A BULLETED LIST (2026-09-20 painter audit).
+            //
+            // This used to be a <ul> inside a .job-form that paints no card on
+            // this screen, so it rendered as a lone disc bullet floating in
+            // ~660px of empty space under the job list, reading as leftover
+            // markup rather than an action. It also carried a second item,
+            // "Profits", which both duplicated the sidebar and pointed at a
+            // business-wide page a painter should not have; that route is gone
+            // (see the worker router above), so the only thing left here is
+            // the one action a painter with "Can create jobs" can take.
+            //
+            // Rendered only for a painter who actually holds that permission;
+            // a default painter still sees nothing after their job list.
+            if ($can_create_job_general) {
+                echo '<p style="margin:18px 0 0;"><a class="paintops-btn paintops-btn-primary" href="' . esc_url(paintops_admin_url(['newJob' => 1])) . '">+ New Request</a></p>';
             }
             if (!is_admin()) { get_footer(); exit; }
             return ob_get_clean();
@@ -1629,7 +1722,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		// floating on the canvas with nothing naming the page. (2026-09-15.)
 		echo wp_kses(paintops_screen_title('Invoice'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		if (!function_exists('paintops_user_can_manage_invoices') || !paintops_user_can_manage_invoices()) {
-			echo '<p>You do not have permission to view invoices.</p>';
+			echo wp_kses(paintops_permission_denied_box('this job\'s invoices'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			$invoiceRow = function_exists('paintops_get_invoice') ? paintops_get_invoice($invId) : null;
 			if (!$invoiceRow) {
@@ -1653,7 +1746,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$financialsJobId = (int) $_GET['jobFinancials'];
 
 		if (!paintops_user_can_view_financials()) {
-			echo '<p>You do not have permission to edit financials.</p>';
+			echo wp_kses(paintops_permission_denied_box('this job\'s financials'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			// Inline "Add Expense" form (the same one the ?jobAddReceipt=
 			// page uses) posts here now that it is embedded on the
@@ -1707,7 +1800,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 				$financialsIsJobType = paintops_job_record_label((int) $financialsJobRow->jobType, (int) $financialsJobRow->isBid, (string) $financialsJobRow->quote_label);
 				$financialsCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $financialsJobRow->jobCat, 0) : '';
 				echo wp_kses(paintops_render_job_actions_bar($financialsJobRow, 'financials'), paintops_kses_allowed_html(), paintops_kses_protocols());
-				echo wp_kses(paintops_screen_title('Financials for ' . $financialsIsJobType . ' #' . (string) $financialsJobId . ' ' . trim($financialsCategory . ' ' . $financialsJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
+				echo wp_kses(paintops_screen_title('Financials for ' . $financialsIsJobType . ' #' . (string) $financialsJobId . ' ' . paintops_job_display_title($financialsCategory, $financialsJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($financialsJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				// Requests have no financials (Mike 2026-07-23): whether
 				// reached from the record or straight from the admin menu,
@@ -1741,7 +1834,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$pulseJobId = (int) $_GET['jobPulse'];
 
 		if (!paintops_user_can_view_financials()) {
-			echo '<p>You do not have permission to view this job\'s figures.</p>';
+			echo wp_kses(paintops_permission_denied_box('this job\'s figures'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} elseif (!function_exists('paintops_render_job_pulse')) {
 			// Free build: the whole feature is stripped, so the route
 			// exists but has nothing to render. Say so plainly rather
@@ -1793,7 +1886,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$photosJobId = (int) $_GET['jobPhotos'];
 
 		if (!function_exists('paintops_user_can_manage_job_photos') || !paintops_user_can_manage_job_photos($photosJobId)) {
-			echo '<p>You do not have permission to edit job photos.</p>';
+			echo wp_kses(paintops_permission_denied_box('this job\'s photos'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			$photosStatusMsg = paintops_process_job_photos_post($photosJobId);
 			if ($photosStatusMsg !== '') {
@@ -1809,7 +1902,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 				$photosIsJobType = paintops_job_record_label((int) $photosJobRow->jobType, (int) $photosJobRow->isBid, (string) $photosJobRow->quote_label);
 				$photosCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $photosJobRow->jobCat, 0) : '';
 				echo wp_kses(paintops_render_job_actions_bar($photosJobRow, 'photos'), paintops_kses_allowed_html(), paintops_kses_protocols());
-				echo wp_kses(paintops_screen_title('Notes for ' . $photosIsJobType . ' #' . (string) $photosJobId . ' ' . trim($photosCategory . ' ' . $photosJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
+				echo wp_kses(paintops_screen_title('Notes for ' . $photosIsJobType . ' #' . (string) $photosJobId . ' ' . paintops_job_display_title($photosCategory, $photosJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($photosJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				if (function_exists('paintops_render_job_notes_box')) {
 					paintops_render_job_notes_box($photosJobId);
@@ -1829,7 +1922,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$addReceiptJobId = (int) $_GET['jobAddReceipt'];
 
 		if (!function_exists('paintops_user_can_add_job_receipt') || !paintops_user_can_add_job_receipt($addReceiptJobId)) {
-			echo '<p>You do not have permission to add a receipt to this job.</p>';
+			echo wp_kses(paintops_permission_denied_box('receipts on this job'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			if (isset($_POST['paintops_save_worker_receipt'])) {
 				$addReceiptNotices = paintops_save_worker_expense_receipt($addReceiptJobId);
@@ -1854,7 +1947,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 				$addReceiptIsJobType = paintops_job_record_label((int) $addReceiptJobRow->jobType, (int) $addReceiptJobRow->isBid, (string) $addReceiptJobRow->quote_label);
 				$addReceiptCategory = function_exists('paintops_get_category_details') ? paintops_get_category_details((int) $addReceiptJobRow->jobCat, 0) : '';
 				echo wp_kses(paintops_render_job_actions_bar($addReceiptJobRow, 'expense'), paintops_kses_allowed_html(), paintops_kses_protocols());
-				echo wp_kses(paintops_screen_title('Add Expense for ' . $addReceiptIsJobType . ' #' . (string) $addReceiptJobId . ' ' . trim($addReceiptCategory . ' ' . $addReceiptJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
+				echo wp_kses(paintops_screen_title('Add Expense for ' . $addReceiptIsJobType . ' #' . (string) $addReceiptJobId . ' ' . paintops_job_display_title($addReceiptCategory, $addReceiptJobRow->jobTitle)), paintops_kses_allowed_html(), paintops_kses_protocols());
 				echo wp_kses(function_exists('paintops_render_job_customer_summary') ? paintops_render_job_customer_summary($addReceiptJobRow) : '', paintops_kses_allowed_html(), paintops_kses_protocols());
 				paintops_render_worker_add_receipt_box($addReceiptJobId);
 				if (function_exists('paintops_render_job_receipts_box')) {
@@ -2543,6 +2636,16 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	if (isset($_GET['editEid'])){
 		$getEditId = intval ($_GET['editEid']);
 
+		// STAGE MOVES POSTED FROM THE STRIP BELOW ARE APPLIED FIRST, BEFORE
+		// THE SELECT (Mike 2026-09-20). The handler is the same one the board
+		// and the rows view use, so Mark Completed here sets the completion
+		// date and Mark as Job stamps the estimate accepted exactly as they
+		// do there. Running it after the read would redraw the form from the
+		// state the record was in before the button was pressed, which looks
+		// like the button did nothing.
+		if (function_exists('paintops_handle_pipeline_action')) {
+			paintops_handle_pipeline_action();
+		}
 
 		$submitName = "Update Job";
 		$results = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $getEditId));
@@ -2640,8 +2743,33 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	  if (isset($paintops_edit_job_row) && $paintops_edit_job_row && function_exists('paintops_render_job_actions_bar')) {
 		  echo wp_kses(paintops_render_job_actions_bar($paintops_edit_job_row, 'edit'), paintops_kses_allowed_html(), paintops_kses_protocols());
 	  }
-	  echo wp_kses(paintops_screen_title("Edit $isJobType #$getEditId") . "
-	  <div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+	  echo wp_kses(paintops_screen_title("Edit $isJobType #$getEditId"), paintops_kses_allowed_html(), paintops_kses_protocols());
+
+	  // WHERE THIS RECORD SITS, AND THE BUTTONS TO MOVE IT (Mike 2026-09-20:
+	  // "no way to change the status of the job... when editing a job, which
+	  // should be available there as well").
+	  //
+	  // NOT the same question as the "Current Status" pills inside the form
+	  // below. Those pick Quote / Estimate / Bid / Job, which is what KIND of
+	  // record this is (jobType, isBid, the customer-facing wording). This is
+	  // the lifecycle: open, active, completed, Not Won. The form had no
+	  // control for completed or not_won at all, so a job could be marked
+	  // complete from the board and from the rows menu but not from the one
+	  // screen dedicated to editing it.
+	  //
+	  // MUST STAY ABOVE THE <form> TAG: each button is its own form and
+	  // nested forms do not work.
+	  if (isset($paintops_edit_job_row) && $paintops_edit_job_row && function_exists('paintops_render_stage_move_strip')) {
+		  if (function_exists('paintops_pipeline_notice')) {
+			  $po_edit_stage_notice = paintops_pipeline_notice();
+			  if ($po_edit_stage_notice !== '') {
+				  echo '<div class="paintops-notice is-success" style="margin:0 0 12px;">' . esc_html($po_edit_stage_notice) . '</div>';
+			  }
+		  }
+		  echo wp_kses(paintops_render_stage_move_strip($paintops_edit_job_row), paintops_kses_allowed_html(), paintops_kses_protocols());
+	  }
+
+	  echo wp_kses("<div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 	}
 	else{
 	  // Nav is already shown once at the top of the page (see the routing
@@ -2727,7 +2855,12 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	<?php endif; ?>
 
 
-  <form method="POST">
+  <?php // po-reqform scopes the section-separation styles to THIS form
+  // (Mike 2026-09-20: "please separate sections with css"). Scoped, not
+  // global: .job-form-section is used by dashboards and half a dozen other
+  // forms across the app, and restyling it everywhere to fix one screen is
+  // how a visual pass turns into a regression hunt. ?>
+  <form method="POST" class="po-reqform">
 	<span class="paintops-required">*</span> Required fields.<hr><br>
 	
 
@@ -2741,8 +2874,82 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 // Customer" (or leaving the picker on its default option) just leaves
 // the fields below exactly as they already were, manual entry, same
 // as before this picker existed.
+/*
+ * THE PICKER IS CAPPED, AND THE CAP IS BY RECENCY, NOT BY ALPHABET
+ * (Mike 2026-09-20).
+ *
+ * Two payloads hang off this one query, not one. The <option> list is the
+ * obvious half; the other is paintopsCustomerPickerData below, a JSON map of
+ * every customer plus every address from their past jobs, inlined so the
+ * picker can fill the fields with no round trip. MEASURED IN THE HARNESS
+ * WITH SYNTHETIC CUSTOMERS, THE JSON RUNS ABOUT 2.8x THE OPTION LIST:
+ *
+ *      customers      options      picker JSON      whole page
+ *              5        0.3 KB           0.9 KB          68 KB
+ *            300         19 KB            54 KB         145 KB
+ *          1,000         63 KB           178 KB         325 KB
+ *          3,000        193 KB           538 KB         848 KB
+ *
+ * So capping the dropdown alone would have left the bigger half untouched.
+ * Both are built from THIS result set, which is why one LIMIT fixes both.
+ * If you ever split them, cap both.
+ *
+ * ORDER BY last job, NOT by name, and this is the part that matters. An
+ * alphabetical list cut at 500 truncates somewhere around the letter M: the
+ * customer is missing because of their name, which is arbitrary and
+ * invisible. Cutting by "who have I actually worked for lately" drops people
+ * nobody has touched in years instead, which is the right thing to lose. The
+ * kept rows are then sorted BY NAME IN PHP for display, so the list still
+ * reads alphabetically. Sorting in SQL would have fought the LIMIT.
+ *
+ * MAX(job id) is the recency signal rather than a date column: it needs no
+ * date parsing, no timezone, and no agreement between MySQL and SQLite about
+ * date functions. Customers with no job at all sort last but are still
+ * eligible, so a customer added by hand this morning is not excluded.
+ */
+$paintops_customer_cap = (int) apply_filters('paintops_customer_picker_cap', 500);
+$paintops_customer_total = (int) $wpdb->get_var( $wpdb->prepare(
+    "SELECT COUNT(*) FROM %i", paintops_table('customers')) );
 $existing_customers = $wpdb->get_results( $wpdb->prepare(
-    "SELECT id, first_name, last_name, service_address, service_city, service_state, service_zip, phone, email FROM %i ORDER BY first_name ASC, last_name ASC", paintops_table('customers')) );
+    "SELECT c.id, c.first_name, c.last_name, c.service_address, c.service_city, c.service_state, c.service_zip, c.phone, c.email
+       FROM %i c
+       LEFT JOIN (SELECT customer_id, MAX(id) AS last_job FROM %i WHERE customer_id > 0 GROUP BY customer_id) j
+         ON j.customer_id = c.id
+      ORDER BY CASE WHEN j.last_job IS NULL THEN 1 ELSE 0 END ASC, j.last_job DESC, c.id DESC
+      LIMIT %d",
+    paintops_table('customers'), paintops_table('jobs'), $paintops_customer_cap) );
+$existing_customers = $existing_customers ?: [];
+
+/*
+ * A CUSTOMER THE PAGE WAS OPENED FOR IS ALWAYS IN THE LIST, CAP OR NO CAP.
+ * Arriving from "New Quote" on the Customers page, or editing an old job,
+ * names a specific customer. If that person happens to sit outside the most
+ * recent 500, the picker would come up blank on the one customer the screen
+ * exists for, and the form would look like it had forgotten them. So when
+ * the prefill id is not in the capped set, fetch that single row and put it
+ * in. One extra query, and only on the pages that name a customer.
+ */
+$paintops_prefill_cid = (int) ($prefillCustomerId ?? 0);
+if ($paintops_prefill_cid > 0) {
+    $paintops_have_prefill = false;
+    foreach ($existing_customers as $c) {
+        if ((int) $c->id === $paintops_prefill_cid) { $paintops_have_prefill = true; break; }
+    }
+    if (!$paintops_have_prefill) {
+        $paintops_prefill_row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT id, first_name, last_name, service_address, service_city, service_state, service_zip, phone, email FROM %i WHERE id = %d",
+            paintops_table('customers'), $paintops_prefill_cid) );
+        if ($paintops_prefill_row) { $existing_customers[] = $paintops_prefill_row; }
+    }
+}
+
+// Alphabetical for display, which is how a person reads a list of names.
+// Case-insensitive so "de Vries" does not sort away from "De Vries".
+usort($existing_customers, static function ($a, $b) {
+    $cmp = strcasecmp((string) $a->first_name, (string) $b->first_name);
+    return ($cmp !== 0) ? $cmp : strcasecmp((string) $a->last_name, (string) $b->last_name);
+});
+$paintops_customer_hidden = max(0, $paintops_customer_total - count($existing_customers));
 // Keep the manual entry fields collapsed by default only when a real,
 // specific customer is already selected, either because we're editing a
 // job that has real data to show, or because we arrived here from a "New
@@ -2815,11 +3022,30 @@ foreach ((array) $paintops_addr_rows as $ar) {
     }
 }
 ?>
-<div>
+<div class="po-custpick">
     <label for="existingCustomerPicker">Select Existing Customer</label>
+    <?php
+    // TYPE TO FILTER, NOT A SECOND QUERY (Mike 2026-09-20, picking this over
+    // an AJAX search). The box filters the options ALREADY ON THE PAGE, so
+    // there is no endpoint, no nonce, no loading state, and it keeps working
+    // on a job site with no signal. The input is rendered here rather than
+    // created in JS so it is in the markup for anyone reading the page, but
+    // it starts hidden and job-form-customer-filter.js reveals it: with no
+    // JS a filter box that filters nothing is worse than no box at all.
+    //
+    // Only worth showing once the list is long enough to be a nuisance. At a
+    // dozen customers the select itself is faster than typing.
+    $paintops_show_filter = (count($existing_customers) >= 12);
+    if ($paintops_show_filter) : ?>
+    <input type="search" id="existingCustomerFilter" class="po-custpick-filter" hidden
+           autocomplete="off" autocapitalize="none" spellcheck="false"
+           placeholder="Filter by name or address"
+           aria-controls="existingCustomerPicker">
+    <p class="po-custpick-count" id="existingCustomerCount" hidden aria-live="polite"></p>
+    <?php endif; ?>
     <select id="existingCustomerPicker">
         <option value="">-- Select existing customer --</option>
-        <?php foreach (($existing_customers ?: []) as $c) :
+        <?php foreach ($existing_customers as $c) :
             $picker_label = trim($c->first_name . ' ' . $c->last_name);
             if ($picker_label === '') { $picker_label = 'Customer #' . $c->id; }
             if (!empty($c->service_address)) { $picker_label .= ', ' . $c->service_address; }
@@ -2828,6 +3054,19 @@ foreach ((array) $paintops_addr_rows as $ar) {
         <?php endforeach; ?>
         <option value="__new__">+ New Customer</option>
     </select>
+    <?php
+    // SAY SO WHEN THE CAP BITES. A list that silently stops is the thing
+    // that makes someone re-add a customer they already have, and then the
+    // books carry two of them. This names the number and points at the one
+    // screen that holds all of them.
+    if ($paintops_customer_hidden > 0) : ?>
+    <p class="po-custpick-more">
+        Showing your <?php echo esc_html(number_format(count($existing_customers))); ?> most recent customers.
+        <?php echo esc_html(number_format($paintops_customer_hidden)); ?> older
+        <?php echo esc_html($paintops_customer_hidden === 1 ? 'one is' : 'ones are'); ?> not in this list.
+        <a href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>">Find them in Customers</a>.
+    </p>
+    <?php endif; ?>
     <input type="hidden" id="selected_customer_id" name="selected_customer_id" value="<?php echo esc_attr(!empty($prefillCustomerId) ? (int) $prefillCustomerId : ''); ?>">
 </div>
 
@@ -2841,6 +3080,11 @@ foreach ((array) $paintops_addr_rows as $ar) {
 // known-address picker) lives in assets/js/job-form-customer-picker.js;
 // the lookup map built above rides along as its config.
 paintops_enqueue_script('job-form-customer-picker', 'var paintopsCustomerPickerData = ' . wp_json_encode($customer_lookup) . ';');
+if ($paintops_show_filter) {
+    // Travels with the filter input above; if that input stops rendering,
+    // this stops being enqueued with it.
+    paintops_enqueue_script('job-form-customer-filter');
+}
 ?>
 
     <div id="customerManualFields" class="hidden-box<?php echo esc_attr($show_customer_fields ? ' show' : ''); ?>">
@@ -3046,7 +3290,19 @@ foreach (($past_jobs ?: []) as $pj) {
 
     <label for="jobDesc">Brief Job Description <span class="paintops-required">*</span></label>
     <textarea id="jobDesc" name="jobDesc" rows="8" placeholder="i.e. Full house exterior quote for stucco and facia. Owner will be home for a walkaround the property."><?php echo esc_textarea(stripslashes($jobDesc)); ?></textarea>
-<?php if (function_exists('paintops_render_ai_scope_tools')) { paintops_render_ai_scope_tools('jobDesc', 'textarea'); } ?>
+<?php // NO AI SCOPE TOOLS ON THIS FORM (Mike 2026-09-20: "AI feedback should
+// be available in new quotes, not a new request since requests will not be
+// given to the customer").
+//
+// paintops_render_ai_scope_tools() used to render here as well as on the
+// quote builder. The three tools it draws all exist to improve wording the
+// CUSTOMER will read: feedback on the description, a rewrite of it, and a
+// materials list drawn from it. A request's Brief Job Description is an
+// internal note that never leaves the office, so polishing its prose bought
+// nothing and put three AI buttons in front of someone just trying to write
+// down what a caller wanted. They live on the quote builder alone now,
+// against the Description of Work, which is the wording that is actually
+// sent out. See the AI Tools drawer in estimates.php. ?>
 
     <label for="master_notes">Master Notes (Optional)</label>
     <textarea id="master_notes" name="master_notes" rows="5" placeholder="Pinned reference for the crew, e.g.:&#10;Materials &amp; supplies: 6 gal SW Emerald exterior, 12 tubes caulk&#10;Gate/door code: 4821#&#10;Parking: driveway only, don't block neighbor&#10;Pets: friendly dog in back yard&#10;Quiet hours: no loud work before 8am"><?php echo esc_textarea(stripslashes($master_notes)); ?></textarea>
@@ -3704,7 +3960,7 @@ function paintops_ajax_job_search_suggest(): void {
 			: 'Job';
 		$category = function_exists('paintops_get_category_details') ? (string) paintops_get_category_details((int) $r->jobCat, 1) : '';
 		$name = trim((string) $r->custFirst . ' ' . (string) $r->custLast);
-		$title = trim($category . ' ' . (string) $r->jobTitle);
+		$title = paintops_job_display_title($category, (string) $r->jobTitle);
 		$label = '#' . (int) $r->id . ' ' . $title . ($name !== '' ? ' (' . $name . ')' : '');
 		$addr = trim(trim((string) $r->custServiceAddress) . ', ' . trim((string) ($r->custServiceCity ?? '') . ' ' . (string) ($r->custServiceState ?? '')), ' ,');
 		$status = (int) ($r->not_won ?? 0) === 1 ? 'Not Won' : ((int) $r->jobType !== 2 ? $type : ((int) $r->completed === 1 ? 'Complete' : 'Active'));

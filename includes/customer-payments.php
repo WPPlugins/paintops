@@ -275,9 +275,15 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
     // server-side instead of trusting the client. Only enforced when
     // there are actual Exclusions on this estimate to review; a quote
     // with nothing entered there adds no extra step.
-    $exclusions = trim( stripslashes( (string) ($estimate->scope_notes ?? '') ) );
+    // The RAW value can be "<div><br></div>" from an editor that was opened
+    // and cleared, which is not an empty string and is empty to a reader.
+    // Every "are there exclusions" test below judges the text, or a quote
+    // with none would make the customer tick "I have reviewed the
+    // exclusions" against a blank box.
+    $exclusions = (string) ($estimate->scope_notes ?? '');
+    $exclusions_txt = paintops_exclusions_to_text( $exclusions );
     // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the accept flow is gated by the paintops_accept_quote nonce verified at the top of this handler
-    if ( $exclusions !== '' && empty( $_POST['paintops_exclusions_ack'] ) ) {
+    if ( $exclusions_txt !== '' && empty( $_POST['paintops_exclusions_ack'] ) ) {
         paintops_render_customer_quote_page( $estimate, $job, 'Please check the box confirming you\'ve reviewed the exclusions before accepting.' );
         return;
     }
@@ -476,7 +482,13 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     // total protects cash flow; this is what protects against "that's
     // not what I thought I was paying for" after the fact. See the
     // matching server-side check in paintops_process_quote_accept().
-    $exclusions = trim( stripslashes( (string) ($estimate->scope_notes ?? '') ) );
+    // The RAW value can be "<div><br></div>" from an editor that was opened
+    // and cleared, which is not an empty string and is empty to a reader.
+    // Every "are there exclusions" test below judges the text, or a quote
+    // with none would make the customer tick "I have reviewed the
+    // exclusions" against a blank box.
+    $exclusions = (string) ($estimate->scope_notes ?? '');
+    $exclusions_txt = paintops_exclusions_to_text( $exclusions );
     ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -755,7 +767,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         }
         ?>
             <?php 
-        if ( $exclusions !== '' ) {
+        if ( $exclusions_txt !== '' ) {
             ?>
                 <label class="paintops-quote-ack">
                     <input type="checkbox" name="paintops_exclusions_ack" value="1" required>
@@ -1004,7 +1016,13 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     // NOT included, so labeling it "Exclusions" is what it actually is.
     // No callout-box styling either, just another plain quote section
     // like Description of Work and Our Standard.
-    $exclusions = trim( stripslashes( (string) ($estimate->scope_notes ?? '') ) );
+    // The RAW value can be "<div><br></div>" from an editor that was opened
+    // and cleared, which is not an empty string and is empty to a reader.
+    // Every "are there exclusions" test below judges the text, or a quote
+    // with none would make the customer tick "I have reviewed the
+    // exclusions" against a blank box.
+    $exclusions = (string) ($estimate->scope_notes ?? '');
+    $exclusions_txt = paintops_exclusions_to_text( $exclusions );
     ?>
   <h3><?php 
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped at assignment or assembled above from escaped and fixed internal parts
@@ -1088,13 +1106,19 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
   </div>
 
   <?php 
-    if ( $exclusions !== '' ) {
+    if ( $exclusions_txt !== '' ) {
         ?>
   <div style="margin-bottom:20px;">
     <h3>Exclusions</h3>
-    <p style="margin:0;"><?php 
-        echo wp_kses( nl2br( esc_html( $exclusions ) ), paintops_kses_allowed_html(), paintops_kses_protocols() );
-        ?></p>
+    <?php 
+        // paintops_exclusions_to_html(), NOT nl2br(esc_html()). Exclusions
+        // became rich text in 1.2.044; that helper prints HTML through kses and
+        // still gives plain text saved before then its line breaks. Printing it
+        // either way by hand breaks one of the two.
+        ?>
+    <div class="po-quote-exclusions"><?php 
+        echo wp_kses( paintops_exclusions_to_html( $exclusions ), paintops_kses_allowed_html(), paintops_kses_protocols() );
+        ?></div>
   </div>
   <?php 
     }

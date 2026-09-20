@@ -3,5 +3,29 @@
         .paintops-alerts-section { margin-bottom:12px; }
         .paintops-alerts-section:last-child { margin-bottom:0; }
         .paintops-alerts-section h4 { margin:0 0 6px; font-size:13px; text-transform:uppercase; letter-spacing:0.5px; color:var(--po-text-muted,#8a6d3b); }
-        .paintops-alert-row { padding:4px 0; font-size:14px; }
+        /* position:relative is LOAD-BEARING, not cosmetic (Mike 2026-09-20:
+         * "After clicking Actions nothing is displayed... it is displayed,
+         * but off screen").
+         *
+         * These rows carry the same Actions menu the Jobs list uses
+         * (paintops_render_jobs_row_actions()), and .po-jrow-actions-panel.show
+         * is position:absolute with top:calc(100% - 8px). It was written for
+         * .po-jrow, which IS position:relative. An alert row was static and
+         * nothing above it was positioned either, so the panel resolved
+         * against the INITIAL CONTAINING BLOCK: it opened at a fixed y near
+         * the bottom of the viewport with no relationship to the row that was
+         * clicked. Measured on a 900-tall window: panel top 892 while its row
+         * sat at 978 on desktop, and on a phone the row was at 1675 and the
+         * menu drew 783px above it. It was on the page the whole time, just
+         * nowhere near the click. ANY OTHER PLACE THAT REUSES THAT MENU MUST
+         * GIVE IT A POSITIONED ANCESTOR. */
+        .paintops-alert-row { position:relative; padding:4px 0; font-size:14px; }
+        /* The Jobs list puts its toggle in a fixed right-hand grid cell, so
+         * the menu is pinned right:18px to line up with it. Here the toggle is
+         * inline, sitting after however much text the row happens to carry, so
+         * there is no fixed edge to line up with: anchor the menu to the row's
+         * left edge instead, where it lands in the same place every time.
+         * Higher specificity than the base rule, so load order does not
+         * matter. */
+        .paintops-alert-row .po-jrow-actions-panel.show { left:0; right:auto; max-width:calc(100% - 8px); }
         .paintops-alert-flag { color:var(--po-negative,#a00); }

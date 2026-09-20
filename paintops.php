@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.038
+ * Version: 1.2.049
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.038' );
+    define( 'PAINTOPS_VERSION', '1.2.049' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -347,6 +347,149 @@ if ( function_exists( 'paintops_fs' ) ) {
             );
         }
         wp_enqueue_style( $handle );
+    }
+
+    /**
+     * EXCLUSIONS ARE NOW RICH TEXT, AND THESE FIVE FUNCTIONS ARE THE WHOLE
+     * REASON THAT IS SAFE (Mike 2026-09-20).
+     *
+     * The field used to be a plain <textarea>. It was stored raw and printed
+     * with nl2br(esc_html()) at every render site, so anything that looked
+     * like a tag was escaped and shown to the customer as literal angle
+     * brackets. Mike asked for the same formatting toolbar the Description of
+     * Work has, which means the field now stores HTML.
+     *
+     * EVERY EXCLUSION SAVED BEFORE THIS RELEASE IS PLAIN TEXT. Running
+     * wp_kses_post() over one of those would collapse its newlines and print
+     * three paragraphs of disclaimer as a single run-on block, on a
+     * customer-facing legal notice. So nothing anywhere decides for itself how
+     * to treat the value: every reader goes through these, and the plain-text
+     * and HTML cases are handled in exactly one place.
+     *
+     * DO NOT print scope_notes with nl2br(esc_html()) or wp_kses_post()
+     * directly again. Use paintops_exclusions_to_html().
+     */
+    function paintops_exclusions_is_html(  string $raw  ) : bool {
+        // Deliberately narrow: only the tags this editor can produce count.
+        // A bare "<" is not evidence of HTML, and a painter writing
+        // "gaps < 1/4 inch" in a plain-text exclusion must not be mistaken
+        // for markup and have their line breaks thrown away.
+        return (bool) preg_match( '/<(p|br|div|strong|b|em|i|u|ul|ol|li|hr|span)\\b[^>]*>/i', $raw );
+    }
+
+    /**
+     * The value as readable text: tags gone, entities decoded, block edges
+     * turned back into newlines. This is what emptiness and "does it already
+     * contain this clause" must be judged on, never the raw string. An editor
+     * left untouched can hold "<br>" or "<div><br></div>", which is not empty
+     * as a string and IS empty to a reader; judging it raw is what would make
+     * a quote with no exclusions demand the customer tick an "I have read the
+     * exclusions" box.
+     */
+    function paintops_exclusions_to_text(  string $raw  ) : string {
+        $v = str_replace( ["\r\n", "\r"], "\n", $raw );
+        $v = preg_replace( '#<br\\s*/?>#i', "\n", $v );
+        $v = preg_replace( '#</(p|div|li|h[1-6])>#i', "\n\n", $v );
+        $v = wp_strip_all_tags( (string) $v );
+        $v = html_entity_decode( (string) $v, ENT_QUOTES, 'UTF-8' );
+        $v = preg_replace( '/\\n{3,}/', "\n\n", (string) $v );
+        return trim( (string) $v );
+    }
+
+    /**
+     * The value as HTML safe to print. Legacy plain text keeps its line breaks
+     * the way it always did; real HTML is passed through kses.
+     */
+    function paintops_exclusions_to_html(  string $raw  ) : string {
+        $raw = stripslashes( $raw );
+        if ( paintops_exclusions_is_html( $raw ) ) {
+            return wp_kses_post( $raw );
+        }
+        return nl2br( esc_html( trim( $raw ) ) );
+    }
+
+    /**
+     * Does this value already say that? Compared on the TEXT, so a clause is
+     * found whether it was stored as plain text, wrapped in tags, or carrying
+     * encoded apostrophes. The old strpos-on-raw checks silently failed on all
+     * three, which is what made a clause chip come up unticked next to its own
+     * wording.
+     */
+    function paintops_exclusions_contains(  string $raw, string $needle  ) : bool {
+        $needle = trim( html_entity_decode( stripslashes( $needle ), ENT_QUOTES, 'UTF-8' ) );
+        if ( $needle === '' ) {
+            return false;
+        }
+        return strpos( paintops_exclusions_to_text( stripslashes( $raw ) ), $needle ) !== false;
+    }
+
+    /**
+     * Add a clause, in whichever format the value is already in. Appending
+     * "\n\n" to HTML would render as a single space and run two disclaimers
+     * together into one paragraph.
+     */
+    function paintops_exclusions_append(  string $raw, string $addition  ) : string {
+        $addition = trim( $addition );
+        if ( $addition === '' ) {
+            return $raw;
+        }
+        if ( trim( $raw ) === '' ) {
+            return $addition;
+        }
+        if ( paintops_exclusions_is_html( $raw ) ) {
+            return rtrim( $raw ) . '<p>' . esc_html( $addition ) . '</p>';
+        }
+        return rtrim( $raw ) . "\n\n" . $addition;
+    }
+
+    /**
+     * A 16px line icon for the Quote Tools row (Mike 2026-09-20: "please add
+     * icons next to each action").
+     *
+     * INLINE SVG, NOT DASHICONS. A dashicon on a front-end surface drew a
+     * missing-glyph box in 1.2.035 (the Visualizer empty state) because the
+     * icon font is an admin asset the active theme may never enqueue. These
+     * ship in the markup and cannot fail to load.
+     *
+     * currentColor throughout, so an icon takes the color of the link it sits
+     * in without a second rule, in every theme.
+     *
+     * Unknown keys return the generic calculator, which is the honest fallback
+     * for a calculator added later: a tool with no icon reads as broken, a tool
+     * with a shared icon just reads as a calculator.
+     *
+     * @param string $key One of: measure, pricelist, paint, gallons, cabinet,
+     *                    days, deck. Anything else gets the generic calculator.
+     */
+    function paintops_tool_icon(  string $key  ) : string {
+        $o = '<svg class="po-tool-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
+        $c = '</svg>';
+        switch ( $key ) {
+            case 'measure':
+                // A ruler laid on a diagonal, with its tick marks.
+                return $o . '<path d="M2.6 12.9 7.1 8.4l1.4 1.4 1.4-1.4-1.4-1.4 1.8-1.8 1.4 1.4L13 5.2l-1.4-1.4 1.8-1.8 4.6 4.6L7.2 17.4 2.6 12.9Z"/>' . $c;
+            case 'pricelist':
+                // A page of priced lines.
+                return $o . '<rect x="4" y="2.6" width="12" height="14.8" rx="1.6"/><path d="M7 6.6h4M7 10h6M7 13.4h4"/>' . $c;
+            case 'paint':
+                // A roller and its wall stroke: this one prices a wall area.
+                return $o . '<rect x="3.2" y="3.2" width="9" height="4.2" rx="1"/><path d="M12.2 5.3h3.4a1.2 1.2 0 0 1 1.2 1.2v2.1a1.2 1.2 0 0 1-1.2 1.2H9.6"/><rect x="8" y="11.2" width="3.2" height="5.6" rx="1"/>' . $c;
+            case 'gallons':
+                // A paint can: this one prices how much paint to buy.
+                return $o . '<path d="M4.4 6.2h11.2v9.4a1.8 1.8 0 0 1-1.8 1.8H6.2a1.8 1.8 0 0 1-1.8-1.8V6.2Z"/><path d="M4.4 6.2 6.9 2.9h6.2l2.5 3.3"/><path d="M8.2 10.4h3.6"/>' . $c;
+            case 'cabinet':
+                // A cabinet with two doors and their handles.
+                return $o . '<rect x="3.4" y="2.8" width="13.2" height="14.4" rx="1.4"/><path d="M10 2.8v14.4M8.2 9.2v1.8M11.8 9.2v1.8"/>' . $c;
+            case 'days':
+                // A calendar: this one prices crew days.
+                return $o . '<rect x="3" y="4.4" width="14" height="12.6" rx="1.6"/><path d="M3 8.2h14M7 2.8v3.2M13 2.8v3.2"/>' . $c;
+            case 'deck':
+                // Fence pickets and their rails.
+                return $o . '<path d="M5 17V6.6L7.4 4l2.4 2.6V17M10.2 17V6.6L12.6 4 15 6.6V17M3.4 9.2h13.2M3.4 13h13.2"/>' . $c;
+            default:
+                // Generic calculator: keypad and readout.
+                return $o . '<rect x="4" y="2.6" width="12" height="14.8" rx="1.6"/><path d="M6.8 6h6.4M7.2 9.6h.01M10 9.6h.01M12.8 9.6h.01M7.2 12.8h.01M10 12.8h.01M12.8 12.8h.01"/>' . $c;
+        }
     }
 
     /**
@@ -723,6 +866,72 @@ if ( function_exists( 'paintops_fs' ) ) {
         // only ever grants anything to a Painter/Helper account, since every
         // call site of this function is already staff-only for non-workers.
         return paintops_worker_has_permission( 'view_financials' );
+    }
+
+    /**
+     * The in-app "you cannot open this" screen.
+     *
+     * Added 2026-09-20 after the painter audit. Every front-end permission
+     * refusal a Painter/Helper can reach was a bare sentence echoed onto an
+     * otherwise blank page: no heading, no card, no way forward. It is the
+     * screen someone lands on from a stale link in an old job email, and it
+     * was the least finished screen in the app.
+     *
+     * $what is the thing they tried to open, lowercase, no trailing period
+     * ("this job's financials"). The way back is always the app home, which
+     * for a worker is their My Jobs list and for staff is the Jobs page, so
+     * one link serves both.
+     *
+     * Returns markup; callers echo it through wp_kses() like any other
+     * block. Staff-only admin screens keep using wp_die(), which is the
+     * right shape for a WordPress admin page.
+     */
+    function paintops_permission_denied_box(  string $what = 'this page'  ) : string {
+        $home = ( function_exists( 'paintops_admin_url' ) ? paintops_admin_url() : home_url( '/' ) );
+        $out = '<div class="cs-financial-box" style="max-width:560px;">';
+        $out .= '<h3 style="margin-top:0;">You do not have access to ' . esc_html( $what ) . '</h3>';
+        $out .= '<p style="margin:0 0 14px;color:var(--po-text-muted,#777);">If you think you should, ask the office to check your permissions.</p>';
+        $out .= '<p style="margin:0;"><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $home ) . '">Back to my jobs</a></p>';
+        $out .= '</div>';
+        return $out;
+    }
+
+    /**
+     * What a job's category is called when it does not resolve: the job was
+     * saved before categories existed (jobCat 0), or the category it points
+     * at was deleted in Settings while jobs still referenced it.
+     *
+     * Lives here rather than inline so the two places that care agree:
+     * paintops_get_category_details() returns it, and the job view's <h1>
+     * drops the segment entirely rather than printing "Job #1 Uncategorized
+     * Kitchen repaint". Before 2026-09-20 the fallback was "[$jobCat]",
+     * which printed a bracketed number into job titles, the quote PDF
+     * headline and customer email phrasing.
+     */
+    function paintops_uncategorized_label() : string {
+        return 'Uncategorized';
+    }
+
+    /**
+     * "Residential Painting Kitchen repaint" from a category and a job title,
+     * dropping the category when the job does not have one.
+     *
+     * Five places built this string by hand as $category . ' ' . $title, which
+     * was fine while the missing-category fallback was the bracketed id nobody
+     * wanted to see anyway. Once that became the word "Uncategorized"
+     * (2026-09-20) every one of them started reading "Uncategorized Deck stain",
+     * so the rule lives here instead of being repeated and re-decided: a job
+     * with no category is just its own title.
+     *
+     * Callers still escape the result themselves; this only composes it.
+     */
+    function paintops_job_display_title(  $category, $title  ) : string {
+        $category = trim( (string) $category );
+        $title = trim( (string) $title );
+        if ( $category === '' || function_exists( 'paintops_uncategorized_label' ) && $category === paintops_uncategorized_label() ) {
+            return $title;
+        }
+        return trim( $category . ' ' . $title );
     }
 
     /**
@@ -2489,6 +2698,15 @@ if ( function_exists( 'paintops_fs' ) ) {
 
     // Collapses back-to-back identical paragraphs in saved scope notes since records created while the duplicate clause existed have the doubled text baked into the row itself.
     function paintops_collapse_repeated_paragraphs(  string $text  ) : string {
+        // SINCE 1.2.044 SCOPE NOTES CAN BE HTML. This scrub splits on blank
+        // lines, which HTML does not have: an HTML value arrives as one long
+        // line, so every paragraph would be compared as a single unit and the
+        // function would either do nothing or, if two rows happened to match,
+        // drop real markup. Leave HTML alone; the duplicate-clause problem it
+        // was written for only ever existed in the plain-text era.
+        if ( paintops_exclusions_is_html( $text ) ) {
+            return $text;
+        }
         $normalized = str_replace( ["\r\n", "\r"], "\n", $text );
         $paragraphs = preg_split( '/\\n{2,}/', $normalized );
         $kept = [];

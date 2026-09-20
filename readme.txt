@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.038
+Stable tag: 1.2.049
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,66 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.049 =
+* Jobs board: removed the white card that wrapped the three columns. The screen was three surfaces deep, a card holding tinted columns holding job cards, and the outer one carried no information. The columns now sit on the page like the row view's sections do.
+
+= 1.2.048 =
+* Editing a job or request now shows where it sits and lets you move it: Back to Request, Mark Completed, Reopen as Job, Mark as Not Won, whichever apply. The same buttons the board has, on the one screen dedicated to editing the record, which had none of them.
+* A request marked Not Won can be reopened. It drops off the board entirely, so until now there was no obvious way back.
+
+= 1.2.047 =
+* Jobs: the Actions menu on the "Needs Your Attention" rows (Completed Jobs With a Balance Due, Completed Jobs Missing Expenses) opened far away from the row you clicked, usually off the visible screen. It now opens directly under its row.
+* A job with no category no longer has the word "Uncategorized" pushed in front of its name anywhere it is listed. "Deck stain", not "Uncategorized Deck stain".
+
+= 1.2.046 =
+* Painters/Helpers: "Can manage financials" now means what it says. It gives full financial access to the jobs that person is assigned to, and no longer opens the business-wide Profits and Rankings pages, which showed year-to-date profit, margin, every job in the book, and each crew member's profit share. Per-job access is unchanged.
+* Painters/Helpers: Expenses, Business and Checkup are no longer shown to a painter. They led nowhere: clicking one quietly reloaded My Jobs.
+* Painters/Helpers: Help now opens for a painter instead of reloading My Jobs.
+* A job whose category is missing or was deleted shows "Uncategorized" instead of a bracketed number. Job titles read "Job #14 Kitchen repaint" rather than "Job #14 [0] Kitchen repaint", and the same fix reaches the quote PDF headline and customer emails.
+* Permission messages are a proper card with a heading and a way back to your jobs, instead of one sentence on a blank page.
+* New Quote: the "add a Google Maps key in Settings" link only shows to someone who can open Settings. Everyone else is told to ask the office.
+
+= 1.2.045 =
+* Jobs board: the empty Requests column no longer shows its own "+ New Request" button. It pointed at the same screen as the New Job button at the top of the page, so the same action was offered twice within one scroll. The column now just says what lands there.
+
+= 1.2.044 =
+* New Quote: Exclusions is now a formatted box like the Description of Work, with its own bold, italic, list and heading controls. Paragraphs, bullets and emphasis survive all the way to the quote the customer reads.
+* New Quote: the Situational clauses checklist moved inside the Exclusions field, between the toolbar and the box, matching the Standard lines strip added to the Description of Work in 1.2.043. Tick a clause and it appears in the box right underneath.
+* Exclusions saved before this update are plain text and keep their line breaks exactly as they were, on the job view and on the customer's quote. Nothing needs to be retyped.
+
+= 1.2.043 =
+* New Quote: the Scope wording helper is now part of the Description of Work field itself, sitting between the formatting toolbar and the text box as a "Standard lines" strip. It had been above the field, then below it, and neither read right, because it writes into that field and belongs to it rather than beside it. Tick a line and you watch it appear in the box directly underneath.
+* New Quote: more room between Remove and "+ Add another option" in the add-ons, so the two stop reading as one split control when one of them deletes a row.
+
+= 1.2.042 =
+* New Quote: the "Show an itemized price breakdown to the customer?" question moved inside the itemize panel, so it appears when you open the panel to itemize. A quote that already has it ticked opens the panel by itself, so the setting is never switched on and out of sight.
+* New Quote: the green "Prefilled from this job's most recent quote" banner is now a tooltip on the Description of Work label, where the question actually occurs to you. Same words, one less line of page.
+* New Quote: the Description of Work box is 420px tall, up from 220px, and Exclusions is 280px, up from about 96px. Both are minimums, so they still grow with what you type.
+* New Quote: Optional add-ons is an accordion. It folds away on a quote that has none and opens itself, with a count, on a quote that has some.
+* New Quote: a little more room under the AI Job Photo Estimator link.
+* The Price List reference window is readable on a phone. It was missing the one tag that tells a phone to lay a page out at screen width, so the whole thing was being rendered wide and then zoomed out to fit.
+
+= 1.2.041 =
+* New Quote: every tool in the Quote Tools drawer has its own icon, and the calculators dropped the "Use The" from their names. "Use The Paint Calculator" is now "Paint Calculator".
+* New Quote: fixed a real problem from the last release. After running a calculator the page reloads and reopens it, but the drawer had closed, so the answer was computed and invisible. The drawer now opens itself whenever a calculator is coming back with numbers.
+* New Quote: the Scope wording helper sits directly above Exclusions, so the two wording libraries stand together. Ticking a line now says what it inserted and where, because the description is above it.
+* New Quote: unticking the last line of standard wording no longer leaves a blank line at the foot of the customer's description.
+* The Request acceptance rate moved off the New Quote screen and onto Business, in its own Request Performance section above Outstanding Balances. An all-time rate is a fact about the business, not about the quote in front of you.
+* The little "i" tooltips read properly again. They used to open upward into the app bar, which clipped them, and on a phone they ran off the side of the screen. They open downward now, and on a phone they sit at the bottom of the screen where the whole note fits.
+
+= 1.2.040 =
+* New Request: a filter box above "Select Existing Customer". Type part of a name or an address and the list narrows as you type. Words can be in any order, so "peterson dana" finds "Dana Reyes, 88 Peterson St". It filters the list already on the page, so there is no waiting and it works with no signal.
+* New Request: the customer list is capped at your 500 most recent, chosen by who you last did a job for rather than by where their name falls in the alphabet. If you have more than that, a line under the list says how many are not shown and links to Customers. A customer the page was opened for is always in the list, however long ago you worked for them.
+* New Request: the page is much lighter for a busy shop. At 3,000 customers it was 848 KB, most of it a hidden block of customer data rather than the dropdown itself. It is now under 200 KB.
+* New Request: Customer Info, Job Info and Scheduling each start with a marked heading band, so the three parts of the form read as three parts.
+
+= 1.2.039 =
+* New Quote: one "Quote Tools" drawer at the top holds Google Earth measuring, the price list and this job category's calculators. They used to be two loose rows of links half a page apart. Each tool is now its own row with its name and what it does, laid out in as many columns as fit.
+* New Quote: Exclusions is one section again. The situational clauses write into the exclusions box, so they now sit above it inside the same bordered block instead of underneath it looking like a separate checklist.
+* New Quote: "Show an itemized price breakdown to the customer?" moved inside the itemize card, where the lines it governs are. The card header now reads as something you can open, and it says what happens if you do not.
+* New Quote: the Quote Total note no longer points the wrong way. It said to adjust the labor line "below" when that line has always been above it. Plurals are right too, so it reads "1 worker" rather than "1 worker(s)".
+* The AI description tools are off the new request form. They exist to improve wording the customer will read, and a request never leaves the office. They are on the quote builder, against the Description of Work.
 
 = 1.2.038 =
 * The New Job button on the Jobs page is aligned properly on a laptop and on a phone. The title now sits on its own line with one rule under it, and the button and the View All / Board links sit in a clean row beneath, the same shape as the Expenses page.

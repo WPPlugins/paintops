@@ -487,6 +487,78 @@ body .po-page-head {
   margin-top: 0;
 }
 
+/* SECTION SEPARATION ON THE REQUEST / JOB FORM (Mike 2026-09-20: "please
+ * separate sections with css. Subtle but will show that each area is
+ * distinct").
+ *
+ * SCOPED TO .po-reqform ON PURPOSE. .job-form-section above is shared by
+ * dashboards and most of the app's other forms, so restyling it globally
+ * to fix one screen would move a dozen pages nobody asked about.
+ *
+ * No wrappers were added around the three stretches of fields. The headings
+ * are plain siblings in a long form with PHP branching between them, and
+ * wrapping them means guessing where each one ends; get that wrong and the
+ * browser silently repairs the markup so it LOOKS fine and is not. The
+ * heading instead becomes the cap of its section: a tinted band with a rule
+ * under it and real air above, which chunks the form into three without
+ * touching a line of structure. If you want full bordered cards per
+ * section, that is the wrapper job, and worth doing deliberately. */
+.po-reqform .job-form-section {
+  /* 40px literal: the scale stops at --po-s6 (32px) and inventing an
+   * --po-s7 for one rule would put a token in the sheet that nothing
+   * else uses. */
+  margin: 40px 0 var(--po-s4, 16px);
+  padding: 10px 12px;
+  background: var(--po-tile-bg, #f6f8fa);
+  border: 1px solid var(--po-card-border, #e3e6ea);
+  border-left: 3px solid var(--po-accent, #4682B4);
+  border-radius: var(--po-radius-xs, 4px);
+  color: var(--po-heading, #293241);
+  font-size: var(--po-fs-label, 11px);
+}
+/* The first section still needs its air, because the "* Required fields"
+ * line and its rule sit directly above it. */
+.po-reqform .job-form-section:first-of-type {
+  margin-top: var(--po-s5, 24px);
+}
+/* Tighter on a phone, where 40px of air between sections is most of a
+ * thumb-scroll for no added clarity. */
+@media (max-width: 600px) {
+  .po-reqform .job-form-section { margin-top: var(--po-s6, 32px); padding: 9px 10px; }
+}
+
+/* THE EXISTING-CUSTOMER PICKER: select, type-to-filter box, and the note
+ * that appears when the list is capped (Mike 2026-09-20). */
+/* The filter reads as a TOOL, not as a field to fill in. Sitting directly
+ * under the "Select Existing Customer" label in full field dress, it looked
+ * like the control that label names, and the select below it looked like a
+ * second question. Smaller, lighter, and tight to the select so the two
+ * read as one group. */
+.po-custpick-filter {
+  margin: 0 0 6px !important;
+  font-size: 13.5px !important;
+  padding: 7px 10px !important;
+  background: var(--po-tile-bg, #f6f8fa) !important;
+  border: 1px solid var(--po-card-border, #e3e6ea) !important;
+}
+.po-custpick-filter:focus {
+  background: var(--po-card-bg, #fff) !important;
+}
+.po-custpick select {
+  margin-top: 0 !important;
+}
+.po-custpick-count {
+  margin: 6px 0 0;
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #5b6673);
+}
+.po-custpick-more {
+  margin: 8px 0 20px;
+  font-size: var(--po-fs-meta, 13px);
+  line-height: 1.5;
+  color: var(--po-text-muted, #5b6673);
+}
+
 /* Job Financials (?jobFinancials=X), replaces the plain bordered box,
  * pipe-separated summary line, and default WP-admin "widefat striped"
  * tables with something that matches the rest of the app: a card, a
@@ -955,14 +1027,40 @@ body .po-page-head {
   background: var(--po-accent, #4682B4);
 }
 
+/* BELOW THE ICON, LEFT-ANCHORED, AND ABOVE THE CHROME (Mike 2026-09-20:
+ * "the tooltip runs into the menu and some of the text is cut off. On
+ * mobile, part of the text exits the screen").
+ *
+ * Three separate faults, all in these few lines:
+ *   1. bottom: 130% put the bubble ABOVE the icon, so a tooltip on a field
+ *      near the top of the page opened straight into the sticky app bar.
+ *   2. z-index: 20 lost to that bar (the sticky save bar alone is 100), so
+ *      the overlap clipped the text instead of covering the bar.
+ *   3. left: 50% + translateX(-50%) centered a 240px bubble on a 16px icon,
+ *      hanging 120px to its left. These icons sit beside labels at the left
+ *      edge of the form, so on a phone that 120px was off the screen.
+ *
+ * Now it opens downward (nothing is docked to the bottom of the viewport),
+ * anchors to the icon's left edge and grows right into the form, and clamps
+ * to the viewport so it cannot leave the screen at any width. 1000 clears
+ * the app chrome while staying under the calculator modals at 9999. */
 .paintops-tooltip .paintops-tooltip-text {
-  visibility: hidden;
-  opacity: 0;
+  /* display: none, NOT visibility: hidden. A hidden-but-visible element
+   * still takes part in layout, and this one is anchored to an icon and up
+   * to 260px wide, so on a 390px phone the closed tooltip alone pushed
+   * document.scrollWidth to 421 and the whole app scrolled sideways.
+   * Measured, after the 2026-09-20 reposition introduced it. The cost is
+   * the fade, which cannot animate from display: none; a tooltip that
+   * appears instantly is a fair trade for a page that does not drift. */
+  display: none;
+  opacity: 1;
   position: absolute;
-  bottom: 130%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 240px;
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: 0;
+  transform: none;
+  width: 260px;
+  max-width: calc(100vw - 32px);
   background: var(--po-tooltip-panel, #23282d);
   color: #fff;
   font-size: 12px;
@@ -970,20 +1068,59 @@ body .po-page-head {
   line-height: 1.4;
   padding: 8px 10px;
   border-radius: var(--po-radius-sm, 6px);
-  z-index: 20;
-  transition: opacity 0.15s ease;
+  z-index: 1000;
   pointer-events: none;
 }
 
 .paintops-tooltip:hover .paintops-tooltip-text,
 .paintops-tooltip:focus .paintops-tooltip-text {
-  visibility: visible;
-  opacity: 1;
+  display: block;
 }
 
+/* An optional bold first line inside a tooltip (2026-09-20), so a tooltip
+ * carrying a paragraph has a name on it. Block, so no <br> is needed in the
+ * PHP that builds it. */
+.paintops-tooltip-title {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* On a phone the bubble is PINNED TO THE SCREEN, not to its icon.
+ *
+ * Anchoring to the icon cannot work at this width and the numbers say so.
+ * Measured across all seven tooltips in the app at 390px, the icons land
+ * between x=62 and x=220, because each one follows a label of a different
+ * length. Clamping the width to what fits beside the worst of them leaves
+ * 154px, which turns a two-sentence note into eight lines. Any fixed width
+ * large enough to read runs off the right edge of the narrow cases.
+ *
+ * So below 600px it stops being anchored and becomes a small sheet at the
+ * bottom of the screen: both gutters set, so it is correct for every icon
+ * at every width by construction, and out of the way of the field you were
+ * looking at when you tapped.
+ *
+ * NOT left/right pinning with top: auto, which was the first attempt. With
+ * both top and bottom auto a fixed box takes its static position, and for
+ * an inline child of a 16px inline-flex circle that lands CENTERED ON the
+ * icon: measured at tipTop 775 against an icon spanning 792 to 808, so the
+ * bubble sat over the label it belongs to. There is no CSS expression for
+ * "just under that icon" once the box is fixed, and the static position
+ * shifts with the bubble's own height, so bottom-pinning is the honest
+ * answer rather than a magic offset that holds for one string length. */
 @media (max-width: 600px) {
   .paintops-tooltip .paintops-tooltip-text {
-    width: 200px;
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    top: auto;
+    width: auto;
+    max-width: none;
+    padding: 12px 14px;
+    font-size: 13px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
   }
 }
 
@@ -1220,6 +1357,19 @@ details.po-biz-acc > .cs-fin-acc-body { padding: 0 22px 20px; }
  * already says it, so the inner one is hidden here rather than removed from
  * the renderer, which would strip it off Profits too. */
 .po-biz-acc-ob > .cs-fin-acc-body > .job-form-section:first-child { display: none; }
+/* Request Performance accordion on the Business page (Mike 2026-09-20). The
+ * card inside is the same one the ?requestPerf=1 page uses, so it needs no
+ * treatment of its own beyond dropping the outer box's doubled border. */
+.po-biz-acc-rp > .cs-fin-acc-body > .cs-financial-box {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+.po-biz-rp-more {
+  margin: 12px 0 0;
+  font-size: var(--po-fs-meta, 13px);
+}
 
 .po-vend-wrap { overflow-x: auto; }
 .po-vend-table { min-width: 860px; }

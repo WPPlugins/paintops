@@ -353,11 +353,15 @@ function paintops_calc_used_panels(): array {
  * Pair with paintops_calc_modal_close() once the calculator's own
  * fields/results have been appended.
  */
-function paintops_calc_modal_open(string $panel_id, string $card_title, string $card_sub_html, string $modal_title, bool $should_open): string {
+function paintops_calc_modal_open(string $panel_id, string $card_title, string $card_sub_html, string $modal_title, bool $should_open, string $icon_key = ''): string {
     $panel_open_class = $should_open ? ' show' : '';
+    // Icon is optional so an older caller still renders; it falls through to
+    // the generic calculator glyph rather than to nothing, because a tool
+    // with no icon in a row of icons reads as broken.
+    $icon = function_exists('paintops_tool_icon') ? paintops_tool_icon($icon_key) : '';
 
     return '<a href="#" class="paintops-tool-card" onclick="document.getElementById(\'' . esc_js($panel_id) . '\').classList.add(\'show\'); return false;">'
-        . '<span class="tool-card-title">' . esc_html($card_title) . '</span>'
+        . '<span class="tool-card-title">' . $icon . esc_html($card_title) . '</span>'
         . '<span class="tool-card-sub">' . $card_sub_html . '</span>'
         . '</a>'
         . '<div id="' . esc_attr($panel_id) . '" class="paintops-modal-overlay' . esc_attr($panel_open_class) . '" onclick="this.classList.remove(\'show\')">'
@@ -765,7 +769,7 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
     // elsewhere in the app) and a real <form method="get"> underneath,
     // so results are still computed server-side in PHP on submit.
     $html = '<a href="#" class="paintops-tool-card" onclick="document.getElementById(\'paintopsCalcPanel\').classList.add(\'show\'); return false;">'
-        . '<span class="tool-card-title">Use The Paint Calculator</span>'
+        . '<span class="tool-card-title">' . (function_exists('paintops_tool_icon') ? paintops_tool_icon('paint') : '') . 'Paint Calculator</span>'
         . '<span class="tool-card-sub">' . $toolCardSub . '</span>'
         . '</a>'
         . '<div id="paintopsCalcPanel" class="paintops-modal-overlay' . esc_attr($shouldAutoOpen ? ' show' : '') . '" onclick="this.classList.remove(\'show\')">'
@@ -870,10 +874,11 @@ function paintops_render_paint_materials_calculator(array $context = []): string
 
     $html = paintops_calc_modal_open(
         'paintopsMaterialsPanel',
-        'Use The Paint Quantity Calculator',
+        'Paint Quantity Calculator',
         'Gallons/liters needed + material cost',
         'Paint Quantity Calculator',
-        $shouldAutoOpen
+        $shouldAutoOpen,
+        'gallons'
     )
         . '<label style="display:block;margin-top:10px;font-size:13px;">Wall Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="pm_wall_area" type="number" step="any" value="' . esc_attr((string) $wallArea) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Ceiling Area (' . esc_html($areaUnitLower) . ', optional)<input form="paintopsCalcForm" name="pm_ceiling_area" type="number" step="any" value="' . esc_attr((string) $ceilingArea) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
@@ -985,10 +990,11 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
 
     $html = paintops_calc_modal_open(
         'paintopsCabinetPanel',
-        'Use The Cabinet & Trim Calculator',
+        'Cabinet & Trim Calculator',
         'Cabinets, doors &amp; trim priced per unit',
         'Cabinet & Trim Calculator',
-        $shouldAutoOpen
+        $shouldAutoOpen,
+        'cabinet'
     )
         . '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
         . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Cabinets</h3>'
@@ -1106,10 +1112,11 @@ function paintops_render_labor_days_calculator(array $context = []): string {
 
     $html = paintops_calc_modal_open(
         'paintopsLaborPanel',
-        'Use The ' . esc_html($laborWord) . ' Days Calculator',
+        $laborWord . ' Days Calculator',
         'Estimate crew days &amp; ' . esc_html(strtolower($laborWord)) . ' cost from job size',
         esc_html($laborWord) . ' Days & Crew Cost Calculator',
-        $shouldAutoOpen
+        $shouldAutoOpen,
+        'days'
     )
         . '<label style="display:block;margin-top:10px;font-size:13px;">Paintable Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="ld_area" type="number" step="any" value="' . esc_attr((string) $area) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Production Rate (' . esc_html($areaUnitLower) . ' per painter per day)<input form="paintopsCalcForm" name="ld_production_rate" type="number" step="any" value="' . esc_attr((string) $productionRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
@@ -1223,10 +1230,11 @@ function paintops_render_deck_fence_calculator(array $context = []): string {
 
     $html = paintops_calc_modal_open(
         'paintopsDeckFencePanel',
-        'Use The Deck/Fence Staining Calculator',
+        'Deck/Fence Staining Calculator',
         'Deck &amp; fence staining, ' . esc_html($areaUnitLower) . '-based',
         'Deck/Fence Staining Calculator',
-        $shouldAutoOpen
+        $shouldAutoOpen,
+        'deck'
     )
         . '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
         . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Deck</h3>'
@@ -1306,7 +1314,7 @@ function paintops_render_price_list_popup_link(): string {
     ob_start();
     ?>
 <a class="paintops-tool-card" onclick="openPaintopsPriceList()">
-    <span class="tool-card-title">Price List (Reference)</span>
+    <span class="tool-card-title"><?php echo wp_kses(paintops_tool_icon('pricelist'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Price List (Reference)</span>
     <span class="tool-card-sub">Quick lookup while quoting</span>
 </a>
     <?php

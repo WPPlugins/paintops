@@ -166,6 +166,92 @@ function paintops_pipeline_move_targets(string $current_stage): array {
 }
 
 /**
+ * Which pipeline stage a stored row is actually sitting in.
+ *
+ * The board never has to ask, because each column renders its own cards
+ * and passes its own stage down. Anywhere that shows ONE record (the edit
+ * form) has to work it out from the row itself.
+ */
+function paintops_job_current_stage($row): string {
+    if ((int) ($row->not_won ?? 0) === 1) {
+        return 'not_won';
+    }
+    if ((int) ($row->completed ?? 0) === 1) {
+        return 'completed';
+    }
+
+    return ((int) ($row->jobType ?? 1) === 2) ? 'active' : 'quote';
+}
+
+/**
+ * The stage-move buttons as a labeled strip, for a screen showing one
+ * record rather than a board column (Mike 2026-09-20: "no way to change
+ * the status of the job... when editing a job, which should be available
+ * there as well").
+ *
+ * WHY THIS POSTS TO THE SAME HANDLER INSTEAD OF WRITING THE COLUMNS
+ * ITSELF: a stage move is never just an UPDATE. Completing or reopening
+ * sets the completion date, winning a request stamps its estimate
+ * accepted, demoting or losing one clears that stamp, and each move
+ * leaves a notice saying what happened. All of that lives in
+ * paintops_handle_pipeline_action(). A second copy on the edit form would
+ * drift from it the first time one of those rules changed.
+ *
+ * ANY CALLER MUST RUN paintops_handle_pipeline_action() BEFORE IT READS
+ * THE ROW IT PASSES IN HERE, or the screen renders the state the record
+ * was in before the button was pressed.
+ *
+ * Each button is its own <form>, so this must be echoed OUTSIDE any form
+ * the page already has open; nested forms do not work.
+ */
+function paintops_render_stage_move_strip($row): string {
+    if (!$row || !function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
+        return '';
+    }
+
+    $job_id = (int) ($row->id ?? 0);
+    if ($job_id <= 0) {
+        return '';
+    }
+
+    $stage = paintops_job_current_stage($row);
+
+    // A Not Won record has no column on the board at all, so it has no
+    // move buttons there either and the only way back was to know that
+    // "Back to Request" clears the flag. On this screen it is the whole
+    // point: both routes out of Not Won are offered by name.
+    $targets = ($stage === 'not_won')
+        ? ['quote' => 'Reopen as Request', 'active' => 'Mark as Job']
+        : paintops_pipeline_move_targets($stage);
+
+    if (empty($targets)) {
+        return '';
+    }
+
+    $where = [
+        'quote'     => 'This is an open request.',
+        'active'    => 'This is an active job.',
+        'completed' => 'This job is marked completed.',
+        'not_won'   => 'This request is marked Not Won.',
+    ];
+
+    $out  = '<div class="po-stage-strip">';
+    $out .= '<span class="po-stage-strip-now">' . esc_html($where[$stage] ?? '') . '</span>';
+    $out .= '<span class="po-stage-strip-btns">';
+    foreach ($targets as $target => $label) {
+        $out .= '<form method="post" class="po-stage-strip-form">'
+            . paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce', true, false)
+            . '<input type="hidden" name="job_id" value="' . $job_id . '">'
+            . '<input type="hidden" name="target_stage" value="' . esc_attr($target) . '">'
+            . '<button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-secondary">' . esc_html($label) . '</button>'
+            . '</form>';
+    }
+    $out .= '</span></div>';
+
+    return $out;
+}
+
+/**
  * The "View Job" icon: a soft-filled accent circle with a bold north-east
  * arrow. More substantial than a bare arrow glyph, and drawn in currentColor
  * so it inherits the link's accent color. Inline SVG (no external asset).
@@ -503,7 +589,21 @@ function paintops_render_job_pipeline(): string {
      * it here on purpose: two search boxes on one screen was the complaint.
      */
     ?>
-    <div class="cs-financial-box">
+    <?php // NO OUTER CARD AROUND THE BOARD (Mike 2026-09-20: "remove the
+          // main white job board background/container? This adds too many
+          // layers.").
+          //
+          // It used to sit in a .cs-financial-box, which made the screen three
+          // surfaces deep: a white card, holding three tinted columns, each
+          // holding white job cards. The columns already read as a group
+          // because they are a row of equal panels; the card around them was
+          // adding a boundary that carried no information. The rows view has
+          // never had one, and its sections sit straight on the page.
+          //
+          // The "Job Board" label stays and now renders as the plain
+          // .job-form-section label, the same treatment "ACTIVE JOBS" and
+          // "UPCOMING" get in the rows view, so the two views name their
+          // sections the same way. DO NOT PUT A CARD BACK AROUND THIS. ?>
         <div class="job-form-section" style="margin-bottom:12px;">
             <span>Job Board</span>
         </div>
@@ -630,9 +730,22 @@ function paintops_render_job_pipeline(): string {
                     </summary>
                     <?php if (empty($rows)) : ?>
                         <?php // Teaching empty states (Mike 2026-07-23), not "Nothing here". ?>
+                        <?php // The "+ New Request" button that used to sit here
+                              // is gone (Mike 2026-09-20). 1.2.038 put a "New
+                              // Job" button at the top of this same page,
+                              // pointing at the same newJob=1 screen, so this
+                              // was the identical action offered twice within
+                              // one scroll. It was also the UNGATED copy: the
+                              // top button checks paintops_user_can_manage() /
+                              // paintops_user_can_create_job(), this one checked
+                              // nothing, so a crew member who cannot create a
+                              // job was shown a button to create one. Removing
+                              // it fixes both. The row view never had it, which
+                              // is why only the board looked wrong.
+                              // Keep the teaching sentence: all three columns
+                              // say what lands in them (Mike 2026-07-23). ?>
                         <?php if ($stage === 'quote') : ?>
-                            <p style="color:#777;">No open requests.</p>
-                            <p><a class="paintops-btn paintops-btn-primary po-btn-compact" href="<?php echo esc_url(paintops_admin_url(['newJob' => 1])); ?>">+ New Request</a></p>
+                            <p style="color:#777;">No open requests. New requests and quotes start here, and move on once one is won.</p>
                         <?php elseif ($stage === 'active') : ?>
                             <p style="color:#777;">No active jobs yet. Mark a request as Job (or win a quote) and it lands here.</p>
                         <?php else : ?>
@@ -788,7 +901,7 @@ function paintops_render_job_pipeline(): string {
             </div>
         </details>
         <?php endif; ?>
-    </div>
+
     <?php
     return ob_get_clean();
 }

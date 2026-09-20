@@ -146,7 +146,7 @@ function paintops_ics_event_for_job($job, string $site_host): string {
     $cust_name = trim($job->custFirst . ' ' . $job->custLast);
     $label = $is_job ? 'Job' : 'Quote';
 
-    $summary = trim($label . ': ' . trim($category . ' ' . $job->jobTitle));
+    $summary = trim($label . ': ' . paintops_job_display_title($category, $job->jobTitle));
     if ($cust_name !== '') {
         $summary .= ' - ' . $cust_name;
     }

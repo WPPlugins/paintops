@@ -547,7 +547,7 @@ function paintops_render_customer_detail(int $customer_id): string {
                 ?>
                     <tr>
                         <td data-label="Type"><?php echo esc_html($label); ?></td>
-                        <td data-label="Job"><a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $job->id])); ?>"><?php echo esc_html(trim($category . ' ' . $job->jobTitle)); ?></a></td>
+                        <td data-label="Job"><a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $job->id])); ?>"><?php echo esc_html(paintops_job_display_title($category, $job->jobTitle)); ?></a></td>
                         <td data-label="Property"><?php echo esc_html($job_address !== '' ? $job_address : '-'); ?></td>
                         <td data-label="Date"><?php echo wp_kses_post($date); ?></td>
                         <td data-label="Status"><?php echo esc_html($status); ?></td>

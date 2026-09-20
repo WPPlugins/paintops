@@ -46,7 +46,7 @@ if (!$paintops_estimates_is_staff) {
     $worker_can_create_quote = function_exists('paintops_user_can_create_quote') && paintops_user_can_create_quote($worker_gate_job_id);
 
     if (!$worker_can_create_quote || !($worker_wants_create_form || $worker_wants_save)) {
-        echo '<div class="paintops-login-required"><p>You do not have access to this page.</p></div>';
+        echo wp_kses(paintops_permission_denied_box('this quote'), paintops_kses_allowed_html(), paintops_kses_protocols());
         return;
     }
 }
@@ -160,7 +160,16 @@ if ($postAction=='addEstimate'
 	// Exclusions for this specific quote/estimate document, see
 	// paintops_scope_terms()/paintops_scope_situational_clauses() and the
 	// scanner+checklist above the quote editor.
-	$scopeNotes    = sanitize_textarea_field(wp_unslash($_POST['scopeNotes'] ?? ''));
+	// RICH TEXT SINCE 1.2.044, same as estDetails above: the exclusions
+	// box is a contenteditable and posts HTML through the hidden
+	// #scopeNotes textarea. sanitize_textarea_field() strips every tag,
+	// which stored "<p>a</p><p>b</p>" as "ab" with the paragraph break
+	// gone, so the customer read two clauses run together as one
+	// sentence. wp_kses_post keeps formatting and drops scripts and
+	// event handlers. Rows saved before this are plain text and still
+	// render correctly: paintops_exclusions_to_html() detects which
+	// form a value is in.
+	$scopeNotes    = wp_kses_post(wp_unslash($_POST['scopeNotes'] ?? ''));
 	// Collect job data in one place
 	$est_data = [
 		'jobID'            => $jobID,
@@ -407,7 +416,11 @@ if (isset($_GET['editEid'])) {
 	if (function_exists('paintops_scope_situational_clauses')) {
 		foreach (paintops_scope_situational_clauses() as $clause) {
 			if (!empty($clause['default_on']) && !empty($clause['disclaimer'])) {
-				$scope_notes .= ($scope_notes !== '' ? "\n\n" : '') . $clause['disclaimer'];
+				// Appended through the helper so the value stays in ONE
+				// format. A brand-new quote starts as plain text and the
+				// editor converts it on render; the helper keeps appending
+				// correctly once it has become HTML.
+				$scope_notes = paintops_exclusions_append($scope_notes, (string) $clause['disclaimer']);
 			}
 		}
 	}
@@ -545,10 +558,22 @@ if ($reqDays > 0 && !empty($userIds)) {
         // always start at 1 day (see manage-jobs.php, duration isn't
         // known until you've actually scoped the work), so say so and
         // point at where to adjust it if the real job will run longer.
+        // Wording pass (2026-09-20). Three things were wrong with the old
+        // sentence and all three were the kind a reader trips on:
+        //   1. "worker(s)" and "day(s)". The count is known here, so say
+        //      "1 worker" or "3 workers" and let PHP do the plural.
+        //   2. A comma splice joined two unrelated instructions ("adjust
+        //      the labor line below, once it's an accepted Job, set the
+        //      real day count"), which read as one run-on thought.
+        //   3. It said the labor line is BELOW. It is not, and never was:
+        //      the itemize card sits ABOVE Quote Total on this screen.
+        //      Pointing someone the wrong way is worse than not pointing.
+        $po_worker_word = ($reqWorkersCount === 1) ? 'worker' : 'workers';
         if ($reqDays <= 1) {
-            $reqWorkersFormTip = "$laborWord costs are pre-filled for $reqWorkersCount worker(s) @ \${$laborRatePerDay}/day, 1 day. If this job will take longer, adjust the " . strtolower($laborWord) . " line below, once it's an actual accepted Job, set the real day count from Edit Job.";
+            $reqWorkersFormTip = "$laborWord is pre-filled for $reqWorkersCount $po_worker_word at \${$laborRatePerDay} a day, for one day. If the job will run longer, change the " . strtolower($laborWord) . " line in the itemize card above. Once it is an accepted job, set the real day count from Edit Job.";
         } else {
-            $reqWorkersFormTip = "$laborWord costs are pre-filled based on inputs from the job description. Workers: $reqWorkersCount @ \${$laborRatePerDay} for $reqDays day(s).";
+            $po_day_word = ($reqDays === 1) ? 'day' : 'days';
+            $reqWorkersFormTip = "$laborWord is pre-filled from the job: $reqWorkersCount $po_worker_word at \${$laborRatePerDay} a day, for $reqDays $po_day_word.";
         }
     }
 }
@@ -628,9 +653,11 @@ if ($getAction === 'create' && !isset($_GET['editEid'])) {
                 if (empty($paintops_cf_clause['default_on']) || $paintops_cf_disc === '') {
                     continue;
                 }
-                if (strpos($scope_notes, $paintops_cf_disc) === false
-                    && strpos(stripslashes($scope_notes), $paintops_cf_disc) === false) {
-                    $scope_notes .= ($scope_notes !== '' ? "\n\n" : '') . $paintops_cf_disc;
+                // Carried forward from the previous quote, which may be
+                // plain text or HTML depending on when it was saved. Both
+                // the check and the append are format-aware.
+                if (!paintops_exclusions_contains($scope_notes, $paintops_cf_disc)) {
+                    $scope_notes = paintops_exclusions_append($scope_notes, $paintops_cf_disc);
                 }
             }
         }
@@ -771,13 +798,22 @@ $paintops_is_edit = (isset($getEditId) && $getEditId);
 // New quotes only, not a revision: on an edit the quote already exists and
 // the figure is noise. Its own gate is paintops_user_can_view_financials(),
 // and it renders nothing on a site that has never quoted anything.
-if (!$paintops_is_edit && function_exists('paintops_render_quote_stats_teaser')) {
-    echo wp_kses(paintops_render_quote_stats_teaser(), paintops_kses_allowed_html(), paintops_kses_protocols());
-}
+// The acceptance-rate teaser used to render here (Mike 2026-09-20 moved it
+// to the Business page, above Outstanding Balances, reversing his own
+// earlier ask to put it on quotes). An all-time rate is a fact about the
+// business, not about the quote being written, and above a half-written
+// quote it was a number you could not act on. See the Request Performance
+// accordion in business.php. paintops_render_quote_stats_teaser() is left
+// in place, unused by this screen, in case a one-line version is wanted
+// somewhere a full card will not fit.
 ?>
-<?php if (!empty($paintops_carried_forward_quote)): ?>
-<div class="paintops-notice is-success" style="margin-top:8px;">Prefilled from this job's most recent quote so you can adjust it. Saving creates a new quote and leaves the previous one intact.</div>
-<?php endif; ?>
+<?php // The "Prefilled from this job's most recent quote" notice used to be
+// a full-width green banner here (Mike 2026-09-20 moved it). It is a one-time
+// explanation of why the Description of Work already has words in it, so it
+// now rides as a tooltip on that field's own label, where the question
+// actually occurs to you. A banner at the top of the screen answers a
+// question you have not asked yet and then takes a line of the page forever.
+// The text is unchanged; see the "Description of Work" label below. ?>
 
 <?php
 // Anchor <form> for every calculator's fields/buttons (see
@@ -805,10 +841,58 @@ if (!$paintops_is_edit && function_exists('paintops_render_quote_stats_teaser'))
 // 2026-07).
 paintops_enqueue_style('estimates-quote-form');
 ?>
+<?php
+// QUOTE TOOLS, ONE DRAWER (Mike 2026-09-20). Google Earth, the Price List
+// and this category's calculators are all the same kind of thing: a
+// reference you open while pricing, none of them part of the quote you are
+// filling in. They used to be two separate loose rows of links half a page
+// apart, which read as page furniture in both places.
+//
+// The calculators MOVED UP HERE from just above the itemize card, reversing
+// a 2026-07 placement whose stated reason was that after Calculate reloads
+// the page, the itemize card the numbers land in is right there rather than
+// a long scroll away. THAT CONCERN IS REAL AND IS NOW SOLVED PROPERLY, in
+// behavior rather than in placement: "Add These Numbers to Quote" opens the
+// itemize card and scrolls it into view (see trade-calc-add-to-quote.js).
+// DO NOT MOVE THE CALCULATORS BACK DOWN WITHOUT REMOVING THAT SCROLL, and
+// do not remove that scroll while they live up here.
+//
+// Open by default when there is no Earth link, because then the drawer is
+// carrying a warning about a missing API key that nobody would go looking
+// for behind a closed summary.
+// OPEN WHEN A CALCULATOR IS REOPENING ITSELF (Mike 2026-09-20: after
+// Calculate "it is hidden in the current show/hide div").
+//
+// THIS IS A BUG THE DRAWER CREATED IN 1.2.039 AND IT IS WORTH UNDERSTANDING.
+// Clicking Calculate reloads the page with calc_active_panel= set, and that
+// calculator's modal re-renders carrying .show so it reopens where you left
+// it. The modal markup lives INSIDE this <details>. A closed <details> hides
+// its contents outright, so the modal was being told to show inside a box
+// that was not rendering: the numbers were computed, the panel was flagged
+// open, and nothing appeared. The drawer has to be open for the modal to
+// exist at all.
+//
+// Fixed by opening the drawer rather than by refusing to let it close.
+// Mike suggested disallowing close; a section you cannot shut is worse than
+// one that opens itself when it has something to show you, and it would
+// take the drawer away from everyone who is not mid-calculation.
+// paintops-quote-tools-open.js is the belt to this braces: it forces the
+// drawer open if it ever finds a shown modal inside a closed one.
+$po_tools_open = ($earthUrl === '')
+    || (function_exists('paintops_calc_active_panel') && paintops_calc_active_panel() !== '');
+$po_tools_count = 2 + ($extraTools !== '' ? substr_count($extraTools, 'class="paintops-tool-card') : 0);
+?>
+<details class="po-quote-tools"<?php echo $po_tools_open ? ' open' : ''; ?>>
+  <summary>
+    <span class="po-quote-tools-title">Quote Tools</span>
+    <span class="po-quote-tools-sub">measuring, price list<?php echo $extraTools !== '' ? ' and calculators' : ''; ?></span>
+  </summary>
+  <div class="po-quote-tools-body">
+<?php paintops_enqueue_script('quote-tools-open'); ?>
 <div class="paintops-tool-cards">
     <?php if ($earthUrl !== '') : ?>
     <a class="paintops-tool-card" href="<?php echo esc_url($earthUrl); ?>" target="_blank" rel="noopener noreferrer">
-        <span class="tool-card-title">Measure Perimeter &amp; Calculate True Exterior SF <?php echo wp_kses(paintops_create_link_arrow(14, '#2563eb', '6px', '6px'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+        <span class="tool-card-title"><?php echo wp_kses(paintops_tool_icon('measure'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Measure Perimeter &amp; True Exterior SF <?php echo wp_kses(paintops_create_link_arrow(14, '#2563eb', '6px', '6px'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
         <span class="tool-card-sub">Google Earth - <?php echo esc_html($custServiceAddress); ?></span>
     </a>
     <?php else :
@@ -821,10 +905,25 @@ paintops_enqueue_style('estimates-quote-form');
         $paintopsMapsKeyMissing = !function_exists('paintops_maps_api_key') || paintops_maps_api_key() === '';
     ?>
     <div class="paintops-tool-card" style="cursor:default;">
-        <span class="tool-card-title" style="color:var(--po-text-muted,#777);">Measure Perimeter &amp; Calculate True Exterior SF</span>
-        <span class="tool-card-sub" style="color:#b00;"><?php echo wp_kses($paintopsMapsKeyMissing
-            ? 'Needs a Google Maps API key to open this address in Google Earth. <a href="' . esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')) . '">Add one in PaintClarity &gt; Settings</a>.'
-            : 'Could not locate this address on the map. Double-check the service address on this job.', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+        <span class="tool-card-title" style="color:var(--po-text-muted,#777);"><?php echo wp_kses(paintops_tool_icon('measure'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>Measure Perimeter &amp; True Exterior SF</span>
+        <?php
+        // THE "ADD ONE IN SETTINGS" LINK IS ADMIN ONLY (2026-09-20 painter
+        // audit). This screen is reachable by a Painter/Helper who has the
+        // "Can create quotes" permission, and that role holds nothing but
+        // 'read', so the link handed them a WordPress permission error on a
+        // page they could never fix. Anyone who cannot open Settings gets
+        // told who can instead. Same wording pattern as My Hours: when the
+        // answer is not theirs to change, point at the office.
+        $paintopsCanOpenSettings = current_user_can('manage_options');
+        if ($paintopsMapsKeyMissing && $paintopsCanOpenSettings) {
+            $paintopsMapsNote = 'Needs a Google Maps API key to open this address in Google Earth. <a href="' . esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')) . '">Add one in PaintClarity &gt; Settings</a>.';
+        } elseif ($paintopsMapsKeyMissing) {
+            $paintopsMapsNote = 'Needs a Google Maps API key to open this address in Google Earth. Ask the office to add one.';
+        } else {
+            $paintopsMapsNote = 'Could not locate this address on the map. Double-check the service address on this job.';
+        }
+        ?>
+        <span class="tool-card-sub" style="color:#b00;"><?php echo wp_kses($paintopsMapsNote, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
     </div>
     <?php endif; ?>
     <?php echo wp_kses(function_exists('paintops_render_price_list_popup_link') ? paintops_render_price_list_popup_link() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
@@ -832,7 +931,15 @@ paintops_enqueue_style('estimates-quote-form');
     // Description of Work label instead of here, it's the exact field
     // the tool reads context from and writes its result into, so it
     // belongs right next to it rather than disconnected from it up here. ?>
+    <?php // The category's calculators join the same row. Each one is a
+    // link that opens its own modal, so where the markup sits on the page
+    // is presentational only; the modals are fixed overlays and every
+    // control inside them carries form="paintopsCalcForm", which is
+    // declared just above this block. ?>
+    <?php if ($extraTools !== '') { echo wp_kses($extraTools, paintops_kses_allowed_html(), paintops_kses_protocols()); } ?>
 </div>
+  </div>
+</details>
 
 <?php if (function_exists('paintops_pro_active') && paintops_pro_active()) :
     $openai_ready = function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
@@ -952,6 +1059,69 @@ $paintops_binding_note = 'This ' . strtolower($recordWord) . " is a firm, bindin
     <input type="text" id="quoteTitle" name="quoteTitle" placeholder="" value="<?php echo esc_attr($placeHolderT); ?>">
 </div>
 
+<?php // The Scope wording helper used to render here, above the Description
+// of Work. It moved DOWN to sit directly above Exclusions (Mike 2026-09-20),
+// so the two wording libraries stand together: one lists what IS included,
+// the other what is not, and both draw from the same admin library.
+//
+// THE TRADE, RECORDED BECAUSE IT IS REAL: the helper writes its lines INTO
+// the Description of Work, so the control now sits BELOW the field it fills
+// and a tick changes text you have scrolled past. Mike chose this with that
+// cost stated. It is mitigated by the confirmation line the helper prints
+// when it inserts; if that line is ever removed, this placement gets worse,
+// not just plainer. ?>
+
+<?php
+// THE PHOTO ESTIMATOR SITS ABOVE THE DESCRIPTION (Mike 2026-09-19). It used
+// to live in the collapsed "AI Tools" drawer BELOW the editor, alongside the
+// feedback and rewrite buttons. That was backwards: those tools read what you
+// have already written, while this one WRITES the description for you. Having
+// it below meant scrolling past the empty field you were trying to fill, and
+// its own guidance was out of sight while you typed.
+//
+// The scope tools stayed where they were. Only the estimator moved.
+$po_ai_photo_ok = function_exists('paintops_pro_active') && paintops_pro_active();
+$po_ai_scope_ok = function_exists('paintops_render_ai_scope_tools') && function_exists('paintops_is_pro') && paintops_is_pro() && function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
+if ($po_ai_photo_ok) : ?>
+    <?php // estimates-ai-box-mover moves #aiPhotoEstimate to sit directly
+          // under this link, wherever the link happens to be, so relocating
+          // the link is all it takes to relocate the panel. ?>
+    <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 14px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
+    <?php paintops_enqueue_script('estimates-ai-box-mover'); ?>
+<?php endif; ?>
+
+    <label for="estDetails"><?php echo esc_attr(($recordWord === 'Bid') ? 'Inclusions' : 'Description of Work'); ?><?php
+    // Only when this quote WAS prefilled. On a blank quote there is nothing
+    // to explain and the icon would be a question with no question.
+    if (!empty($paintops_carried_forward_quote)) {
+        echo wp_kses(paintops_tooltip(
+            "Prefilled from this job's most recent quote so you can adjust it. Saving creates a new quote and leaves the previous one intact.",
+            '',
+            'Prefilled'
+        ), paintops_kses_allowed_html(), paintops_kses_protocols());
+    }
+    ?></label>
+
+	<?php // fillTextareaFromSelect(), formatText(), and syncEditor() ship
+	// in estimates-quote-form.js, enqueued above. ?>
+
+<?php // ONE CONTROL: TOOLBAR, STANDARD LINES, TEXT BOX (Mike 2026-09-20).
+// The shell owns the border now; the toolbar and the editor box each drop
+// their own, so the three parts read as one field rather than three
+// stacked boxes. Styles are in estimates-quote-form.css. ?>
+<div class="po-editor-shell">
+	  <div class="editor-toolbar">
+    <button type="button" onclick="formatText('bold')" title="Bold"><b>B</b></button>
+    <button type="button" onclick="formatText('italic')" title="Italic"><i>I</i></button>
+    <button type="button" onclick="formatText('underline')" title="Underline"><u>U</u></button>
+    <span class="editor-toolbar-sep"></span>
+    <button type="button" onclick="formatText('insertUnorderedList')" title="Bulleted list">&bull;&nbsp;List</button>
+    <button type="button" onclick="formatText('insertOrderedList')" title="Numbered list">1.&nbsp;List</button>
+    <span class="editor-toolbar-sep"></span>
+    <button type="button" onclick="formatText('insertHorizontalRule')" title="Insert divider">&mdash;</button>
+    <button type="button" onclick="formatText('removeFormat')" title="Clear formatting">Tx</button>
+  </div>
+
 <?php
 // Scope wording helper: an optional, per-category checklist (see
 // paintops_normalize_job_category() / Business Settings > Job Categories >
@@ -991,10 +1161,14 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
     : '';
 ?>
 <?php if (!empty($scope_components_list)) : ?>
-<details class="paintops-scope-helper" style="margin:0 0 16px;border:1px solid var(--po-card-border,#ddd);border-radius:6px;background:var(--po-tile-bg,#fafbfc);">
-    <summary style="cursor:pointer;padding:10px 14px;font-size:13px;color:var(--po-text,#444);"><strong>Scope wording helper</strong> <span style="color:var(--po-text-muted,#777);">- auto-insert standard lines into the Description of Work (<?php echo count($scope_components_list); ?> available<?php echo wp_kses($scope_helper_area !== '' ? ', ' . esc_html($scope_helper_area) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>)</span></summary>
-    <div style="padding:4px 14px 14px;">
-        <p class="description" style="margin:0 0 10px;">Standard wording for <?php echo esc_html($category['name'] !== '' ? $category['name'] : 'this category'); ?>. Tick to insert into the description below, untick to remove. Lines already in the description are pre-ticked.</p>
+<details class="paintops-scope-helper po-scope-tool">
+    <summary class="po-scope-tool-sum">
+      <span class="po-scope-tool-twisty" aria-hidden="true"></span>
+      <span class="po-scope-tool-lab">Standard lines</span>
+      <span class="po-scope-tool-meta"><?php echo esc_html((string) count($scope_components_list)); ?> for <?php echo esc_html($category['name'] !== '' ? $category['name'] : 'this category'); ?><?php echo wp_kses($scope_helper_area !== '' ? ', ' . esc_html($scope_helper_area) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+    </summary>
+    <div class="po-scope-tool-body">
+        <p class="description" style="margin:0 0 10px;">Standard wording for <?php echo esc_html($category['name'] !== '' ? $category['name'] : 'this category'); ?>. Tick to insert it into the box below, untick to take it back out. Lines already in the description are pre-ticked.</p>
         <div class="paintops-situational-grid">
             <?php foreach ($scope_components_list as $comp_id => $comp) :
                 $comp_text = $comp['text'] ?? '';
@@ -1010,46 +1184,13 @@ $scope_helper_area = ($job_scope_interior || $job_scope_exterior)
             </label>
             <?php endforeach; ?>
         </div>
+        <?php // Filled by estimates-scope-tools.js on every tick. The helper
+        // sits below the field it writes into now, so this line is the only
+        // evidence a tick did anything. ?>
+        <p class="po-scope-echo" id="scopeHelperEcho" hidden aria-live="polite"></p>
     </div>
 </details>
 <?php endif; ?>
-
-<?php
-// THE PHOTO ESTIMATOR SITS ABOVE THE DESCRIPTION (Mike 2026-09-19). It used
-// to live in the collapsed "AI Tools" drawer BELOW the editor, alongside the
-// feedback and rewrite buttons. That was backwards: those tools read what you
-// have already written, while this one WRITES the description for you. Having
-// it below meant scrolling past the empty field you were trying to fill, and
-// its own guidance was out of sight while you typed.
-//
-// The scope tools stayed where they were. Only the estimator moved.
-$po_ai_photo_ok = function_exists('paintops_pro_active') && paintops_pro_active();
-$po_ai_scope_ok = function_exists('paintops_render_ai_scope_tools') && function_exists('paintops_is_pro') && paintops_is_pro() && function_exists('paintops_openai_is_configured') && paintops_openai_is_configured();
-if ($po_ai_photo_ok) : ?>
-    <?php // estimates-ai-box-mover moves #aiPhotoEstimate to sit directly
-          // under this link, wherever the link happens to be, so relocating
-          // the link is all it takes to relocate the panel. ?>
-    <a id="aiPhotoEstimateToggle" style="display:inline-flex;align-items:center;gap:6px;margin:2px 0 10px;font-size:13px;color:#2563eb;cursor:pointer;text-decoration:none;" onclick="toggleSection('aiPhotoEstimate')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M2.5 9A2.5 2.5 0 0 1 5 6.5h1.5l.85-1.35A1 1 0 0 1 8.2 4.7h3.6a1 1 0 0 1 .85.45L13.5 6.5H15A2.5 2.5 0 0 1 17.5 9v6A2.5 2.5 0 0 1 15 17.5H5A2.5 2.5 0 0 1 2.5 15V9Z" fill="currentColor" opacity="0.12" stroke="currentColor" stroke-width="1.4"/><circle cx="10" cy="11.8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M19 3.5l.62 1.63 1.63.62-1.63.62L19 8l-.62-1.63L16.75 5.75l1.63-.62L19 3.5Z" fill="currentColor"/></svg><span><span style="font-weight:600;text-decoration:underline;">AI Job Photo Estimator</span> <span style="color:#6b7280;font-weight:400;">dimensions, gallons &amp; supplies from a photo</span> &rarr;</span></a>
-    <?php paintops_enqueue_script('estimates-ai-box-mover'); ?>
-<?php endif; ?>
-
-    <label for="estDetails"><?php echo esc_attr(($recordWord === 'Bid') ? 'Inclusions' : 'Description of Work'); ?></label>
-
-	<?php // fillTextareaFromSelect(), formatText(), and syncEditor() ship
-	// in estimates-quote-form.js, enqueued above. ?>
-
-<?php // Editor toolbar/box styles merged into estimates-quote-form.css (enqueued above). ?>
-	  <div class="editor-toolbar">
-    <button type="button" onclick="formatText('bold')" title="Bold"><b>B</b></button>
-    <button type="button" onclick="formatText('italic')" title="Italic"><i>I</i></button>
-    <button type="button" onclick="formatText('underline')" title="Underline"><u>U</u></button>
-    <span class="editor-toolbar-sep"></span>
-    <button type="button" onclick="formatText('insertUnorderedList')" title="Bulleted list">&bull;&nbsp;List</button>
-    <button type="button" onclick="formatText('insertOrderedList')" title="Numbered list">1.&nbsp;List</button>
-    <span class="editor-toolbar-sep"></span>
-    <button type="button" onclick="formatText('insertHorizontalRule')" title="Insert divider">&mdash;</button>
-    <button type="button" onclick="formatText('removeFormat')" title="Clear formatting">Tx</button>
-  </div>
 
   <div id="quoteEditor" class="editor-box" contenteditable="true">
     <?php
@@ -1061,6 +1202,7 @@ if ($po_ai_photo_ok) : ?>
     echo wp_kses_post(stripslashes($jobDesc));
     ?>
   </div>
+</div>
 <?php // AI Tools (Mike 2026-09-10): the Photo Estimator and the
 // feedback / rewrite / materials buttons used to sit loose above and below
 // the Description of Work; consolidated here into one collapsed "AI Tools"
@@ -1106,20 +1248,90 @@ if ($po_ai_scope_ok) : ?>
 $scope_terms_list = function_exists('paintops_scope_terms') ? paintops_scope_terms() : [];
 $scope_situational_list = function_exists('paintops_scope_situational_clauses') ? paintops_scope_situational_clauses() : [];
 ?>
-<label for="scopeNotes">Exclusions (Optional. Printed on this quote so the customer sees the boundary of the work up front.)</label>
-<div id="scopeSuggestions" class="hidden-box" style="max-height:none;overflow:visible;"></div>
-<textarea id="scopeNotes" name="scopeNotes" rows="5" placeholder="i.e. Caulking limited to wall-to-trim joints; does not include baseboard-to-floor gaps."><?php echo esc_textarea(stripslashes($scope_notes)); ?></textarea>
+<?php // ONE EXCLUSIONS SECTION, CLAUSES FIRST (Mike 2026-09-20: "can be
+// above the textbox it applies to, and look like it's part of that section
+// more distinctively").
+//
+// The chips WRITE INTO the textarea below them; ticking one appends its
+// disclaimer, unticking removes it. Sitting underneath the box they fed,
+// with nothing tying them to it, they read as a separate afterthought
+// checklist and the cause-and-effect was invisible. They are an INPUT to
+// the field, so they now come before it, inside one bordered section that
+// says so. Same markup, same JS, same ids: only the order and the wrapper
+// changed. ?>
+<?php // The Scope wording helper is no longer a section of its own. It
+// lives INSIDE the Description of Work control, between that field's
+// formatting toolbar and its text box (Mike 2026-09-20: "neither above nor
+// below feels right. Living as a form control would tie it in perfectly").
+// He is right, and this is the third placement: above the editor, then
+// down here beside Exclusions, and now neither, because the answer was
+// never a position on the page. It writes into that field, so it belongs
+// to that field, the way a toolbar belongs to the box it formats. ?>
+
+<section class="po-excl">
+  <div class="po-excl-head">
+    <h3 class="po-excl-title">Exclusions</h3>
+    <p class="po-excl-note">Optional. Printed on this quote so the customer sees the boundary of the work up front.</p>
+  </div>
+
+  <label class="po-excl-label" for="scopeNotesEditor">What this quote does not cover</label>
+  <div id="scopeSuggestions" class="hidden-box" style="max-height:none;overflow:visible;"></div>
+
+<?php // SAME SHAPE AS THE DESCRIPTION OF WORK (Mike 2026-09-20): one
+// bordered control holding a formatting toolbar, the clause chips, and the
+// text. The clauses write into this field, so they belong to it, the same
+// reasoning that moved the Scope wording helper inside the editor above.
+//
+// THE FIELD IS NOW RICH TEXT AND THAT IS A STORAGE CHANGE. It was a plain
+// textarea printed with nl2br(esc_html()) everywhere, so HTML would have
+// been shown to the customer as literal angle brackets. Every read now goes
+// through paintops_exclusions_to_html() / _to_text() / _contains(), which
+// handle plain text saved before this release and HTML saved after it. See
+// the block comment on those functions in paintops.php before touching any
+// of this. ?>
+<div class="po-editor-shell">
+  <div class="editor-toolbar">
+    <?php // Same commands as the description's toolbar, aimed explicitly at
+    // this editor rather than relying on focus, so a click that steals focus
+    // cannot format the wrong box. ?>
+    <button type="button" onclick="formatText('bold', null, 'scopeNotesEditor')" title="Bold"><b>B</b></button>
+    <button type="button" onclick="formatText('italic', null, 'scopeNotesEditor')" title="Italic"><i>I</i></button>
+    <button type="button" onclick="formatText('underline', null, 'scopeNotesEditor')" title="Underline"><u>U</u></button>
+    <span class="editor-toolbar-sep"></span>
+    <button type="button" onclick="formatText('insertUnorderedList', null, 'scopeNotesEditor')" title="Bulleted list">&bull;&nbsp;List</button>
+    <button type="button" onclick="formatText('insertOrderedList', null, 'scopeNotesEditor')" title="Numbered list">1.&nbsp;List</button>
+    <span class="editor-toolbar-sep"></span>
+    <button type="button" onclick="formatText('insertHorizontalRule', null, 'scopeNotesEditor')" title="Insert divider">&mdash;</button>
+    <button type="button" onclick="formatText('removeFormat', null, 'scopeNotesEditor')" title="Clear formatting">Tx</button>
+  </div>
 
 <?php if (!empty($scope_situational_list)) : ?>
-<div style="margin-top:14px;">
-    <p class="description" style="margin-bottom:8px;">Situational clauses (check any that apply to this quote):</p>
+<?php
+// Folded by default, like Standard lines on the description. That is where
+// the page height Mike wanted back comes from: eight chips open on every
+// quote whether or not any apply.
+$po_sit_on = 0;
+foreach ($scope_situational_list as $po_sit_probe) {
+    $po_sit_d = (string) ($po_sit_probe['disclaimer'] ?? '');
+    if ($po_sit_d !== '' && paintops_exclusions_contains($scope_notes, $po_sit_d)) { $po_sit_on++; }
+}
+?>
+<details class="po-scope-tool po-excl-tool"<?php echo $po_sit_on > 0 ? ' open' : ''; ?>>
+  <summary class="po-scope-tool-sum">
+    <span class="po-scope-tool-twisty" aria-hidden="true"></span>
+    <span class="po-scope-tool-lab">Situational clauses</span>
+    <span class="po-scope-tool-meta"><?php echo esc_html((string) count($scope_situational_list)); ?> available<?php echo $po_sit_on > 0 ? esc_html(', ' . $po_sit_on . ' in use') : ''; ?></span>
+  </summary>
+  <div class="po-scope-tool-body">
+    <p class="po-excl-clauses-lede">Tick anything that applies and the wording is added below. Untick it to take it back out.</p>
     <div class="paintops-situational-grid">
         <?php foreach ($scope_situational_list as $sit_id => $sit) :
             $sit_disclaimer = $sit['disclaimer'] ?? '';
-            // Probe the unslashed form too (parity with the scope
-            // component chips' 2026-07-22 fix): a DB-loaded scope_notes
-            // holding escaped apostrophes must still pre-tick its chip.
-            $already_included = ($sit_disclaimer !== '' && (strpos($scope_notes, $sit_disclaimer) !== false || strpos(stripslashes($scope_notes), $sit_disclaimer) !== false));
+            // paintops_exclusions_contains() compares on the TEXT of the
+            // value, so a chip pre-ticks whether its wording was saved as
+            // plain text, wrapped in tags, or carrying encoded apostrophes.
+            // The old raw strpos pair failed on all three.
+            $already_included = ($sit_disclaimer !== '' && paintops_exclusions_contains($scope_notes, $sit_disclaimer));
         ?>
         <label class="paintops-situational-chip<?php echo esc_attr($already_included ? ' checked' : ''); ?>">
             <input type="checkbox" class="scope-situational-check" data-disclaimer="<?php echo esc_attr($sit_disclaimer); ?>" <?php checked($already_included); ?>>
@@ -1127,7 +1339,8 @@ $scope_situational_list = function_exists('paintops_scope_situational_clauses') 
         </label>
         <?php endforeach; ?>
     </div>
-</div>
+  </div>
+</details>
 <?php
 // Chip grid styles + the checked-class toggler, converted to assets
 // (wp.org enqueue conversion 2026-07).
@@ -1135,6 +1348,15 @@ paintops_enqueue_style('estimates-situational-chips');
 paintops_enqueue_script('estimates-situational-chips');
 ?>
 <?php endif; ?>
+
+  <div id="scopeNotesEditor" class="editor-box editor-box-excl" contenteditable="true" data-placeholder="i.e. Caulking limited to wall-to-trim joints; does not include baseboard-to-floor gaps."><?php
+  echo wp_kses_post(paintops_exclusions_to_html((string) $scope_notes));
+  ?></div>
+</div>
+<?php // The real posted field. syncEditor() copies the editor's HTML in on
+// submit, exactly as #estDetails works for the description. ?>
+<textarea id="scopeNotes" name="scopeNotes" style="display:none;"></textarea>
+</section>
 
 <?php
 // Exclusions scanner + chip wiring lives in
@@ -1148,39 +1370,61 @@ paintops_enqueue_script(
 );
 ?>
 
-<?php if ($extraTools !== '') : ?>
-<!-- Calculators live here (right above the itemize card, not up with
-     Google Earth/Price List near the top) specifically so that after
-     clicking Calculate, which reloads the page and reopens this same
-     calculator's modal, the itemize card each one feeds via "Add
-     These Numbers to Quote" is right there, not a long scroll away. New
-     users especially were losing track of where a calculator's numbers
-     actually went. -->
-<div class="paintops-tool-cards" style="margin-top:0;">
-    <?php echo wp_kses($extraTools, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-</div>
-<?php endif; ?>
+<?php // The calculators used to render here. They are in the Quote Tools
+// drawer at the top of the screen now, alongside Google Earth and the
+// Price List, because all three are references you open while pricing.
+// The reason they were parked here, keeping the itemize card within
+// reach of a Calculate, is handled by the scroll in
+// trade-calc-add-to-quote.js. See the long note at the drawer. ?>
 
-<?php // Checkbox + bold question on ONE flex line, centered against each
-      // other, with the muted description as its own indented line below
-      // (was: checkbox floating at flex-start beside a two-line label,
-      // which left it hanging above the text, Mike 2026-07-22). ?>
-<div style="margin:24px 0 18px;">
-    <label for="showItemized" style="display:flex;align-items:center;gap:10px;margin:0;cursor:pointer;">
-        <input type="checkbox" name="showItemized" id="showItemized" value="1"<?php echo esc_attr(!empty($show_itemized) ? ' checked' : ''); ?>>
-        <strong>Show an itemized price breakdown to the customer?</strong>
-    </label>
-    <span style="display:block;color:#777;font-size:13px;margin:4px 0 0 32px;">Most quotes just show one total - check this only if the customer specifically asked to see <?php echo esc_html(strtolower($laborWord)); ?>/material costs broken out.</span>
-</div>
-
-<?php // Itemize-card styles merged into estimates-quote-form.css (enqueued above). ?>
-<div class="paintops-itemize-card">
-    <div class="paintops-itemize-card-header" onclick="toggleSection('quote1')">
-        <strong>Click to Itemize Expenses</strong> <span style="color:#777;">and/or Provide a Total Below</span>
+<?php // Itemize-card styles merged into estimates-quote-form.css (enqueued above).
+//
+// THE "show an itemized breakdown" CHECKBOX LIVES INSIDE THIS CARD
+// (Mike 2026-09-20). It used to float on the page background between the
+// calculators and the card, belonging to neither, which made it read as a
+// question about the whole quote rather than about these very lines. It is
+// one decision about one thing: these itemized lines, and whether the
+// customer sees them broken out or as a single total. So it sits in the
+// card, under the header and above the lines it governs, and it stays
+// visible whether the card is open or shut because it is still the answer
+// to "what will the customer see" either way.
+//
+// It is NOT inside #quote1: collapsing the line editor must not hide a
+// setting that changes what gets sent. ?>
+<div class="paintops-itemize-card<?php echo !empty($show_itemized) ? ' is-open' : ''; ?>">
+    <?php // The header is a button in behavior but was plain text in
+    // appearance, so nothing said it could be opened except the word
+    // "Click". Given a twisty and a hover, the word is no longer doing
+    // that job alone and the label can say what the section IS. ?>
+    <div class="paintops-itemize-card-header" onclick="toggleSection('quote1'); this.parentElement.classList.toggle('is-open');" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+        <span class="po-itemize-twisty" aria-hidden="true"></span>
+        <span><strong>Itemize expenses</strong> <span class="po-itemize-head-sub">or just give a total below</span></span>
     </div>
 
-    <?php // Always collapsed on page load (Mike 2026-08-31); the header click or a calculator Add to Quote opens it. ?>
-    <div id="quote1" style="display:none;margin-top:14px;">
+    <?php
+    // Collapsed on page load (Mike 2026-08-31); the header click or a
+    // calculator's Add to Quote opens it.
+    //
+    // EXCEPT when "show itemized" is already ticked. The checkbox now lives
+    // INSIDE this panel (Mike 2026-09-20: "move the checkbox into the hidden
+    // div. Show when it is clicked to be itemized"), which reverses the
+    // 1.2.039 placement and its stated reason, that collapsing the line
+    // editor must not hide a setting which changes what the customer is
+    // sent. HIS LAYOUT IS RIGHT AND THAT RISK IS STILL REAL, so it is
+    // handled rather than argued: a quote that already has the box ticked
+    // opens the panel, so the setting is never both on and out of sight.
+    // DO NOT REMOVE THIS CONDITION WHILE THE CHECKBOX LIVES IN HERE.
+    $po_itemize_open = !empty($show_itemized);
+    ?>
+    <div id="quote1" style="<?php echo $po_itemize_open ? '' : 'display:none;'; ?>margin-top:14px;">
+        <div class="po-itemize-show">
+            <label for="showItemized" class="po-itemize-show-label">
+                <input type="checkbox" name="showItemized" id="showItemized" value="1"<?php echo esc_attr(!empty($show_itemized) ? ' checked' : ''); ?>>
+                <span>Show an itemized price breakdown to the customer?</span>
+            </label>
+            <span class="po-itemize-show-note">Most quotes just show one total. Check this only if the customer specifically asked to see <?php echo esc_html(strtolower($laborWord)); ?>/material costs broken out.</span>
+        </div>
+
 		<div class="addr-row">
 			<div>
 			<label for="supplyDesc1">[1] Total <?php echo esc_html($laborWord); ?> Description</label>
@@ -1346,8 +1590,37 @@ if (count($po_ups_rows) < $po_ups_max) {
 }
 $po_ups_sym = paintops_currency_symbol();
 ?>
-<div class="po-quote-upsells">
-  <label class="po-ups-head">Optional add-ons <span>(shown to the customer as tick boxes when they accept)</span></label>
+<?php
+// AN ACCORDION (Mike 2026-09-20). Most quotes have no add-ons, and the
+// section was three fields, a paragraph and two buttons sitting open at the
+// foot of every quote whether or not anyone ever used it.
+//
+// OPEN WHEN THERE IS SOMETHING IN IT, and that test is the whole point: a
+// folded section that is hiding real add-ons is worse than no folding, and
+// an accepted add-on is money the customer has already agreed to. So any
+// saved row opens it. $po_ups_rows always holds at least one blank row (see
+// the seed above), so "has content" means a row with a title, not a row.
+$po_ups_has_content = false;
+foreach ($po_ups_rows as $po_ups_probe) {
+    if (trim((string) ($po_ups_probe['title'] ?? '')) !== '' || (int) ($po_ups_probe['accepted'] ?? 0) === 1) {
+        $po_ups_has_content = true;
+        break;
+    }
+}
+$po_ups_count = 0;
+foreach ($po_ups_rows as $po_ups_probe) {
+    if (trim((string) ($po_ups_probe['title'] ?? '')) !== '') { $po_ups_count++; }
+}
+?>
+<details class="po-quote-upsells po-ups-acc"<?php echo $po_ups_has_content ? ' open' : ''; ?>>
+  <summary class="po-ups-summary">
+    <span class="po-ups-twisty" aria-hidden="true"></span>
+    <span class="po-ups-head">Optional add-ons <span>(shown to the customer as tick boxes when they accept)</span></span>
+    <?php if ($po_ups_count > 0) : ?>
+    <span class="po-ups-count"><?php echo esc_html((string) $po_ups_count); ?></span>
+    <?php endif; ?>
+  </summary>
+  <div class="po-ups-body">
   <p class="po-quote-note" style="margin:2px 0 10px;">Use these for work the customer has not committed to. Quote the living room and kitchen above, then offer the bedrooms here. Nothing is added to the total unless they tick it.</p>
   <div id="po-ups-list">
   <?php foreach ($po_ups_rows as $po_ups_i => $po_ups_row) : ?>
@@ -1375,7 +1648,8 @@ $po_ups_sym = paintops_currency_symbol();
   </div>
   <p><button type="button" class="button" id="po-ups-add">+ Add another option</button></p>
   <p class="po-quote-note" style="margin:0;">"Your cost" is what the add-on costs you to do, the same basis as the cost lines above. It is never shown to the customer; it is what keeps profit right if they buy it. An accepted add-on is locked here so a later edit cannot reprice something already signed for.</p>
-</div>
+  </div>
+</details>
 <?php
 // Cost prefill and the repeatable row live in one small script, enqueued
 // through the styles/scripts API like the rest of this page's JS.

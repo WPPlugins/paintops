@@ -24,3 +24,56 @@
     .paintops-scope-area-check input[type="checkbox"] {
         margin: 0;
     }
+
+/* STAGE MOVE STRIP on the edit form (Mike 2026-09-20). Sits between the
+ * screen title and the form, outside it, because each button is its own
+ * <form> and nested forms do not work.
+ *
+ * Deliberately plain: a sentence saying where the record is now, then the
+ * moves out of it. It is NOT styled as a card, so it cannot be mistaken
+ * for the first section of the form underneath, and it is NOT the same
+ * control as the "Current Status" pills inside the form, which pick
+ * Quote/Estimate/Bid/Job. Wraps to its own line on a phone rather than
+ * squeezing the buttons. */
+.po-stage-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 0 0 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--po-line, #eee);
+}
+.po-stage-strip-now { color: var(--po-text-muted, #777); font-size: 14px; }
+.po-stage-strip-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.po-stage-strip-form { display: inline; margin: 0; }
+@media (max-width: 600px) {
+    .po-stage-strip-now { flex: 1 0 100%; }
+    .po-stage-strip-btns { width: 100%; }
+    .po-stage-strip-btns .paintops-btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* THE STRIP'S BUTTONS ARE SECONDARY, AND THIS IS WHAT IT TAKES TO KEEP
+ * THEM THAT WAY. paintops-app.css has
+ *   .paintops-sticky-save button, .paintops-form-save button,
+ *   .job-form button[type="submit"] { background: accent !important; ... }
+ * which exists so a theme cannot repaint the form's Save button in its own
+ * brand color. The strip lives inside .job-form and its buttons are
+ * type="submit", so they were swept up by it and rendered as three solid
+ * accent buttons: "Back to Request", "Mark Completed" and "Update Job" all
+ * shouting equally, on a screen where only one of them is the page's
+ * primary action. This restates .paintops-btn-secondary at higher
+ * specificity (0,4,1 against that rule's 0,2,1) so the strip matches the
+ * outlined buttons on the board card, which is where these moves came
+ * from. IF YOU ADD ANOTHER SUBMIT BUTTON INSIDE .job-form THAT IS NOT THE
+ * SAVE BUTTON, IT NEEDS THE SAME TREATMENT. */
+.job-form .po-stage-strip button[type="submit"].paintops-btn-secondary {
+    background: var(--po-btn2-bg, #fff) !important;
+    color: var(--po-text, #2b3440) !important;
+    border: 1px solid var(--po-input-border, #ccc) !important;
+}
+.job-form .po-stage-strip button[type="submit"].paintops-btn-secondary:hover,
+.job-form .po-stage-strip button[type="submit"].paintops-btn-secondary:focus-visible {
+    background: var(--po-hover, #f4f7fa) !important;
+    border-color: var(--po-accent-line, rgba(61,90,128,.35)) !important;
+}
