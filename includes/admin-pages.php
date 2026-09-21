@@ -36,6 +36,10 @@ function paintops_render_settings_page(): void {
         echo '<div class="notice notice-success"><p>PaintClarity app page checked. Page ID: ' . esc_html((string) $page_id) . '</p></div>';
     }
 
+    if (function_exists('paintops_handle_privacy_settings_save')) {
+        paintops_handle_privacy_settings_save();
+    }
+
     if (isset($_POST['paintops_save_maps_key']) && check_admin_referer('paintops_save_maps_key_action')) {
         update_option('paintops_maps_api_key', sanitize_text_field(wp_unslash($_POST['paintops_maps_api_key'] ?? '')));
         echo '<div class="notice notice-success"><p>Maps API key saved.</p></div>';
@@ -418,6 +422,13 @@ function paintops_render_settings_page(): void {
     // Email Deliverability now lives in the Setup Health board at the top of
     // this page (folded in with its Send Test Email control; the test result
     // is passed to the board via $test_email_result).
+
+    // Privacy & Customer Data (FREE, 1.2.052). Lives in includes/privacy.php
+    // with the exporter, eraser and no-index helpers it belongs with,
+    // rendered here the same way the premium sections below are.
+    if (function_exists('paintops_render_privacy_settings_section')) {
+        paintops_render_privacy_settings_section();
+    }
 
     // Stripe settings section, premium build only.
     if (function_exists('paintops_render_stripe_settings_section')) {

@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.051
+Stable tag: 1.2.052
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -65,6 +65,22 @@ This plugin can connect to the following third-party services. Some are optional
 
 You control every one of these by whether you enter the corresponding API key and enable the feature. With no keys entered, PaintClarity runs entirely on your own site.
 
+== Privacy ==
+
+Your customers' details live in your own WordPress database. PaintClarity's author never sees them, and nothing is sent to a PaintClarity server. That also means you, not the plugin, are the one a customer asks when they want to know what you hold about them, so the plugin's job is to make sure you can answer.
+
+**Quote and invoice pages are blocked from search engines.** Those pages are reached by a long private link rather than a password, and a link can be forwarded, pasted into a chat, or picked up from a referrer header. Every customer-facing document PaintClarity serves is marked no-index, no-archive at both the page and the header level, so a link that escapes cannot turn into a search result.
+
+**Data requests work out of the box.** Under Tools -> Export Personal Data and Tools -> Erase Personal Data, WordPress can search PaintClarity by email address. Export collects the customer record, their jobs, quotes, invoices, payments, and the emails you sent them. Erase removes their details from all of it.
+
+**Erasing does not destroy your books.** Quotes, invoices and payments are kept and stripped of the name, address, phone, email, typed signature and IP address instead of being deleted, because a business is required to keep financial records for years and data protection law allows exactly that. Any quote or invoice link previously sent to that customer stops working. Job photos are left for you to review yourself rather than deleted automatically.
+
+**Suggested privacy policy wording** for what PaintClarity stores and which services can receive data is added to Settings -> Privacy -> Policy Guide.
+
+**Three optional limits, all off by default**, under PaintClarity -> Settings -> Privacy & Customer Data: delete the emailed-communication log after N months, forget the IP address recorded when a quote was signed online after N months, and make quote and invoice links stop working after N days. A business working only in the United States can leave all three off and nothing changes.
+
+None of this is Pro. It is all in the free plugin.
+
 == Installation ==
 
 1. Install PaintClarity from the Plugins screen (Plugins → Add New → search "PaintClarity"), or upload the plugin ZIP under Plugins → Add New → Upload Plugin. Activate it.
@@ -112,6 +128,13 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.052 =
+* Quote and invoice pages are now blocked from search engines, so a link you email a customer stays out of search results even if it gets forwarded or shared.
+* Data requests: Tools -> Export Personal Data and Tools -> Erase Personal Data now search PaintClarity by email address, covering the customer record, jobs, quotes, invoices, payments and the emails you sent them.
+* Erasing a customer anonymizes rather than deletes. Quotes, invoices and payments keep their amounts and dates and lose the personal details, so your books stay intact, and links previously sent to that customer stop working.
+* Suggested privacy policy wording for what PaintClarity stores and who else sees it now appears under Settings -> Privacy -> Policy Guide.
+* New Settings -> Privacy & Customer Data section with three optional retention limits, all off by default. Everything here is in the free plugin.
 
 = 1.2.051 =
 * Job search results: the job title and its status chips were indented further than the rest of the card. Everything in the card lines up now.

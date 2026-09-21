@@ -135,6 +135,9 @@ function paintops_handle_public_quote_request() : void {
     if ( !isset( $_GET['paintops_view_quote'] ) ) {
         return;
     }
+    // Before a single byte of output: this document carries a customer's
+    // name, address and pricing and must never reach a search index.
+    paintops_noindex_header();
     // No nonce is possible here BY DESIGN: this is the public customer
     // quote link (no WP login, no session to bind a nonce to). Access is
     // authenticated instead by the hash_equals() comparison a few lines
@@ -156,6 +159,15 @@ function paintops_handle_public_quote_request() : void {
     $job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), (int) $estimate->jobID ) );
     if ( !$job ) {
         paintops_render_customer_quote_shell( '<h1>Quote not found</h1><p>Please contact us directly and we\'ll help sort this out.</p>' );
+        exit;
+    }
+    // Optional privacy window (Settings > Privacy, off by default). This
+    // is NOT the quote's price-validity expiry, which only blocks the
+    // Accept button: an expired quote still rendered the customer's name,
+    // address and pricing to anyone holding the link, forever. This stops
+    // serving the document itself.
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $estimate->createdOn ?? '' ) ) {
+        paintops_render_customer_quote_shell( paintops_public_link_expired_html() );
         exit;
     }
     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- presence check only, compared against fixed values, the raw value is never output or stored
@@ -239,6 +251,7 @@ function paintops_handle_public_quote_full_request() : void {
     if ( !isset( $_GET['paintops_view_quote_full'] ) ) {
         return;
     }
+    paintops_noindex_header();
     $est_id = (int) $_GET['paintops_view_quote_full'];
     $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     global $wpdb;
@@ -251,6 +264,15 @@ function paintops_handle_public_quote_full_request() : void {
     $job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), (int) $estimate->jobID ) );
     if ( !$job ) {
         paintops_render_customer_quote_shell( '<h1>Quote not found</h1><p>Please contact us directly and we\'ll help sort this out.</p>' );
+        exit;
+    }
+    // Optional privacy window (Settings > Privacy, off by default). This
+    // is NOT the quote's price-validity expiry, which only blocks the
+    // Accept button: an expired quote still rendered the customer's name,
+    // address and pricing to anyone holding the link, forever. This stops
+    // serving the document itself.
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $estimate->createdOn ?? '' ) ) {
+        paintops_render_customer_quote_shell( paintops_public_link_expired_html() );
         exit;
     }
     paintops_render_public_quote_details( $estimate, $job );
@@ -495,6 +517,9 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php 
+    paintops_noindex_meta();
+    ?>
 <title><?php 
     echo esc_html( $quote_word );
     ?> from <?php 
@@ -1174,6 +1199,9 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php 
+    paintops_noindex_meta();
+    ?>
 <title><?php 
     echo esc_html( $quoteLang );
     ?> from <?php 
@@ -1338,6 +1366,9 @@ function paintops_render_customer_quote_shell(  string $body_html  ) : void {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php 
+    paintops_noindex_meta();
+    ?>
 <title>Quote</title>
 <?php 
     paintops_customer_doc_styles();

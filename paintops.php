@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.051
+ * Version: 1.2.052
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintops-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.051' );
+    define( 'PAINTOPS_VERSION', '1.2.052' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -8111,6 +8111,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( file_exists( PAINTOPS_PLUGIN_DIR . 'includes/pro-services.php' ) ) {
             require_once PAINTOPS_PLUGIN_DIR . 'includes/pro-services.php';
         }
+        // Privacy first: it defines the no-index helpers and the customer
+        // document link-expiry check that the public quote and invoice
+        // handlers call, plus the data export/erase plumbing. A FREE
+        // feature in every build, never behind the Pro gate.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/privacy.php';
         // The three big wp-admin settings screens. They live outside the main
         // file to keep it under the size at which Freemius's deployment fails to
         // emit it; see the docblock in that file before moving anything back.

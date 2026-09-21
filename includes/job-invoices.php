@@ -880,12 +880,21 @@ function paintops_handle_public_invoice_request() : void {
     if ( !isset( $_GET['paintops_invoice'] ) ) {
         return;
     }
+    // Before any output: an invoice names the customer and the amount owed.
+    paintops_noindex_header();
     $inv_id = (int) $_GET['paintops_invoice'];
     $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     $invoice = paintops_get_invoice( $inv_id );
     $valid = $invoice && !empty( $invoice->public_token ) && $token !== '' && hash_equals( (string) $invoice->public_token, $token );
     if ( !$valid ) {
         paintops_render_invoice_shell( '<h1>Link not found</h1><p>This invoice link isn&#39;t valid. Please contact us and we&#39;ll send you a fresh one.</p>' );
+        exit;
+    }
+    // Optional privacy window (Settings > Privacy, off by default). An
+    // invoice link names the customer and what they owe, and lives in an
+    // inbox indefinitely; this lets the owner give it a shelf life.
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $invoice->created_on ?? '' ) ) {
+        paintops_render_invoice_shell( paintops_public_link_expired_html() );
         exit;
     }
     // (2026-07-19, audit polish) An invoice shared via "Copy customer
@@ -1022,6 +1031,9 @@ function paintops_render_invoice_shell(  string $body_html, bool $wide = false  
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php 
+    paintops_noindex_meta();
+    ?>
 <title>Invoice</title>
 <?php 
     // Both stylesheets through the enqueue API: register, then print the
