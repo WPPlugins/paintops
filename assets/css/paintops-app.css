@@ -266,19 +266,34 @@
  * the call site, so the Profits year picker, the Jobs search and the
  * Pipeline search each looked like they came from a different product.
  * .job-form fields are excluded: they keep the 16px / 44px treatment that
- * stops iOS zooming when the crew taps a field on a phone. */
-.paintops-app-canvas-inner select:not(.job-form select),
-.paintops-app-canvas-inner input[type="text"]:not(.job-form input):not(.po-jobs-search-input),
-.paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
-.paintops-app-canvas-inner input[type="date"]:not(.job-form input),
-.paintops-app-canvas-inner input[type="url"]:not(.job-form input),
-.paintops-app-canvas-inner input[type="email"]:not(.job-form input),
+ * stops iOS zooming when the crew taps a field on a phone.
+ *
+ * .po-tallfields joined that exclusion on 2026-09-20 (Mike: "?vehicle=1
+ * Please make sure all form field heights are consistent... ?newJob=1 is a
+ * good standard"). IT IS A MARKER, NOT A STYLE: put it on a wrapper and the
+ * fields inside simply stop matching this compact rule, leaving that page's
+ * own stylesheet free to set the tall treatment without a specificity
+ * fight. The Vehicle Log needed it because this rule scores (0,4,2) on a
+ * text input while ".veh-form-row input" scores (0,3,1), so a form that
+ * plainly declared min-height:44px rendered at 34px anyway, and only the
+ * field types this rule does not list (number) or that were pinned by an
+ * explicit height (date) came out at the intended size. ONE ROW HELD A
+ * 45px DATE NEXT TO A 34px DRIVER because of it.
+ *
+ * ADD THE MARKER TO A WRAPPER RATHER THAN RAISING SPECIFICITY LOCALLY; the
+ * arms race is what produced the mess. */
+.paintops-app-canvas-inner select:not(:is(.job-form, .po-tallfields) select):not(.po-tallfields),
+.paintops-app-canvas-inner input[type="text"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields):not(.po-jobs-search-input),
+.paintops-app-canvas-inner input[type="search"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields):not(.po-jobs-search-input),
+.paintops-app-canvas-inner input[type="date"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+.paintops-app-canvas-inner input[type="url"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+.paintops-app-canvas-inner input[type="email"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
 /* datetime-local and textarea were missing from this list (2026-09-17), so
  * a form mixing them with text inputs drew half its fields in the app's
  * style and half in the browser's. */
-.paintops-app-canvas-inner input[type="datetime-local"]:not(.job-form input),
-.paintops-app-canvas-inner input[type="tel"]:not(.job-form input),
-.paintops-app-canvas-inner textarea:not(.job-form textarea) {
+.paintops-app-canvas-inner input[type="datetime-local"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+.paintops-app-canvas-inner input[type="tel"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+.paintops-app-canvas-inner textarea:not(:is(.job-form, .po-tallfields) textarea):not(.po-tallfields) {
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--po-input-border, #ccd6de);
@@ -292,13 +307,13 @@
 @media (max-width: 782px) {
   /* 16px on a phone, same reason as the .job-form rule further down:
    * below it, iOS zooms the page the moment a field takes focus. */
-  .paintops-app-canvas-inner select:not(.job-form select),
-  .paintops-app-canvas-inner input[type="text"]:not(.job-form input):not(.po-jobs-search-input),
-  .paintops-app-canvas-inner input[type="search"]:not(.job-form input):not(.po-jobs-search-input),
-  .paintops-app-canvas-inner input[type="date"]:not(.job-form input),
-  .paintops-app-canvas-inner input[type="datetime-local"]:not(.job-form input),
-  .paintops-app-canvas-inner input[type="tel"]:not(.job-form input),
-  .paintops-app-canvas-inner textarea:not(.job-form textarea) {
+  .paintops-app-canvas-inner select:not(:is(.job-form, .po-tallfields) select):not(.po-tallfields),
+  .paintops-app-canvas-inner input[type="text"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields):not(.po-jobs-search-input),
+  .paintops-app-canvas-inner input[type="search"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields):not(.po-jobs-search-input),
+  .paintops-app-canvas-inner input[type="date"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+  .paintops-app-canvas-inner input[type="datetime-local"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+  .paintops-app-canvas-inner input[type="tel"]:not(:is(.job-form, .po-tallfields) input):not(.po-tallfields),
+  .paintops-app-canvas-inner textarea:not(:is(.job-form, .po-tallfields) textarea):not(.po-tallfields) {
     font-size: 16px;
     min-height: 42px;
   }
@@ -324,6 +339,61 @@
 }
 .po-filterbar .paintops-btn,
 .po-filterbar .button { min-height: 34px; padding: 6px 14px !important; }
+
+/* A BUTTON SHARING A ROW WITH A TALL FIELD MATCHES IT (2026-09-20).
+ * .paintops-btn is 38px + padding = 40px, which is right for a standalone
+ * action but reads as a step down when it sits directly beside a 47px
+ * input: Rename next to the vehicle name, Assign next to its picker, Add
+ * vehicle, Search Receipts. Only buttons INSIDE a .po-tallfields row are
+ * touched, so standalone actions further down those pages (Log Trip,
+ * Download CSV) keep the app's ordinary button height. */
+.paintops-app-canvas-inner .po-tallfields > .paintops-btn,
+.paintops-app-canvas-inner .po-tallfields > button.paintops-btn,
+.paintops-app-canvas-inner .po-tallfields > div > .paintops-btn {
+  min-height: 47px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* THE "SCAN WITH AI / MANUALLY ENTER" CHOOSER (Mike 2026-09-21: "manually
+ * enter and scan receipt with ai buttons need spacing"). All three copies
+ * of it (File a Receipt, a job's expenses, the vehicle log) separated the
+ * two buttons with margin-left:8px on the second one. A left margin does
+ * nothing once the pair wraps, which on a phone is always, so the two
+ * buttons stacked flush against each other. A flex row with a real gap
+ * spaces them on one line and on two. */
+.po-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+/* The explanatory line above the buttons is a block, so it takes the whole
+ * first row and the buttons sit under it as before. */
+.po-choice-row > p { flex: 1 0 100%; }
+
+/* RECEIPT SEARCH DATES (Mike 2026-09-20: "Please check ?newReceipt=1 as
+ * well. Same thing. ?newJob=1 is a good standard.").
+ *
+ * The two date inputs carried style="height:36px" inline. The canvas rule
+ * above adds 6px of padding and those inputs computed as content-box, so
+ * 36 + 12 + 2 borders rendered 50px, against a 44px Search Receipts button
+ * sitting in the same row. An inline height with no box-sizing is how a
+ * field ends up taller than the number written on it.
+ *
+ * Matched to ?newJob=1 and to the button beside them. This lives in the
+ * app stylesheet rather than a page one because includes/file-receipt.php
+ * enqueues no stylesheet of its own; the class keeps the reach to that
+ * one row. */
+.paintops-app-canvas-inner input.po-rsearch-date[type="date"] {
+  height: 47px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 16px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
 @media (max-width: 782px) {
   .po-filterbar .paintops-btn,
   .po-filterbar .button { min-height: 42px; padding: 9px 16px !important; }
@@ -2327,10 +2397,17 @@ input[type="checkbox"] {
   box-shadow: none;
 }
 
+/* NO HORIZONTAL PADDING (Mike 2026-09-21: "please left align the job title
+ * and pills to the rest of the contents"). This header used to carry a
+ * tinted background, and 10px 12px was the inset for it. The background
+ * went transparent in the 2026-09-13 visual pass and the padding stayed,
+ * so on every search result the title and the status chips sat 12px
+ * further in than the scheduled line, the address and the Actions row
+ * below them. The margin below already supplies the gap. */
 .job-card-header {
   background: transparent;
   margin: 0 0 .75rem;
-  padding: 10px 12px;
+  padding: 0;
   border-radius: var(--po-radius-xs, 4px);
   display: flex;
   flex-direction: column;

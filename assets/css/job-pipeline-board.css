@@ -98,3 +98,13 @@
 .po-contact-seg a:first-child { border-left:none; }
 .po-contact-seg a:hover { background:var(--po-hover,#f2f7fb); }
 .po-contact-seg .dashicons { font-size:15px; width:15px; height:15px; line-height:1; }
+
+/* The contact strip under a Not Won lead (Mike 2026-09-21: "call, text,
+ * email and history are a little crammed. Please provide spacing between
+ * and padding above"). The gap between the segmented control and History
+ * was already 14px; what was missing was room ABOVE the row, which used
+ * to be a 6px inline margin sitting right under the two stage buttons.
+ * align-items moved from baseline to center so History lines up with the
+ * middle of the segmented control rather than with its text. */
+.po-notwon-contact { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--po-line, #eee); }
+.po-notwon-contact > details { flex: 1 1 auto; min-width: 200px; }

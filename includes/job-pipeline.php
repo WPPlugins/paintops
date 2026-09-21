@@ -264,6 +264,147 @@ function paintops_pipeline_view_icon(): string {
 }
 
 /**
+ * The Not Won drawer: lost leads, newest first, with the decline reason
+ * where one was captured and the two moves that revive a lead.
+ *
+ * PULLED OUT OF paintops_render_job_pipeline() 2026-09-20 (Mike: "Not Won
+ * (x) - lost leads, click to review is not shown when viewing row view").
+ * It had been written inline at the foot of the board, so switching to the
+ * rows view made every lost lead unreachable: a Not Won record appears in
+ * no board column and no row section, and this drawer is the only route
+ * back to one. Both views render it now, from one copy.
+ *
+ * Returns markup; the caller echoes it through wp_kses().
+ */
+function paintops_render_not_won_drawer(): string {
+    if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
+        return '';
+    }
+
+    global $wpdb;
+    $jobs_table = paintops_table('jobs');
+
+    // THE STYLESHEET HAS TO COME WITH THE FUNCTION (Mike 2026-09-21, the
+    // crammed Call/Text/Email row). When this drawer was inline at the foot
+    // of the board it inherited the enqueue in paintops_render_job_pipeline()
+    // below. Extracting it in 1.2.050 so the rows view could render it left
+    // that enqueue behind, so in the rows view .po-contact-seg had no rules
+    // at all: the segmented control collapsed to three plain links with no
+    // border, no padding and nothing between them. It looked right on the
+    // board and wrong on rows, from the same markup.
+    //
+    // EXTRACTING A RENDERER MEANS MOVING ITS ASSET DEPENDENCIES WITH IT.
+    // paintops_enqueue_style() is idempotent, so the board enqueueing it
+    // twice costs nothing.
+    if (function_exists('paintops_enqueue_style')) {
+        paintops_enqueue_style('job-pipeline-board');
+    }
+
+    ob_start();
+    ?>
+        <?php
+        // Not Won review (2026-07-19, audit polish): lost leads dropped
+        // off the board with no way to see or revive them in-app. A
+        // collapsed drawer below the columns lists them newest-first with
+        // the customer's decline reason where one was captured, and a
+        // "Back to Quote" move (the existing pipeline action, which
+        // clears not_won) revives a lead worth re-working.
+        $not_won_rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT j.*, e.declined_reason FROM %i j
+             LEFT JOIN %i e ON e.estID = j.estimateID
+             WHERE j.not_won = 1 ORDER BY j.created_on DESC, j.id DESC LIMIT 50", $jobs_table, paintops_table('estimates')) );
+        if ($not_won_rows) : ?>
+        <details style="margin-top:16px;border:1px solid var(--po-card-border,#ddd);border-radius:var(--po-radius,8px);padding:10px 14px;background:var(--po-tile-bg,#fafbfc);">
+            <summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Not Won (<?php echo (int) count($not_won_rows); ?>) - lost leads, click to review</summary>
+            <div style="margin-top:10px;">
+                <?php foreach ($not_won_rows as $nw) :
+                    $nw_name = trim((string) $nw->custFirst . ' ' . (string) $nw->custLast);
+                    $nw_reason = trim((string) ($nw->declined_reason ?? ''));
+                ?>
+                <div style="padding:8px 0;border-top:1px solid var(--po-line,#eee);font-size:14px;">
+                <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
+                    <span>
+                        <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $nw->id])); ?>" style="font-weight:600;">#<?php echo (int) $nw->id; ?> <?php echo esc_html((string) $nw->jobTitle); ?></a>
+                        <?php echo wp_kses($nw_name !== '' ? '&middot; ' . esc_html($nw_name) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+                        <?php if ($nw_reason !== '') : ?>
+                            <span style="display:block;font-size:12px;color:var(--po-text-muted,#667581);">Their reason: <?php echo esc_html($nw_reason); ?></span>
+                        <?php endif; ?>
+                    </span>
+                    <span style="display:inline-flex;gap:8px;">
+                    <form method="post" style="margin:0;">
+                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
+                        <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
+                        <input type="hidden" name="target_stage" value="quote">
+                        <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-secondary" style="padding:4px 12px;font-size:13px;">Back to Request</button>
+                    </form>
+                    <?php // Direct win from the drawer (Mike 2026-07-22: "toggling
+                          // from not awarded back to a job" had no one-click path,
+                          // Back to Request only revives it as a request). Same
+                          // 'active' pipeline move the board uses: jobType=2,
+                          // clears not_won, and stamps the estimate accepted so
+                          // Request Performance counts it. ?>
+                    <form method="post" style="margin:0;">
+                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
+                        <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
+                        <input type="hidden" name="target_stage" value="active">
+                        <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-primary" style="padding:4px 12px;font-size:13px;">Mark as Job</button>
+                    </form>
+                    </span>
+                </div>
+                <?php
+                // Second row line (Mike 2026-07-23): reviving a lost lead
+                // usually starts with a call or a look at what was already
+                // sent, so the contact links and the communications
+                // History live right here instead of a trip to the job
+                // page. History renders even when empty on purpose (his
+                // older imported quotes have no log yet), so the button
+                // is always where you expect it.
+                $nw_phone_digits = preg_replace('/[^0-9+]/', '', (string) ($nw->custPhone ?? ''));
+                $nw_email_addr   = trim((string) ($nw->custEmail ?? ''));
+                $nw_comms        = function_exists('paintops_get_job_communications') ? paintops_get_job_communications((int) $nw->id) : [];
+                ?>
+                <div class="po-notwon-contact" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;">
+                    <?php // Each tap logs to the communications log via the
+                          // app-wide data-po-comm listener (Mike 2026-07-23),
+                          // so working a lost lead builds its History below. ?>
+                    <?php if ($nw_phone_digits !== '' || $nw_email_addr !== '') : ?>
+                    <span class="po-contact-seg">
+                    <?php if ($nw_phone_digits !== '') : ?>
+                        <a href="tel:<?php echo esc_attr($nw_phone_digits); ?>" data-po-comm="call" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_phone_digits); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-phone" aria-hidden="true"></span>Call</a>
+                        <a href="sms:<?php echo esc_attr($nw_phone_digits); ?>" data-po-comm="text" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_phone_digits); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-format-chat" aria-hidden="true"></span>Text</a>
+                    <?php endif; ?>
+                    <?php if ($nw_email_addr !== '') : ?>
+                        <a href="mailto:<?php echo esc_attr($nw_email_addr); ?>" data-po-comm="email" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_email_addr); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Email</a>
+                    <?php endif; ?>
+                    </span>
+                    <?php endif; ?>
+                    <details style="flex:1 1 auto;min-width:200px;">
+                        <summary style="cursor:pointer;font-weight:500;font-size:13px;color:var(--po-text-muted,#667581);display:inline;">History (<?php echo (int) count($nw_comms); ?>)</summary>
+                        <div style="margin-top:6px;">
+                            <?php if (empty($nw_comms)) : ?>
+                                <p style="margin:0;color:var(--po-text-muted,#667581);font-size:12px;">No communications logged for this record yet. Quote emails and Text-link taps land here automatically.</p>
+                            <?php else : ?>
+                                <?php foreach ($nw_comms as $nw_cm) : ?>
+                                    <p style="margin:0 0 4px;color:var(--po-text-muted,#667581);font-size:12px;">
+                                        <?php echo esc_html(date('M j, Y g:i a', strtotime((string) $nw_cm->sent_at))); ?> -
+                                        <strong><?php echo esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $nw_cm->comm_type) : (string) $nw_cm->comm_type); ?></strong>
+                                        to <?php echo esc_html((string) $nw_cm->recipient); ?>
+                                    </p>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    </details>
+                </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </details>
+        <?php endif; ?>
+    <?php
+    return (string) ob_get_clean();
+}
+
+/**
  * Render one pipeline card for a job/quote row.
  */
 function paintops_render_pipeline_card($row, string $current_stage): string {
@@ -803,104 +944,9 @@ function paintops_render_job_pipeline(): string {
             Coordinating dates? <a href="<?php echo esc_url(paintops_admin_url(['calendar' => 1])); ?>" style="font-weight:600;">Open the Calendar</a> to see these jobs laid out on real days.
         </p>
 
-        <?php
-        // Not Won review (2026-07-19, audit polish): lost leads dropped
-        // off the board with no way to see or revive them in-app. A
-        // collapsed drawer below the columns lists them newest-first with
-        // the customer's decline reason where one was captured, and a
-        // "Back to Quote" move (the existing pipeline action, which
-        // clears not_won) revives a lead worth re-working.
-        $not_won_rows = $wpdb->get_results( $wpdb->prepare(
-            "SELECT j.*, e.declined_reason FROM %i j
-             LEFT JOIN %i e ON e.estID = j.estimateID
-             WHERE j.not_won = 1 ORDER BY j.created_on DESC, j.id DESC LIMIT 50", $jobs_table, paintops_table('estimates')) );
-        if ($not_won_rows) : ?>
-        <details style="margin-top:16px;border:1px solid var(--po-card-border,#ddd);border-radius:var(--po-radius,8px);padding:10px 14px;background:var(--po-tile-bg,#fafbfc);">
-            <summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Not Won (<?php echo (int) count($not_won_rows); ?>) - lost leads, click to review</summary>
-            <div style="margin-top:10px;">
-                <?php foreach ($not_won_rows as $nw) :
-                    $nw_name = trim((string) $nw->custFirst . ' ' . (string) $nw->custLast);
-                    $nw_reason = trim((string) ($nw->declined_reason ?? ''));
-                ?>
-                <div style="padding:8px 0;border-top:1px solid var(--po-line,#eee);font-size:14px;">
-                <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;">
-                    <span>
-                        <a href="<?php echo esc_url(paintops_admin_url(['viewEid' => (int) $nw->id])); ?>" style="font-weight:600;">#<?php echo (int) $nw->id; ?> <?php echo esc_html((string) $nw->jobTitle); ?></a>
-                        <?php echo wp_kses($nw_name !== '' ? '&middot; ' . esc_html($nw_name) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-                        <?php if ($nw_reason !== '') : ?>
-                            <span style="display:block;font-size:12px;color:var(--po-text-muted,#667581);">Their reason: <?php echo esc_html($nw_reason); ?></span>
-                        <?php endif; ?>
-                    </span>
-                    <span style="display:inline-flex;gap:8px;">
-                    <form method="post" style="margin:0;">
-                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
-                        <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
-                        <input type="hidden" name="target_stage" value="quote">
-                        <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-secondary" style="padding:4px 12px;font-size:13px;">Back to Request</button>
-                    </form>
-                    <?php // Direct win from the drawer (Mike 2026-07-22: "toggling
-                          // from not awarded back to a job" had no one-click path,
-                          // Back to Request only revives it as a request). Same
-                          // 'active' pipeline move the board uses: jobType=2,
-                          // clears not_won, and stamps the estimate accepted so
-                          // Request Performance counts it. ?>
-                    <form method="post" style="margin:0;">
-                        <?php paintops_nonce_field('paintops_pipeline_move_action', 'paintops_pipeline_nonce'); ?>
-                        <input type="hidden" name="job_id" value="<?php echo (int) $nw->id; ?>">
-                        <input type="hidden" name="target_stage" value="active">
-                        <button type="submit" name="paintops_pipeline_move" value="1" class="paintops-btn paintops-btn-primary" style="padding:4px 12px;font-size:13px;">Mark as Job</button>
-                    </form>
-                    </span>
-                </div>
-                <?php
-                // Second row line (Mike 2026-07-23): reviving a lost lead
-                // usually starts with a call or a look at what was already
-                // sent, so the contact links and the communications
-                // History live right here instead of a trip to the job
-                // page. History renders even when empty on purpose (his
-                // older imported quotes have no log yet), so the button
-                // is always where you expect it.
-                $nw_phone_digits = preg_replace('/[^0-9+]/', '', (string) ($nw->custPhone ?? ''));
-                $nw_email_addr   = trim((string) ($nw->custEmail ?? ''));
-                $nw_comms        = function_exists('paintops_get_job_communications') ? paintops_get_job_communications((int) $nw->id) : [];
-                ?>
-                <div style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;font-size:13px;">
-                    <?php // Each tap logs to the communications log via the
-                          // app-wide data-po-comm listener (Mike 2026-07-23),
-                          // so working a lost lead builds its History below. ?>
-                    <?php if ($nw_phone_digits !== '' || $nw_email_addr !== '') : ?>
-                    <span class="po-contact-seg">
-                    <?php if ($nw_phone_digits !== '') : ?>
-                        <a href="tel:<?php echo esc_attr($nw_phone_digits); ?>" data-po-comm="call" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_phone_digits); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-phone" aria-hidden="true"></span>Call</a>
-                        <a href="sms:<?php echo esc_attr($nw_phone_digits); ?>" data-po-comm="text" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_phone_digits); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-format-chat" aria-hidden="true"></span>Text</a>
-                    <?php endif; ?>
-                    <?php if ($nw_email_addr !== '') : ?>
-                        <a href="mailto:<?php echo esc_attr($nw_email_addr); ?>" data-po-comm="email" data-po-job="<?php echo (int) $nw->id; ?>" data-po-recipient="<?php echo esc_attr($nw_email_addr); ?>" data-po-src="Not Won drawer"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Email</a>
-                    <?php endif; ?>
-                    </span>
-                    <?php endif; ?>
-                    <details style="flex:1 1 auto;min-width:200px;">
-                        <summary style="cursor:pointer;font-weight:500;font-size:13px;color:var(--po-text-muted,#667581);display:inline;">History (<?php echo (int) count($nw_comms); ?>)</summary>
-                        <div style="margin-top:6px;">
-                            <?php if (empty($nw_comms)) : ?>
-                                <p style="margin:0;color:var(--po-text-muted,#667581);font-size:12px;">No communications logged for this record yet. Quote emails and Text-link taps land here automatically.</p>
-                            <?php else : ?>
-                                <?php foreach ($nw_comms as $nw_cm) : ?>
-                                    <p style="margin:0 0 4px;color:var(--po-text-muted,#667581);font-size:12px;">
-                                        <?php echo esc_html(date('M j, Y g:i a', strtotime((string) $nw_cm->sent_at))); ?> -
-                                        <strong><?php echo esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $nw_cm->comm_type) : (string) $nw_cm->comm_type); ?></strong>
-                                        to <?php echo esc_html((string) $nw_cm->recipient); ?>
-                                    </p>
-                                <?php endforeach; ?>
-                            <?php endif; ?>
-                        </div>
-                    </details>
-                </div>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        </details>
-        <?php endif; ?>
+        <?php // The Not Won drawer moved into its own function so the rows
+              // view can render it too (2026-09-20). Same markup, one copy.
+              echo wp_kses(paintops_render_not_won_drawer(), paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
 
     <?php
     return ob_get_clean();

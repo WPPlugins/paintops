@@ -196,6 +196,12 @@
 
 .po-side-foot .po-side-wpadmin{color:var(--po-on-nav,rgba(255,255,255,.80));text-decoration:none;font-weight:600;}
 .po-side-foot .po-side-wpadmin:hover{text-decoration:underline;}
+/* Sign out (2026-09-20). Same treatment as the WP Admin link beside it:
+ * the footer sits on the dark nav, so it needs the on-nav ink, and the
+ * footer's own rules do not reach an <a>. Underlined on hover only, so the
+ * footer stays quiet. */
+.po-side-foot a.po-side-logout{color:var(--po-on-nav,rgba(255,255,255,.80));text-decoration:none;font-weight:600;}
+.po-side-foot a.po-side-logout:hover{text-decoration:underline;}
 
 /* Phones keep the bottom bar, even in shell mode (Mike 2026-09-13) ----------
  * The rule at the top of this file hid the bottom nav on EVERY device on the

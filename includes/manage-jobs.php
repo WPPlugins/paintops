@@ -1008,7 +1008,11 @@ function paintops_render_app_nav(string $active = ''): string {
 			?>
 			<div class="pbn-sheet-foot">
 				<?php if ($pbn_ver !== '') : ?><span>PaintClarity <?php echo esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() . ' ' : ''); ?><?php echo esc_html($pbn_ver); ?></span><?php endif; ?>
-				<?php if ($pbn_uname !== '') : ?><span><?php echo esc_html($pbn_uname); ?></span><?php endif; ?>
+				<?php // Same Sign out as the sidebar foot. The sheet is the ONLY
+				      // menu on a phone (the hamburger is hidden there), so
+				      // leaving it out would mean a painter on a phone, which
+				      // is every painter, still had no way out. ?>
+				<?php if ($pbn_uname !== '') : ?><span><?php echo esc_html($pbn_uname); ?> &middot; <a href="<?php echo esc_url(wp_logout_url(function_exists('paintops_app_url') ? paintops_app_url() : home_url('/'))); ?>">Sign out</a></span><?php endif; ?>
 				<?php if (current_user_can('manage_options')) : ?><span><a href="<?php echo esc_url(admin_url()); ?>">WP Admin</a></span><?php endif; ?>
 			</div>
 		</div>
@@ -1184,7 +1188,24 @@ function paintops_render_sidebar(): string {
 		</nav>
 		<div class="po-side-foot">
 			<?php if ($version !== '') : ?><span>PaintClarity <?php echo esc_html(function_exists('paintops_edition_label') ? paintops_edition_label() . ' ' : ''); ?><?php echo esc_html($version); ?></span><?php endif; ?>
-			<?php if ($uname !== '') : ?><span><?php echo esc_html($uname); ?></span><?php endif; ?>
+			<?php // SIGN OUT, NEXT TO WHO YOU ARE (Mike 2026-09-20: "Painters
+			      // without admin rights have no way of logging out").
+			      //
+			      // THE APP HAD NO LOGOUT ANYWHERE. An Administrator could go
+			      // out through WP Admin, which is why this was never noticed;
+			      // a Painter/Helper holds only 'read', so they had no route
+			      // off the app at all short of clearing cookies. Shown to
+			      // EVERY logged-in user, not gated.
+			      //
+			      // REDIRECTS BACK TO THE APP PAGE, NOT TO wp-login. Landing
+			      // on the app logged out renders paintops_login_required_box(),
+			      // and assets/js/pwa-app.js posts 'paintops-clear-pages' to the
+			      // service worker from that view, which drops the cached job
+			      // pages. On a shared phone that is the difference between
+			      // signing out and leaving the last painter's jobs readable
+			      // offline. DO NOT point this at wp_logout_url() with no
+			      // redirect, or that cache clear never runs. ?>
+			<?php if ($uname !== '') : ?><span><?php echo esc_html($uname); ?> &middot; <a class="po-side-logout" href="<?php echo esc_url(wp_logout_url(function_exists('paintops_app_url') ? paintops_app_url() : home_url('/'))); ?>">Sign out</a></span><?php endif; ?>
 			<?php if (current_user_can('manage_options')) : ?><span><a class="po-side-wpadmin" href="<?php echo esc_url(admin_url()); ?>">WP Admin</a></span><?php endif; ?>
 		</div>
 	</aside>
@@ -3843,10 +3864,23 @@ foreach (($past_jobs ?: []) as $pj) {
 			// Review Requests card, premium build only (see pro-services.php).
 			echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 			echo wp_kses((function_exists('paintops_render_jobs_comms_section') ? paintops_render_jobs_comms_section() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			// NOT WON BELONGS TO BOTH VIEWS (Mike 2026-09-20). It was written
+			// inline at the foot of the board, so a painter... an owner in the
+			// rows view had no route to a lost lead at all: a Not Won record
+			// shows in no board column and no row section, and this drawer is
+			// the only way back to one. Same function the board calls.
+			echo wp_kses((function_exists('paintops_render_not_won_drawer') ? paintops_render_not_won_drawer() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		} else {
 			echo wp_kses((function_exists('paintops_render_dashboard_alerts') ? paintops_render_dashboard_alerts() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 			echo wp_kses((function_exists('paintops_render_review_requests_card') ? paintops_render_review_requests_card() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 			echo wp_kses((function_exists('paintops_render_job_pipeline') ? paintops_render_job_pipeline() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+			// COMMUNICATION BELONGS TO BOTH VIEWS TOO (Mike 2026-09-20:
+			// 'Communication "nothing logged yet" is not shown when viewing
+			// board view'). The same reconciliation as Not Won above, in the
+			// other direction: this section was only ever added to the rows
+			// branch. Its own renderer handles the empty case, which is the
+			// state Mike was looking at.
+			echo wp_kses((function_exists('paintops_render_jobs_comms_section') ? paintops_render_jobs_comms_section() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
 		}
 		// TODAY'S CREW IS NOT ON THIS PAGE EITHER (Mike 2026-09-20). It
 		// drew a heading with today's date and, under it, the jobs

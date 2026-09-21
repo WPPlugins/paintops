@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.049
+Stable tag: 1.2.051
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -112,6 +112,18 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.051 =
+* Job search results: the job title and its status chips were indented further than the rest of the card. Everything in the card lines up now.
+* Not Won: the Call, Text and Email strip renders as the segmented control it was meant to be in the row view as well as the board, and the row has room above it. In the row view it had been drawing as three plain links run together.
+* File a Receipt, job expenses and the vehicle log: the "Scan Receipt with AI" and "Manually Enter" buttons are spaced apart. They were separated by a left margin, which does nothing once the pair wraps onto two lines, which on a phone is always.
+
+= 1.2.050 =
+* Sign out. The app had no logout anywhere: an Administrator could leave through WP Admin, but a Painter/Helper had no way off the app at all. It now sits next to your name at the foot of the menu, on both the sidebar and the phone menu, and signing out clears the cached job pages so a shared phone does not keep the last person's work readable.
+* Jobs: the Not Won drawer is in the row view as well as the board. A lost lead appears in no column and no row section, so that drawer is the only route back to one, and it was only ever drawn under the board.
+* Jobs: the Communication section is on the board view as well as the rows view, including its "nothing logged yet" state.
+* Vehicle Log: every field on the page is one height again. Most of the form was rendering at 34px while a few fields came out at 45px, so a single row could hold a tall Date next to a short Driver. The Log and Report filter row is deliberately left compact.
+* File a Receipt: the two Receipt search date boxes were taller than the Search button beside them. All three now match.
 
 = 1.2.049 =
 * Jobs board: removed the white card that wrapped the three columns. The screen was three surfaces deep, a card holding tinted columns holding job cards, and the outer one carried no information. The columns now sit on the page like the row view's sections do.

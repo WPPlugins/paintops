@@ -742,10 +742,10 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         // visible so their already-filled fields aren't hidden behind
         // a chooser they already got past once.
         ?>
-        <div id="workerAddChooser" style="display:none;">
+        <div id="workerAddChooser" class="po-choice-row" style="display:none;">
             <p style="margin:0 0 12px;color:#777;font-size:13px;">Start from the receipt and let AI read the vendor, category, amount, and date, or enter them by hand.</p>
             <button type="button" id="workerScanChoice" class="paintops-btn paintops-btn-primary">Scan Receipt with AI</button>
-            <button type="button" id="workerManualChoice" class="paintops-btn paintops-btn-secondary" style="margin-left:8px;">Manually Enter</button>
+            <button type="button" id="workerManualChoice" class="paintops-btn paintops-btn-secondary">Manually Enter</button>
         </div>
         <?php 
     }
