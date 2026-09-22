@@ -46,6 +46,27 @@ function paintops_calculator_registry(): array {
 }
 
 /**
+ * THE MEASURED PRODUCTION RATE MOVED OUT OF THIS FILE (2026-09-22).
+ *
+ * paintops_measured_production_rate() lived here, and this file called
+ * it: on a Pro install with five or more scored jobs the Labor Days
+ * calculator quietly replaced its typed default with the shop's measured
+ * median. Mike's call was that this is exactly the wrong way round. A
+ * measured rate carries the weather, the access, the lifts and the
+ * callback that ran long, and none of that is in the number; the owner is
+ * the only one who can weigh it. So the calculator now loads the rate the
+ * owner SET (paintops_category_production_rate() in paintops.php, from
+ * Pricing Rules or from the job category), and the measuring lives on its
+ * own screen where the evidence can be read next to it:
+ * paintops_production_rate_rows() in includes/production-rates.php.
+ *
+ * Nothing calls the old function any more, so it is gone rather than left
+ * behind as a second implementation of the same arithmetic to drift out
+ * of step with the one on the Rates page.
+ */
+
+
+/**
  * Human-readable labels for everything in the registry, plus a leading
  * '' => 'None' option, built for the Job Categories admin screen's
  * Calculator dropdown (see paintops_render_business_settings_page() in
@@ -237,6 +258,72 @@ function paintops_render_category_calculators(array $calculator_keys, array $con
  * used in strict === comparisons against hardcoded panel-id literals
  * below, never echoed into HTML, so case-preserving is safe here.
  */
+/**
+ * Write the Paint Calculator's computed area onto the job.
+ *
+ * Handles the "Save N sq ft as this job's paintable area" button in the
+ * Paint Calculator's results. The calculator's form submits by GET (see
+ * paintops_calc_nonce_ok()), so this runs on the next render of the quote
+ * screen, before the form is drawn again.
+ *
+ * GATED, because this writes to a job from a GET request:
+ *   - the calculator's own nonce must verify, so a bare link cannot
+ *     trigger it
+ *   - the caller must be staff (paintops_user_can_manage()), the same
+ *     gate that lets them edit the job by hand
+ *   - the job id is the one the quote screen is rendering, passed in by
+ *     the caller rather than read out of the request here
+ *
+ * BEING PRECISE ABOUT THAT LAST ONE: the quote screen's own job id does
+ * originate in the URL, so a crafted link could aim this at a different
+ * job. That is accepted rather than overlooked. The actor has already
+ * passed the staff gate, which is the same permission that lets them open
+ * that job's form and type the number in directly, so the worst outcome
+ * is a value they could have written anyway. It is not a privilege
+ * escalation, and the field is freely editable afterwards.
+ *
+ * Returns the saved value, or null when nothing was written.
+ */
+function paintops_maybe_save_job_area(int $job_id): ?float {
+    if ($job_id <= 0 || !isset($_GET['po_save_area'])) {
+        return null;
+    }
+    if (!paintops_calc_nonce_ok()) {
+        return null;
+    }
+    if (function_exists('paintops_user_can_manage') && !paintops_user_can_manage()) {
+        return null;
+    }
+
+    $area = (float) sanitize_text_field(wp_unslash((string) $_GET['po_save_area']));
+    if ($area <= 0) {
+        return null;
+    }
+    // The calculator works and prints in the site's own unit, the column
+    // is sq ft on every install. Convert once, here, at the boundary.
+    // See paintops_area_to_storage() in paintops.php.
+    $stored = function_exists('paintops_area_to_storage') ? paintops_area_to_storage($area) : $area;
+
+    global $wpdb;
+    $table = paintops_table('jobs');
+    if ($table === '') {
+        return null;
+    }
+    // Only on installs that have run the migration.
+    $cols = $wpdb->get_col($wpdb->prepare("SHOW COLUMNS FROM %i", $table));
+    if (!is_array($cols) || !in_array('paintable_sqft', $cols, true)) {
+        return null;
+    }
+
+    $wpdb->update($table, ['paintable_sqft' => round($stored, 2)], ['id' => $job_id], ['%f'], ['%d']);
+
+    // Returns the DISPLAYED figure, not the stored one: the only caller
+    // uses it to confirm what the estimator just clicked, and confirming
+    // "1,829 sq ft saved" to someone who clicked 170 sq meters would read
+    // as a bug.
+    return round($area, 2);
+}
+
 /**
  * The calculator state params (calc_active_panel, calc_used_panels and
  * the pc_/pm_/ct_/ld_/df_ fields) only ever come from the calculator's
@@ -657,6 +744,26 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
         }
         $resultsHtml .= '<p style="font-size:1.2em;">Grand Total: <strong>' . esc_html($currencySymbol . number_format($grandTotal, 2)) . '</strong></p>';
 
+        // SAVE THE AREA TO THE JOB (1.2.056+). The estimator is looking at
+        // the right number at the one moment it is certainly right, so ask
+        // for one click rather than making them retype it on the job form.
+        // That area is half of a production rate; see
+        // paintops_production_rate_rows() in includes/production-rates.php.
+        //
+        // Only offered when this render actually belongs to a job. The
+        // calculators also appear where there is no job yet, and a Save
+        // button with nothing to save to would be worse than no button.
+        $po_calc_area_total = $interiorWallArea + $exteriorWallArea;
+        $po_calc_job_id     = (int) ($context['job_id'] ?? 0);
+        if ($po_calc_job_id > 0 && $po_calc_area_total > 0) {
+            $resultsHtml .= '<p style="margin:12px 0 0;padding-top:10px;border-top:1px solid var(--po-line,#eee);">'
+                . '<button form="paintopsCalcForm" type="submit" name="po_save_area" value="' . esc_attr((string) round($po_calc_area_total, 2)) . '" class="button" style="padding:8px 14px;">'
+                . 'Save ' . esc_html(number_format($po_calc_area_total, 0)) . ' ' . esc_html($areaUnitLower) . ' as this job&#39;s paintable area'
+                . '</button>'
+                . '<span style="display:block;margin-top:6px;font-size:12px;color:var(--po-muted,#646970);">Stored on the job so your production rate can learn from it. You can edit it on the job form.</span>'
+                . '</p>';
+        }
+
         // "Add These Numbers to Quote", pushes each section's total
         // straight into the itemize card's Supply Cost fields further
         // down this same page (see the "Click to Itemize Expenses" card
@@ -1041,9 +1148,38 @@ function paintops_render_labor_days_calculator(array $context = []): string {
     $pricing = function_exists('paintops_pricing_rules') ? paintops_pricing_rules() : [];
     $defaultDailyRate = isset($pricing['labor_rate_per_day']) ? (float) $pricing['labor_rate_per_day'] : 750;
 
+    // PRODUCTION RATE: THE RATE THE OWNER SET, NOT ONE THIS FILE MEASURED.
+    //
+    // This used to load the shop's measured median from finished work
+    // whenever a Pro install had five or more scored jobs. That is gone,
+    // on purpose (Mike, 2026-09-21): a measured rate carries the weather,
+    // the access, the lifts, the callback that ran long and the warehouse
+    // that four sprayers walked through, and none of that is in the
+    // number. The owner is the only one who can weigh it. So the set rate
+    // is the authority and the Production Rates page is where the measured
+    // evidence lives, side by side, for a human to compare.
+    //
+    // WHICH set rate: the job category's own figure when the owner gave
+    // that category one (Business > Job Categories > Advanced), otherwise
+    // the business figure (Business > Pricing Rules). Both are stored in
+    // sq ft; this field shows and reads the site's own unit, same as the
+    // Paintable Area field above it.
+    //
+    // Free and Pro alike. The rate is a setting, not analysis.
+    $po_cat  = (int) ($context['job_category'] ?? 0);
+    $po_rate = function_exists('paintops_category_production_rate')
+        ? paintops_category_production_rate($po_cat)
+        : ['rate' => ($metric ? 28 * PAINTOPS_SQFT_PER_SQM : 300), 'source' => 'business', 'label' => ''];
+    $setRateShown = function_exists('paintops_area_from_storage')
+        ? round(paintops_area_from_storage((float) $po_rate['rate']), 2)
+        : (float) $po_rate['rate'];
+    if ($setRateShown <= 0) {
+        $setRateShown = $metric ? 28 : 300;
+    }
+
     $defaults = [
         'ld_area'            => $metric ? 140 : 1500,
-        'ld_production_rate' => $metric ? 28  : 300, // area per painter per day
+        'ld_production_rate' => $setRateShown,
         'ld_crew_size'       => 2,
         'ld_daily_rate'      => $defaultDailyRate,
     ];
@@ -1120,6 +1256,14 @@ function paintops_render_labor_days_calculator(array $context = []): string {
     )
         . '<label style="display:block;margin-top:10px;font-size:13px;">Paintable Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="ld_area" type="number" step="any" value="' . esc_attr((string) $area) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Production Rate (' . esc_html($areaUnitLower) . ' per painter per day)<input form="paintopsCalcForm" name="ld_production_rate" type="number" step="any" value="' . esc_attr((string) $productionRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        // Say where the number came from. A prefilled figure with no
+        // provenance is just another number to distrust, and the first
+        // question an estimator asks a prefilled field is "says who?".
+        . '<p style="margin:6px 0 0;font-size:12px;color:var(--po-muted,#646970);">'
+        . ($po_rate['source'] === 'category'
+            ? 'Your rate for ' . esc_html($po_rate['label'] !== '' ? $po_rate['label'] : 'this kind of work') . ', set under Business &gt; Job Categories. Type over it for this quote any time.'
+            : 'Your business rate, set under Business &gt; Pricing Rules. Type over it for this quote any time.')
+        . '</p>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Crew Size (painters)<input form="paintopsCalcForm" name="ld_crew_size" type="number" step="1" min="1" value="' . esc_attr((string) $crewSize) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Daily Rate per Painter (' . esc_html($currencySymbol) . ')<input form="paintopsCalcForm" name="ld_daily_rate" type="number" step="0.01" value="' . esc_attr((string) $dailyRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<button type="submit" form="paintopsCalcForm" name="calc_active_panel" value="paintopsLaborPanel" class="button" style="margin-top:14px;padding:10px 18px;background-color:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;">Calculate</button>'

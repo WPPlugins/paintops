@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.056
+Stable tag: 1.2.057
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,15 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.057 =
+* New Production Rates page, under Tools in the menu as "Rates". It works out how much area one painter covers in one day from the jobs you have already finished: your logged hours and the paintable area on each job. The headline is your own figure, with a breakdown per job category beside it, and the rate you quote from underneath so you can see the two next to each other.
+* Every finished job in the window is listed, not just the ones that can be scored. A job with no paintable area recorded shows an "Add area" link instead of a rate, so it is obvious what is missing rather than quietly absent. You can look at the last 5, 10, 20 or 50 completed jobs.
+* A job whose numbers look impossible, under 25 or over 2,000 sq ft per painter per day, is set aside in its own section with the reason explained, and is not counted. Usually it means an area was typed with a digit too many, or hours have not been logged yet.
+* You have the last word on any job. "Count it anyway" puts an unusual but real job back in, "Leave out" takes a job out, and either can be undone. Four sprayers in a warehouse really do move that fast, and PaintClarity should not argue with you about it.
+* New Production rate setting under Business > Pricing Rules, with an optional override per job category under Job Categories. The Labor Days & Crew Cost Calculator now starts from that figure and tells you which one it used and where to change it, instead of a general number out of a book.
+* New Paintable Area field on the job form, and the Paint Calculator can save its own result straight onto the job with one click, which is what feeds the rates above. The calculator now confirms the save instead of leaving you wondering whether the click landed.
+* Fixed: on a site set to metric units, the Paintable Area field could refuse to let the job form save at all.
 
 = 1.2.056 =
 * New installs now start with the calculators that suit each job category instead of just one. Residential Painting opens a quote with the Paint Calculator, the Paint Quantity Calculator and the Cabinet & Trim Calculator; Commercial Painting gets Paint, Paint Quantity and Labor Days. The category screen has allowed several calculators for a while, but every category still shipped naming only one, so four of the five sat unused in settings where nobody looks.

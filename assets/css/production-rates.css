@@ -1,0 +1,241 @@
+/* PRODUCTION RATES
+ *
+ * Everything here is either a --po-* token or a shape. No literal font
+ * size, ink or spacing value is invented in this file: the row cards,
+ * their type and their padding come from .po-jrow / .po-jrows-card in
+ * paintops-app.css, which is the jobs page in row view, and this file
+ * only does the two things that page has no class for: a seven-column
+ * grid instead of its six, and the hero band above the rows.
+ *
+ * WHY REUSE .po-jrow RATHER THAN COPY IT. The house rule is that a new
+ * screen has to match the jobs page's font, color, padding and overall
+ * style. Copying values satisfies that on the day it is written and
+ * drifts the first time the jobs page is retuned. Inheriting the class
+ * cannot drift.
+ */
+
+/* SEVEN COLUMNS: rate, job, completed, area, hours, crew, action.
+ * Rate leads because it is the only reason the row is on the page. The
+ * job title takes the 1fr because it is the only cell whose content has
+ * no natural width.
+ *
+ * THE FIXED TRACKS ARE DELIBERATELY TIGHT. Seven columns in the space the
+ * jobs page uses for six left the title cell at 222px inside a 976px
+ * card, narrower than the same cell on the jobs page, so job names
+ * ellipsised that read fine there. Every fixed track is cut to what its
+ * widest real content needs and the difference goes to the title. */
+.po-prates .po-jrow.po-prates-row {
+  grid-template-columns: 96px minmax(0, 1fr) 96px 96px 84px 112px 116px;
+}
+
+/* Below this the row stacks, exactly as .po-jrow already does on the
+ * jobs page: each cell shows its own .po-jrow-clabel and the title
+ * spans the width. The breakpoints match paintops-app.css on purpose,
+ * viewport AND container, so a narrow theme column collapses the same
+ * way a phone does.
+ *
+ * DECLARATION ORDER IS LOAD-BEARING HERE, and the first version of this
+ * block got it wrong. Every one of these cells ALSO carries .po-jrow-cell,
+ * so `.po-prates .po-jrow-cell { order: 3 }` and
+ * `.po-prates .po-prates-actions { order: 5 }` have identical specificity
+ * and the LAST one wins. With the generic rule written last, every
+ * specific order was silently overridden, the cells fell back to DOM
+ * order, and the action button landed in the middle of the row between
+ * Hours and Crew. The generic rule goes first; the specific ones follow.
+ *
+ * The stacked order is: the job, then its rate, then the facts, then who
+ * was on it, then the button on its own line at the end. The button is
+ * last because it is the only thing on the row that changes anything, and
+ * a control that sits between two readings invites a mis-tap. */
+@media (max-width: 900px) {
+  .po-prates .po-jrow.po-prates-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-prates .po-jrow-cell { order: 3; }
+  .po-prates .po-jrow-main { order: 1; grid-column: 1 / -1; }
+  .po-prates .po-prates-rate { order: 2; }
+  .po-prates .po-prates-crew { order: 4; }
+  .po-prates .po-prates-actions { order: 5; grid-column: 1 / -1; justify-content: flex-end; }
+}
+@container (max-width: 760px) {
+  .po-prates .po-jrow.po-prates-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .po-prates .po-jrow-cell { order: 3; }
+  .po-prates .po-jrow-main { order: 1; grid-column: 1 / -1; }
+  .po-prates .po-prates-rate { order: 2; }
+  .po-prates .po-prates-crew { order: 4; }
+  .po-prates .po-prates-actions { order: 5; grid-column: 1 / -1; justify-content: flex-end; }
+}
+
+/* THE RATE CELL. Same weight and ink as .po-jrow-money on the jobs page
+ * (that cell's job there is "the one number in this row"), left aligned
+ * rather than right because it is the first column here, not the last. */
+.po-prates-rate { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.po-prates-ratenum {
+  font-size: var(--po-fs-body, 14px);
+  font-weight: 600;
+  color: var(--po-heading, #2f5aae);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.po-prates-rateunit { font-size: var(--po-fs-label, 11px); color: var(--po-text-soft, #9aa5b1); }
+
+.po-prates-crewnames {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--po-fs-label, 11px);
+  color: var(--po-text-muted, #667581);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* A row the owner left out is dimmed rather than hidden: it still
+ * belongs in the list of what happened, it just stopped counting. */
+.po-prates-row.is-excluded .po-prates-ratenum,
+.po-prates-row.is-excluded .po-jrow-cell,
+.po-prates-row.is-excluded .po-jrow-sub { color: var(--po-text-soft, #9aa5b1); }
+.po-prates-row.is-excluded .po-prates-ratenum { text-decoration: line-through; }
+
+/* ACTIONS. .po-prates-act is a form per button, so it must not
+ * introduce a block break between the tag and the button beside it. */
+.po-prates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--po-s1, 4px); }
+.po-prates-act { display: inline; margin: 0; }
+.po-prates-btn {
+  font: inherit;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 600;
+  letter-spacing: .02em;
+  padding: 4px var(--po-s2, 8px);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-btn2-bg, #fff);
+  color: var(--po-accent, #437bab);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.po-prates-btn:hover { background: var(--po-hover, #f6f9fb); }
+.po-prates-tag {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--po-positive, #1a7f37);
+  white-space: nowrap;
+}
+.po-prates-tag.is-out { color: var(--po-text-muted, #667581); }
+
+/* THE HERO BAND. One card, same surface as a row card, holding the one
+ * measured number, the per-category pills on the same line, and the set
+ * rate underneath. */
+.po-prates-hero {
+  background: var(--po-card-bg, #fff);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius, 6px);
+  padding: var(--po-s4, 16px);
+  margin: 0 0 var(--po-s4, 16px);
+}
+.po-prates-hero-label {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin-bottom: var(--po-s2, 8px);
+}
+/* The number and the pills share a line on desktop and stack below it,
+ * which is what "categories on the same line in pills" has to mean once
+ * the line is 390px wide. */
+.po-prates-hero-row {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--po-s2, 8px) var(--po-s4, 16px);
+}
+.po-prates-hero-num {
+  font-size: var(--po-fs-hero, 30px);
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--po-heading, #2f5aae);
+  font-variant-numeric: tabular-nums;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--po-s2, 8px);
+}
+.po-prates-hero-unit {
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 500;
+  color: var(--po-text-muted, #667581);
+  font-variant-numeric: normal;
+}
+.po-prates-hero-empty { color: var(--po-text-soft, #9aa5b1); }
+.po-prates-hero-sub {
+  margin-top: var(--po-s2, 8px);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+
+.po-prates-pills { display: flex; flex-wrap: wrap; gap: var(--po-s2, 8px); }
+.po-prates-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px var(--po-s3, 12px);
+  border: 1px solid var(--po-accent-line, rgba(70,130,180,.3));
+  border-radius: var(--po-radius-pill, 20px);
+  background: var(--po-accent-soft, #eef5fc);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text, #2b3440);
+  white-space: nowrap;
+}
+.po-prates-pill-name { font-weight: 500; }
+.po-prates-pill-rate { font-weight: 700; color: var(--po-heading, #2f5aae); font-variant-numeric: tabular-nums; }
+/* The sample count, small and quiet but never absent: a category rate
+ * drawn from one job and one drawn from nine are different claims. */
+.po-prates-pill-n {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  color: var(--po-text-soft, #9aa5b1);
+}
+.po-prates-pill-n::before { content: 'n='; font-weight: 500; }
+
+.po-prates-set {
+  margin-top: var(--po-s3, 12px);
+  padding-top: var(--po-s3, 12px);
+  border-top: 1px solid var(--po-line, #f1f4f7);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+  line-height: 1.5;
+}
+.po-prates-set strong { color: var(--po-text, #2b3440); }
+.po-prates-set-label { text-transform: none; }
+
+/* The window picker: four links reading as one segmented control. */
+.po-prates-window {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 var(--po-s3, 12px);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+.po-prates-window-label { white-space: nowrap; }
+.po-prates-wopt {
+  min-width: 34px;
+  padding: 4px var(--po-s2, 8px);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-btn2-bg, #fff);
+  color: var(--po-accent, #437bab);
+  font-size: var(--po-fs-body, 14px);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.po-prates-wopt:hover { background: var(--po-hover, #f6f9fb); }
+.po-prates-wopt.is-on {
+  background: var(--po-accent, #437bab);
+  border-color: var(--po-accent, #437bab);
+  color: var(--po-on-accent, #fff);
+}
+
+.po-prates-explain,
+.po-prates-foot {
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+  line-height: 1.55;
+  margin: 0 0 var(--po-s2, 8px);
+}
+.po-prates-foot {
+  margin: var(--po-s4, 16px) 0 0;
+  padding-top: var(--po-s3, 12px);
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}

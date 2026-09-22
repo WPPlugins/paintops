@@ -572,6 +572,18 @@ function paintops_render_business_settings_page(): void {
             'card_fee_charge'        => !empty($_POST['card_fee_charge']) ? 1 : 0,
             'hourly_earnings_goal'   => max(0, (float) sanitize_text_field(wp_unslash((string) ($_POST['hourly_earnings_goal'] ?? 0)))),
             'workday_hours'          => min(24, max(1, (float) sanitize_text_field(wp_unslash((string) ($_POST['workday_hours'] ?? 8))))),
+            // Typed in the site's own unit, stored in sq ft. A blank or 0
+            // falls back to the shipped default rather than saving a rate
+            // of nothing, which would make the Labor Days calculator
+            // divide a job's area by zero.
+            'production_rate'        => (static function (): float {
+                $typed = (float) sanitize_text_field(wp_unslash((string) ($_POST['production_rate'] ?? 0)));
+                if ($typed <= 0) {
+                    return 300.0;
+                }
+                $stored = function_exists('paintops_area_to_storage') ? paintops_area_to_storage($typed) : $typed;
+                return round(max(1.0, $stored), 2);
+            })(),
             'tax_label'              => sanitize_text_field(wp_unslash((string) ($_POST['tax_label'] ?? 'Tax'))) ?: 'Tax',
             'tax_percent'            => max(0, (float) sanitize_text_field(wp_unslash((string) ($_POST['tax_percent'] ?? 0)))),
             'tax_default_on'         => !empty($_POST['tax_default_on']) ? 1 : 0,
@@ -629,6 +641,11 @@ function paintops_render_business_settings_page(): void {
                 return $key !== ''; // '' is the "None" placeholder, not a real selectable calculator
             }
         );
+        // Per-category production rate, typed in the site's own unit and
+        // stored in sq ft. Blank or 0 means "use the business figure",
+        // which is why an empty string cannot be allowed to become 0.0
+        // silently: both mean the same thing here, so both save as 0.
+        $catProdRates = map_deep(wp_unslash($_POST['cat_production_rate'] ?? []), 'sanitize_textarea_field');
         $supplyHint1 = map_deep(wp_unslash($_POST['cat_supply_hint_1'] ?? []), 'sanitize_textarea_field');
         $supplyHint2 = map_deep(wp_unslash($_POST['cat_supply_hint_2'] ?? []), 'sanitize_textarea_field');
         $supplyHint3 = map_deep(wp_unslash($_POST['cat_supply_hint_3'] ?? []), 'sanitize_textarea_field');
@@ -710,10 +727,17 @@ function paintops_render_business_settings_page(): void {
             );
             $row_calculators = array_values(array_intersect($row_calculators, $validCalculatorKeys));
 
+            $row_prod_rate = (float) ($catProdRates[$i] ?? 0);
+            if ($row_prod_rate > 0 && function_exists('paintops_area_to_storage')) {
+                $row_prod_rate = round(paintops_area_to_storage($row_prod_rate), 2);
+            }
+            $row_prod_rate = $row_prod_rate > 0 ? $row_prod_rate : 0;
+
             $categories[$id] = [
                 'name'                => $name,
                 'standards'           => sanitize_textarea_field($standards[$i] ?? ''),
                 'calculators'         => $row_calculators,
+                'production_rate'     => $row_prod_rate,
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'supply_hints'        => [
@@ -1176,6 +1200,15 @@ function paintops_render_business_settings_page(): void {
        . 'The fee is a pass-through to cover what your processor takes, so it is not booked as income against the job, the same way the processor\'s own cut is not booked as an expense: the job is credited with the payment itself. '
        . 'Before turning this on, check that surcharging is allowed where you work. Several US states cap or ban it, card network rules cap it, and adding it to a DEBIT card is not permitted at all.</p></td></tr>';
     echo '<tr><th scope="row"><label for="workday_hours">Standard work day (hours)</label></th><td><input type="number" step="0.5" min="1" max="24" id="workday_hours" name="workday_hours" value="' . esc_attr((string) $rules['workday_hours']) . '"><p class="description">Used only to turn a scheduled day count into an hours figure, so scheduled labor can be compared against logged hours. It never affects pay, which always comes from real logged hours. On a job that has hours logged against it, Job Pulse can switch this comparison to the day length that job actually ran.</p></td></tr>';
+    // PRODUCTION RATE sits directly under Standard work day on purpose:
+    // the two of them together are what turn a job's area into painter-
+    // days, and reading one without the other tells you nothing. Shown in
+    // the site's own unit; stored in sq ft.
+    $po_rate_unit  = function_exists('paintops_area_unit_label') ? paintops_area_unit_label() : 'sq ft';
+    $po_rate_shown = function_exists('paintops_area_from_storage')
+        ? round(paintops_area_from_storage((float) ($rules['production_rate'] ?? 300)), 2)
+        : (float) ($rules['production_rate'] ?? 300);
+    echo '<tr><th scope="row"><label for="production_rate">Production rate (' . esc_html($po_rate_unit) . ' per painter per day)</label></th><td><input type="number" step="any" min="1" id="production_rate" name="production_rate" value="' . esc_attr((string) $po_rate_shown) . '"><p class="description">How much area one painter covers in one work day, across your business. The ' . esc_html(paintops_spelling('Labor', 'Labour')) . ' Days calculator starts from this figure, and a job category can override it under Job Categories below if that kind of work runs at a different pace. This is your number to set: the Rates page shows what your finished jobs actually measured, so you can compare the two, but it never changes this field for you.</p></td></tr>';
     echo '<tr><th scope="row"><label for="hourly_earnings_goal">Hourly earnings goal (' . esc_html(paintops_currency_symbol()) . ' / hour)</label></th><td><input type="number" step="1" min="0" id="hourly_earnings_goal" name="hourly_earnings_goal" value="' . esc_attr((string) $rules['hourly_earnings_goal']) . '"><p class="description">What you want the business to clear per hour worked, after materials and payroll. Job Pulse uses it two ways: before a job, how many hours the quoted profit supports at this rate, and after a job, how the real profit per hour compared. Set it to what your time is worth, not what you pay a helper.</p></td></tr>';
     echo '<tr><th scope="row"><label for="tax_label">Tax label</label></th><td><input type="text" id="tax_label" name="tax_label" class="regular-text" value="' . esc_attr((string) $rules['tax_label']) . '" placeholder="Tax"><p class="description">Whatever this is called where you work - "Tax", "Sales Tax", "Gross Receipts Tax", "VAT", "GST", "HST". Shown as its own line on the itemize card, the PDF quote, and the customer-facing quote page.</p></td></tr>';
     echo '<tr><th scope="row"><label for="tax_percent">Default tax rate (%)</label></th><td><input type="number" step="0.0001" min="0" id="tax_percent" name="tax_percent" value="' . esc_attr((string) $rules['tax_percent']) . '"><p class="description">The rate offered on the job form as "Has X% tax". Applied to the marked-up quote total. Leave at 0 if your work is not taxed where you are (painting services are not taxed in Florida, for example) - no tax line appears anywhere and the job form shows no tax option.</p></td></tr>';
@@ -1331,7 +1364,7 @@ function paintops_render_business_settings_page(): void {
         // which are editable per quote instead of silently fixed. Any
         // quote_note text that was already set was carried forward
         // automatically into a new default-on situational clause.
-        echo '<details style="margin-top:4px;"><summary style="cursor:pointer;color:#787c82;font-size:13px;">Advanced (calculators, hints)</summary>';
+        echo '<details style="margin-top:4px;"><summary style="cursor:pointer;color:#787c82;font-size:13px;">Advanced (calculators, production rate, hints)</summary>';
         echo '<table class="form-table" role="presentation" style="margin-top:8px;">';
         $calculator_options = function_exists('paintops_calculator_options') ? paintops_calculator_options() : ['' => 'None'];
         $row_calculators = (array) ($cat['calculators'] ?? []);
@@ -1344,6 +1377,21 @@ function paintops_render_business_settings_page(): void {
             echo '<label style="display:block;margin-bottom:6px;font-weight:normal;"><input type="checkbox" name="cat_calculators[' . esc_attr((string) $row_index) . '][]" value="' . esc_attr($calc_key) . '"' . checked($checked, true, false) . '> ' . esc_html($calc_label) . '</label>';
         }
         echo '<p class="description">Pick as many as apply, each one shows as its own tool on the New/Edit Quote screen for jobs in this category (e.g. an interior residential category might offer Paint, Cabinet &amp; Trim, and ' . esc_html(paintops_spelling('Labor', 'Labour')) . ' Days together).</p></td></tr>';
+        // This category's production rate, directly under Calculators
+        // because the Labor Days calculator in that list is the one thing
+        // that reads it. Blank means "use the business figure", and the
+        // placeholder shows what that figure currently is so the field is
+        // never a blank box with no idea what it would fall back to.
+        $po_cat_rate_unit = function_exists('paintops_area_unit_label') ? paintops_area_unit_label() : 'sq ft';
+        $po_cat_rate_raw  = (float) ($cat['production_rate'] ?? 0);
+        $po_cat_rate_val  = ($po_cat_rate_raw > 0 && function_exists('paintops_area_from_storage'))
+            ? (string) round(paintops_area_from_storage($po_cat_rate_raw), 2)
+            : '';
+        $po_biz_rate_val  = function_exists('paintops_default_production_rate')
+            ? round(function_exists('paintops_area_from_storage') ? paintops_area_from_storage(paintops_default_production_rate()) : paintops_default_production_rate(), 2)
+            : 300;
+        echo '<tr><th scope="row">Production rate</th><td><input type="number" step="any" min="0" name="cat_production_rate[' . esc_attr((string) $row_index) . ']" value="' . esc_attr($po_cat_rate_val) . '" placeholder="' . esc_attr((string) $po_biz_rate_val) . '" style="width:120px;"> <span class="description">' . esc_html($po_cat_rate_unit) . ' per painter per day</span>';
+        echo '<p class="description">Only if this kind of work runs at a different pace than the rest of your business. Leave it blank and jobs in this category use your business figure of ' . esc_html((string) $po_biz_rate_val) . ' ' . esc_html($po_cat_rate_unit) . ' per painter per day, set under Pricing Rules.</p></td></tr>';
         echo '</table>';
         echo '<div class="paintops-settings-info"><strong>Supply field hints:</strong> the 5 grey placeholder examples shown in the itemized Labor/Supply line items on the New/Edit Quote screen ("[1] Total Labor Description" and "[2]-[5] Supply Description"). These fields are hidden by default - click "Click to Itemize Expenses" (just under the Brief Marketing Headline field) to reveal them. That\'s a different toggle from "Show itemized price breakdown to the customer?" just above it, which only controls what the customer sees on the final quote. The hints themselves are just visual examples - nothing is saved unless the estimator types over them.</div>';
         echo '<table class="form-table" role="presentation" style="margin-top:0;">';

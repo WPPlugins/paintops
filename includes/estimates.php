@@ -456,10 +456,27 @@ $job_scope_exterior = !empty($scopeExterior);
 // 'calculators' array + Job Categories admin checkbox list),
 // paintops_render_category_calculators() renders each as its own tool
 // card + modal, all sharing this same $context.
+// If the estimator just clicked "Save ... as this job's paintable area"
+// in the Paint Calculator, write it before the calculators render again,
+// so the job form and any measured production rate see it immediately.
+$po_saved_area = function_exists('paintops_maybe_save_job_area')
+	? paintops_maybe_save_job_area((int) $getJobID)
+	: null;
+
 $extraTools = function_exists('paintops_render_category_calculators')
 	? paintops_render_category_calculators((array) ($category['calculators'] ?? []), [
 		'interior' => $job_scope_interior,
 		'exterior' => $job_scope_exterior,
+		// Lets the Labor Days calculator load the production rate the
+		// owner set for THIS kind of work (Business > Job Categories >
+		// Advanced). An interior repaint and a new construction exterior
+		// are genuinely different paces. Falls back to the business rate
+		// under Pricing Rules when this category has none of its own.
+		'job_category' => (int) $jobCat,
+		// Lets the Paint Calculator offer to save its computed area onto
+		// this job. Absent (0) wherever the calculators render without a
+		// job, where the button is not shown at all.
+		'job_id'       => (int) $getJobID,
 	])
 	: '';
 
@@ -889,6 +906,17 @@ $po_tools_count = 2 + ($extraTools !== '' ? substr_count($extraTools, 'class="pa
   </summary>
   <div class="po-quote-tools-body">
 <?php paintops_enqueue_script('quote-tools-open'); ?>
+<?php
+// CONFIRM THE AREA SAVE. paintops_maybe_save_job_area() runs way above
+// this, writes the column and returns the figure, and until now nothing
+// said so: the page reloaded, the modal closed, and the estimator had no
+// way to tell the click had landed. Printed in the site's own unit, which
+// is what the button they pressed was labelled in.
+if (!empty($po_saved_area)) :
+    $po_saved_area_unit = function_exists('paintops_area_unit_label') ? paintops_area_unit_label() : 'sq ft';
+?>
+<div class="paintops-notice is-success">Saved <?php echo esc_html(number_format((float) $po_saved_area, 0)); ?> <?php echo esc_html($po_saved_area_unit); ?> as this job&#39;s paintable area. You can change it on the job form.</div>
+<?php endif; ?>
 <div class="paintops-tool-cards">
     <?php if ($earthUrl !== '') : ?>
     <a class="paintops-tool-card" href="<?php echo esc_url($earthUrl); ?>" target="_blank" rel="noopener noreferrer">

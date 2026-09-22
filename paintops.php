@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.056
+ * Version: 1.2.057
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.056' );
+    define( 'PAINTOPS_VERSION', '1.2.057' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -1934,7 +1934,12 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Residential Painting',
                 'email_phrase'        => 'painting quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly. Any leftover paint or related materials will be left with the customer or removed, based on prior agreement.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'cabinet_trim'],
+                'calculators'         => [
+                    'paint_sqft',
+                    'paint_materials',
+                    'cabinet_trim',
+                    'labor_days'
+                ],
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'quote_note'          => $paint_quote_note,
@@ -2093,7 +2098,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Fence',
                 'email_phrase'        => '',
                 'standards'           => "Areas will be maintained and managed professionally while conducting fence work (considering the work environment). All waste, including excess fence materials and packaging will be removed or recycled, and the areas cleaned of this material. Excess eligible materials such as hardware or paint will either be left with the customer or removed depending on the prior agreement.",
-                'calculators'         => ['deck_fence_stain'],
+                'calculators'         => ['deck_fence_stain', 'labor_days'],
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'quote_note'          => '',
@@ -2123,7 +2128,12 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Interior Repaint',
                 'email_phrase'        => 'interior repaint quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Furniture and flooring in active work areas will be covered or protected. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'cabinet_trim'],
+                'calculators'         => [
+                    'paint_sqft',
+                    'paint_materials',
+                    'cabinet_trim',
+                    'labor_days'
+                ],
                 'default_quote_title' => 'Interior Repaint',
                 'supply_hints'        => [
                     'i.e. 2 painters on-site',
@@ -2179,7 +2189,12 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Exterior Repaint',
                 'email_phrase'        => 'exterior repaint quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Landscaping and walkways near work areas will be protected during prep and painting. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'deck_fence_stain'],
+                'calculators'         => [
+                    'paint_sqft',
+                    'paint_materials',
+                    'deck_fence_stain',
+                    'labor_days'
+                ],
                 'default_quote_title' => 'Exterior Repaint',
                 'supply_hints'        => [
                     'i.e. 2 painters on-site',
@@ -2412,6 +2427,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'email_phrase'        => '',
             'standards'           => '',
             'calculators'         => [],
+            'production_rate'     => 0,
             'resource_title'      => '',
             'resource_links'      => '',
             'quote_note'          => '',
@@ -3456,6 +3472,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'card_fee_charge'        => 0,
             'hourly_earnings_goal'   => 50,
             'workday_hours'          => 8,
+            'production_rate'        => 300,
             'tax_label'              => 'Tax',
             'tax_percent'            => 0,
             'tax_rates'              => [],
@@ -4952,6 +4969,87 @@ if ( function_exists( 'paintops_fs' ) ) {
 
     }
     /**
+     * ---------------------------------------------------------------------
+     * AREA UNITS: STORED IN SQ FT, SHOWN IN WHATEVER THE SITE USES
+     * ---------------------------------------------------------------------
+     *
+     * cs_jobs.paintable_sqft and every production rate (the Pricing Rules
+     * default, a category's override) are stored in SQUARE FEET, always, on
+     * every install. The display layer converts.
+     *
+     * WHY, AND THIS IS THE WHOLE REASON: the column was briefly written in
+     * "whatever unit the site is set to", which means a shop that switches
+     * Company Profile > Units from imperial to metric silently ends up with
+     * two different units in one column and no way to tell which row is
+     * which. Nothing in the data says 2,400 was square feet and 220 was
+     * square meters. A rate computed across that mix is wrong and looks
+     * fine, which is the worst kind of wrong. One canonical unit in the
+     * database removes the failure entirely: switching units re-labels and
+     * re-renders every number, it never re-interprets one.
+     *
+     * Sq ft is the canonical unit rather than sq meters only because the
+     * column is named paintable_sqft and the plugin's home market is the
+     * US. Nothing else depends on the choice.
+     *
+     * WHERE THE BOUNDARY IS. Convert at exactly two places: reading a typed
+     * number in (paintops_area_to_storage) and printing a stored number out
+     * (paintops_area_from_storage). Everything in between, including the
+     * arithmetic in paintops_production_rate_rows(), works in sq ft and
+     * never asks what the site is set to.
+     *
+     * Done now, at 1.2.056, because paintable_sqft has not shipped in a
+     * release yet: there is no install anywhere with a metric area already
+     * written into it, so there is nothing to migrate and no legacy mixed
+     * data to apologize for later.
+     */
+    if ( !defined( 'PAINTOPS_SQFT_PER_SQM' ) ) {
+        // 1 sq meter = 10.7639104 sq ft. Four decimals is already finer than
+        // any painter measures a wall, and the same constant the Paint
+        // Calculator has used since the 2026-09-16 units audit.
+        define( 'PAINTOPS_SQFT_PER_SQM', 10.7639 );
+    }
+    /**
+     * A typed/displayed area (or area-per-day rate) converted to the stored
+     * unit. On an imperial site this is the identity function; on a metric
+     * site it multiplies sq meters up to sq ft.
+     */
+    if ( !function_exists( 'paintops_area_to_storage' ) ) {
+        function paintops_area_to_storage(  float $displayed  ) : float {
+            if ( !paintops_uses_metric() ) {
+                return $displayed;
+            }
+            return $displayed * PAINTOPS_SQFT_PER_SQM;
+        }
+
+    }
+    /**
+     * The inverse: a stored sq ft figure converted to what this site shows.
+     */
+    if ( !function_exists( 'paintops_area_from_storage' ) ) {
+        function paintops_area_from_storage(  float $stored  ) : float {
+            if ( !paintops_uses_metric() ) {
+                return $stored;
+            }
+            return $stored / PAINTOPS_SQFT_PER_SQM;
+        }
+
+    }
+    /**
+     * The unit's name for a label, in this site's own unit. 'sq ft' /
+     * 'sq meters' lowercase for running text, 'Sq Ft' / 'Sq Meters' for a
+     * field label. One function so a screen can never print "sq ft" beside
+     * a number this file just converted to meters.
+     */
+    if ( !function_exists( 'paintops_area_unit_label' ) ) {
+        function paintops_area_unit_label(  bool $title_case = false  ) : string {
+            if ( paintops_uses_metric() ) {
+                return ( $title_case ? 'Sq Meters' : 'sq meters' );
+            }
+            return ( $title_case ? 'Sq Ft' : 'sq ft' );
+        }
+
+    }
+    /**
      * Maximum number of Job Photos allowed per job. Admin-configurable (see
      * "Job Photo Limit" under Business Settings > Company Profile) rather
      * than a fixed number, since what's reasonable varies a lot by trade,
@@ -5030,6 +5128,53 @@ if ( function_exists( 'paintops_fs' ) ) {
         $saved = get_option( 'paintops_job_categories', null );
         $categories = ( !is_array( $saved ) || empty( $saved ) ? paintops_default_job_categories() : $saved );
         return array_map( 'paintops_normalize_job_category', $categories );
+    }
+
+    /**
+     * The business-wide production rate, in sq ft per painter per day, from
+     * Business Settings > Pricing Rules. Never returns 0 or less: the Labor
+     * Days calculator divides a job's area by this, and a shop that cleared
+     * the field should get the book figure back, not a division by zero.
+     */
+    function paintops_default_production_rate() : float {
+        $rules = ( function_exists( 'paintops_pricing_rules' ) ? paintops_pricing_rules() : [] );
+        $rate = (float) ($rules['production_rate'] ?? 0);
+        return ( $rate > 0 ? $rate : 300.0 );
+    }
+
+    /**
+     * The production rate to use for a job category, in sq ft per painter
+     * per day: the category's own figure when one is set, otherwise the
+     * business figure above.
+     *
+     * Returns BOTH the number and where it came from, because every screen
+     * that prints this number also has to say which of the two it is. A
+     * prefilled figure with no provenance is just another number to
+     * distrust, and the estimator's next question is always "says who?".
+     *
+     * @return array{rate: float, source: string, label: string}
+     *         source is 'category' or 'business'.
+     */
+    function paintops_category_production_rate(  int $category_id = 0  ) : array {
+        $business = paintops_default_production_rate();
+        if ( $category_id > 0 ) {
+            $categories = paintops_job_categories();
+            if ( isset( $categories[$category_id] ) ) {
+                $own = (float) ($categories[$category_id]['production_rate'] ?? 0);
+                if ( $own > 0 ) {
+                    return [
+                        'rate'   => $own,
+                        'source' => 'category',
+                        'label'  => (string) ($categories[$category_id]['name'] ?? ''),
+                    ];
+                }
+            }
+        }
+        return [
+            'rate'   => $business,
+            'source' => 'business',
+            'label'  => '',
+        ];
     }
 
     /**
@@ -5464,7 +5609,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // an accepted add-on land in the quote's cost basis as well as its
         // revenue, so expected profit does not jump by the whole add-on price.
         dbDelta( "CREATE TABLE {$estimate_upsells} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        estID INT(11) NOT NULL DEFAULT 0,\n        sort_order INT(11) NOT NULL DEFAULT 0,\n        title VARCHAR(190) NOT NULL DEFAULT '',\n        description TEXT NULL,\n        price INT(11) NOT NULL DEFAULT 0,\n        cost INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(1) NOT NULL DEFAULT 0,\n        accepted_at DATETIME NULL,\n        accepted_amount INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estID (estID)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceZip VARCHAR(10) NOT NULL DEFAULT '',\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceZip VARCHAR(10) NOT NULL DEFAULT '',\n        paintable_sqft DECIMAL(12,2) NULL,\n        rate_review TINYINT(1) NOT NULL DEFAULT 0,\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$financials} (\n        job_id BIGINT UNSIGNED NOT NULL,\n        gross_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        other_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        updated_by BIGINT UNSIGNED NULL,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        PRIMARY KEY (job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_date DATE NULL,\n        vendor VARCHAR(150) NOT NULL DEFAULT '',\n        category VARCHAR(80) NOT NULL DEFAULT 'Materials',\n        description TEXT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_date (expense_date)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$hours} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        user_id BIGINT UNSIGNED NOT NULL,\n        work_date DATE NOT NULL,\n        hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,\n        hourly_rate DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY user_id (user_id),\n        KEY work_date (work_date)\n    ) {$charset};" );
@@ -5771,6 +5916,8 @@ if ( function_exists( 'paintops_fs' ) ) {
             'scopeInterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeInterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'scopeExterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeExterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'custServiceState'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN custServiceState VARCHAR(2) NOT NULL DEFAULT ''", $jobs ),
+            'paintable_sqft'       => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paintable_sqft DECIMAL(12,2) NULL", $jobs ),
+            'rate_review'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN rate_review TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'master_notes'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN master_notes LONGTEXT NULL", $jobs ),
             'exclude_from_reports' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN exclude_from_reports TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'not_won'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN not_won TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
@@ -8136,6 +8283,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/trade-calculators.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-pipeline.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-rows.php';
+        // Production Rates. Loads AFTER job-rows.php because it reuses that
+        // file's paintops_jobs_rows_heading() and the row-view classes it
+        // goes with, so the Rates screen and the jobs list stay the same
+        // component rather than two that merely look alike.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/production-rates.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customer-payments.php';

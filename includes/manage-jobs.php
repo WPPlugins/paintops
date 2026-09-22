@@ -710,6 +710,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	$is_new = $active === 'newJob' ? ' is-active' : '';
 	$is_customers = $active === 'customers' ? ' is-active' : '';
 	$is_profits = $active === 'profits' ? ' is-active' : '';
+	$is_prod_rates = $active === 'prodRates' ? ' is-active' : '';
 	$is_calendar = $active === 'calendar' ? ' is-active' : '';
 	$is_resources = $active === 'resources' ? ' is-active' : '';
 	$is_vehicle = $active === 'vehicle' ? ' is-active' : '';
@@ -727,7 +728,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	// accent when you're on one of its pages, but the panel always
 	// starts collapsed, staying open after navigating there just adds
 	// clutter once you've already arrived.
-	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '' || $is_expenses !== '' || $is_visualizer !== '' || $is_notes !== '';
+	$desktop_more_active = $is_vehicle !== '' || $is_resources !== '' || $is_business !== '' || $is_expenses !== '' || $is_visualizer !== '' || $is_notes !== '' || $is_prod_rates !== '';
 	$is_more = $desktop_more_active ? ' is-active' : '';
 
 	// Dashicons ships with WordPress core (wp-includes/css/dashicons.min.css)
@@ -871,6 +872,7 @@ function paintops_render_app_nav(string $active = ''): string {
 				<?php endif; ?>
 				<?php endif; ?>
 				<?php if ($is_staff_nav) : ?>
+				<a class="<?php echo esc_attr(trim('' . $is_prod_rates)); ?>" href="<?php echo esc_url(paintops_admin_url(['prodRates' => 1])); ?>"><span class="dashicons dashicons-dashboard" aria-hidden="true"></span>Rates</a>
 				<a class="<?php echo esc_attr(trim('' . $is_visualizer)); ?>" href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1])); ?>"><span class="dashicons dashicons-art" aria-hidden="true"></span>Visualizer</a>
 				<a class="<?php echo esc_attr(trim('' . $is_notes)); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 				<?php endif; ?>
@@ -983,6 +985,7 @@ function paintops_render_app_nav(string $active = ''): string {
 			<?php endif; ?>
 
 			<?php if ($is_staff_nav) : ?>
+			<a class="<?php echo esc_attr($active === 'prodRates' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['prodRates' => 1])); ?>"><span class="dashicons dashicons-dashboard" aria-hidden="true"></span>Rates</a>
 			<a class="<?php echo esc_attr($active === 'visualizer' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['visualizer' => 1])); ?>"><span class="dashicons dashicons-art" aria-hidden="true"></span>Visualizer</a>
 			<a class="<?php echo esc_attr($active === 'notes' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['notes' => 1])); ?>"><span class="dashicons dashicons-welcome-write-blog" aria-hidden="true"></span>Notes</a>
 			<?php endif; ?>
@@ -1037,7 +1040,7 @@ function paintops_shell_route_key(): string {
 	if (isset($_GET['newReceipt']) || isset($_GET['jobAddReceipt']) || isset($_GET['expenses'])) {
 		return 'expenses';
 	}
-	foreach (['calendar', 'customers', 'profits', 'business', 'vehicle', 'visualizer', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
+	foreach (['calendar', 'customers', 'profits', 'prodRates', 'business', 'vehicle', 'visualizer', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
 		if (isset($_GET[$k])) { return $k; }
 	}
 	return 'dashboard';
@@ -1062,6 +1065,10 @@ function paintops_shell_icon(string $name): string {
 		'notes'     => '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
 		'resources' => '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
 		'checkup'   => '<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>',
+		// A speedometer: a dial arc with a needle. Reads as "how fast does
+		// the work go" and shares no silhouette with the trend line
+		// (Profits) or the clock face (My Hours) near it in the rail.
+		'prodRates' => '<path d="M3.5 18a10 10 0 1 1 17 0"/><path d="m12 14 4.5-4.5"/><circle cx="12" cy="14" r="1.6"/>',
 		'help'      => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
 		'myHours'   => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
 		'receipt'   => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
@@ -1176,6 +1183,11 @@ function paintops_render_sidebar(): string {
 
 			<div class="po-side-grp">Tools</div>
 			<?php if ($is_staff) : ?>
+				<?php // FREE, and staff only. Not in the Money group above:
+				      // nothing on this screen is money, and that group is
+				      // Pro-gated, which would have hidden a free feature
+				      // behind an upgrade badge. ?>
+				<?php echo $link('prodRates', 'Rates', ['prodRates' => 1]); ?>
 				<?php echo $link('visualizer', 'Visualizer', ['visualizer' => 1]); ?>
 				<?php echo $link('notes', 'Notes', ['notes' => 1]); ?>
 				<?php echo $link('resources', 'Resources', ['resources' => 1]); ?>
@@ -1428,7 +1440,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }
@@ -1503,7 +1515,7 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['requestPerf'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['prodRates']) || isset($_GET['requestPerf'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
@@ -1519,6 +1531,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$active_nav = 'resources';
 	} elseif (isset($_GET['profits'])) {
 		$active_nav = 'profits';
+	} elseif (isset($_GET['prodRates'])) {
+		$active_nav = 'prodRates';
 	} elseif (isset($_GET['customers'])) {
 		$active_nav = 'customers';
 	} elseif (isset($_GET['vehicle'])) {
@@ -1695,6 +1709,19 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		} else {
 			echo wp_kses(paintops_render_job_search_page(), paintops_kses_allowed_html(), paintops_kses_protocols());
 		}
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
+	if (isset($_GET['prodRates'])){
+		// STAFF ONLY, NOT FINANCIALS-GATED. This screen is square feet and
+		// hours, with no revenue, cost, payroll or margin anywhere on it,
+		// so it does not sit behind paintops_user_can_view_financials()
+		// the way Profits does. It IS business-wide with no job to scope
+		// it by, which is why it is staff only rather than open to an
+		// assigned painter: the renderer re-checks the same permission.
+		require_once __DIR__ . '/production-rates.php';
+		echo wp_kses(paintops_render_production_rates_page(), paintops_kses_allowed_html(), paintops_kses_protocols());
 		if (!is_admin()) { get_footer(); exit; }
 		return ob_get_clean();
 	}
@@ -2112,6 +2139,22 @@ else{
 			$reqWorkersCount += 1;
 		}
 		//$reqWorkers = $reqWorker;
+		// Paintable area: BLANK STAYS NULL. A job nobody measured is not a
+		// job of size zero, and only non-null rows feed a measured rate.
+		//
+		// STORED IN SQ FT, TYPED IN THE SITE'S UNIT. The field above this
+		// form is labelled Sq Meters on a metric site, so the typed number
+		// is converted on the way in and back again on the way out (see
+		// the $paintableSqft redisplay block further down). The column is
+		// one unit on every install; see paintops_area_to_storage().
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- cast to a number below, sanitization not applicable
+		$po_area_raw     = trim((string) ($_POST['paintableSqft'] ?? ''));
+		$paintableSqft   = ($po_area_raw === '') ? null : max(0, (float) $po_area_raw);
+		if ($paintableSqft !== null && $paintableSqft <= 0) { $paintableSqft = null; }
+		if ($paintableSqft !== null && function_exists('paintops_area_to_storage')) {
+			$paintableSqft = round(paintops_area_to_storage((float) $paintableSqft), 2);
+		}
+
 		$reqDays    = max(1, intval($_POST['reqDays'] ?? 1)); // How many days are required for the job? Field only shows once "Job" is picked (see updateJobOnlyFieldsVisibility() below); floors to 1 so a quote/estimate/bid saved without it never ends up at 0.
 		// Interior/Exterior: not mutually exclusive, a full repaint
 		// checks both. Used to filter the Job Category's Scope Components
@@ -2317,6 +2360,7 @@ else{
 				'custEmail'        => $custEmail,
 				'reqWorkers'       => $reqWorkers,
 				'reqDays'          => $reqDays,
+				'paintable_sqft'   => $paintableSqft,
 				'crew_id'          => $crew_id,
 				'scopeInterior'    => $scopeInterior,
 				'scopeExterior'    => $scopeExterior,
@@ -2358,6 +2402,7 @@ else{
 				'custEmail'        => '%s',
 				'reqWorkers'       => '%s',
 				'reqDays'          => '%d',
+				'paintable_sqft'   => '%f',
 				'crew_id'          => '%d',
 				'scopeInterior'    => '%d',
 				'scopeExterior'    => '%d',
@@ -2814,6 +2859,21 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	$jobClass = $jobClass ?? '';
 	$jobType = $jobType ?? '';
 	$reqDays = (isset($reqDays) && $reqDays !== '') ? $reqDays : 1; // Defaults to 1 day, shown/editable whenever "Job" is picked, new or existing.
+	// Paintable area comes in under TWO different names and both have to
+	// be honored: editing an existing job spreads the row into scalars, so
+	// it arrives as the COLUMN name ($paintable_sqft), while redisplaying
+	// a form that failed validation carries the POST name ($paintableSqft).
+	// Whichever is set wins, in that order, and neither being set leaves
+	// the field blank rather than 0.
+	if (!isset($paintableSqft) || $paintableSqft === '') {
+		$paintableSqft = (isset($paintable_sqft) && $paintable_sqft !== null && $paintable_sqft !== '') ? $paintable_sqft : '';
+	}
+	// Both of those names now hold SQ FT (the POST path converts on the way
+	// in, the column is sq ft by definition), so one conversion here covers
+	// both and the field shows the unit its own label claims.
+	if ($paintableSqft !== '' && $paintableSqft !== null && function_exists('paintops_area_from_storage')) {
+		$paintableSqft = round(paintops_area_from_storage((float) $paintableSqft), 2);
+	}
 	$isBid = $isBid ?? 0;
 	$quote_label = $quote_label ?? 'quote';
 	$payment_plan = $payment_plan ?? 'deposit_online';
@@ -3546,6 +3606,31 @@ foreach (($past_jobs ?: []) as $pj) {
 	<div id="job-only-reqdays">
     <label for="reqDays"># Day Job (For Calendar &amp; Scheduling)</label>
     <input type="number" step="1" min="1" max="90" inputmode="numeric" id="reqDays" name="reqDays" value="<?php echo esc_attr($reqDays ?? ''); ?>">
+    </div>
+
+    <?php
+    // Paintable area (1.2.056+). Sits with Workers and Days on purpose:
+    // those three together ARE a production rate, and this is the one of
+    // the three the plugin never kept. Optional everywhere; a blank stays
+    // NULL rather than becoming 0, so an unanswered job never drags a
+    // measured rate down. The Paint Calculator can fill it in for you
+    // from its own result, see includes/trade-calculators.php.
+    //
+    // The label says Sq Meters on a metric site and the number typed here
+    // is read in that unit; the column itself is always sq ft. See
+    // paintops_area_to_storage() in paintops.php.
+    //
+    // step="any", NOT step="1". On a metric site the value shown here is a
+    // converted figure (2,400 sq ft reads as 222.97 sq meters), and with a
+    // step of 1 the browser refuses to submit the form at all until
+    // someone rounds it: "Please enter a valid value". The field was
+    // blocking its own page for every metric install.
+    $po_area_unit = function_exists('paintops_area_unit_label') ? paintops_area_unit_label(true) : 'Sq Ft';
+    ?>
+    <div>
+    <label for="paintableSqft">Paintable Area (<?php echo esc_html($po_area_unit); ?>, optional)</label>
+    <input type="number" step="any" min="0" max="10000000" inputmode="decimal" id="paintableSqft" name="paintableSqft" value="<?php echo esc_attr(isset($paintableSqft) && $paintableSqft !== null && $paintableSqft !== '' ? (string) (float) $paintableSqft : ''); ?>" placeholder="i.e. 2400">
+    <p class="description" style="margin:4px 0 0;font-size:12px;">Used with the hours your crew logs to work out your own production rate. Leave blank if you are not sure.</p>
     </div>
 
     </div>

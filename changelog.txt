@@ -4,6 +4,78 @@ Complete release history. The most recent releases also appear in the Changelog 
 
 == Changelog ==
 
+= 1.2.057 =
+* New Production Rates page, under Tools in the menu as "Rates". It works out how much area one painter covers in one day from the jobs you have already finished: your logged hours and the paintable area on each job. The headline is your own figure, with a breakdown per job category beside it, and the rate you quote from underneath so you can see the two next to each other.
+* Every finished job in the window is listed, not just the ones that can be scored. A job with no paintable area recorded shows an "Add area" link instead of a rate, so it is obvious what is missing rather than quietly absent. You can look at the last 5, 10, 20 or 50 completed jobs.
+* A job whose numbers look impossible, under 25 or over 2,000 sq ft per painter per day, is set aside in its own section with the reason explained, and is not counted. Usually it means an area was typed with a digit too many, or hours have not been logged yet.
+* You have the last word on any job. "Count it anyway" puts an unusual but real job back in, "Leave out" takes a job out, and either can be undone. Four sprayers in a warehouse really do move that fast, and PaintClarity should not argue with you about it.
+* New Production rate setting under Business > Pricing Rules, with an optional override per job category under Job Categories. The Labor Days & Crew Cost Calculator now starts from that figure and tells you which one it used and where to change it, instead of a general number out of a book.
+* New Paintable Area field on the job form, and the Paint Calculator can save its own result straight onto the job with one click, which is what feeds the rates above. The calculator now confirms the save instead of leaving you wondering whether the click landed.
+* Fixed: on a site set to metric units, the Paintable Area field could refuse to let the job form save at all.
+
+= 1.2.056 =
+* New installs now start with the calculators that suit each job category instead of just one. Residential Painting opens a quote with the Paint Calculator, the Paint Quantity Calculator and the Cabinet & Trim Calculator; Commercial Painting gets Paint, Paint Quantity and Labor Days. The category screen has allowed several calculators for a while, but every category still shipped naming only one, so four of the five sat unused in settings where nobody looks.
+* The Fence and Handyman category templates were shipping with no calculator at all. Fence now comes with the Deck/Fence Staining Calculator it was built for, and Handyman with the Labor Days & Crew Cost Calculator.
+* If you have already set your own calculators, nothing changes. Your selections are left exactly as you made them.
+
+= 1.2.055 =
+* Fixed five links in the app that pointed at pages which no longer exist. The Help Center button on the Help page, the "how do I do a full backup" link on the Business page, the plugin author link, and two of the starter links on the Resources page (the PaintClarity Software Tutorial and Getting the Most out of PaintClarity) were all still using addresses from before the plugin was renamed, so each one landed on a "page not found".
+* If your Resources page already has those two starter links, they are corrected for you on update. A link you edited or replaced yourself is left alone.
+
+= 1.2.054 =
+* Export Personal Data now includes everything it should: the state or region on the address, the inclusions and exclusions, the itemized lines as the customer saw them on their quote, the reason they gave if they declined, and when and how many times they opened their quote link.
+* Erase Personal Data now clears the state on the customer record and on every job, and the reason the customer gave for declining. Those were being left behind.
+* Erasing now also tells you if scope or internal notes on the customer's jobs were kept, since free text can name someone anywhere inside it and no automated pass can tell.
+
+= 1.2.053 =
+* Fixed, and important if you ever run a data request: Export and Erase Personal Data were following the wrong link from a customer to their jobs. PaintClarity stores two different ids on a job, one for the customer record and an older one for a WordPress user account, and the data tools were reading the older one. A request could therefore miss jobs that did belong to the person, and in an erase it could have reached records belonging to someone else. Both now follow the customer record. If you ran an export or erase on 1.2.052, please run it again.
+
+= 1.2.052 =
+* Quote and invoice pages are now blocked from search engines, so a link you email a customer stays out of search results even if it gets forwarded or shared.
+* Data requests: Tools -> Export Personal Data and Tools -> Erase Personal Data now search PaintClarity by email address, covering the customer record, jobs, quotes, invoices, payments and the emails you sent them.
+* Erasing a customer anonymizes rather than deletes. Quotes, invoices and payments keep their amounts and dates and lose the personal details, so your books stay intact, and links previously sent to that customer stop working.
+* Suggested privacy policy wording for what PaintClarity stores and who else sees it now appears under Settings -> Privacy -> Policy Guide.
+* New Settings -> Privacy & Customer Data section with three optional retention limits, all off by default. Everything here is in the free plugin.
+
+= 1.2.051 =
+* Job search results: the job title and its status chips were indented further than the rest of the card. Everything in the card lines up now.
+* Not Won: the Call, Text and Email strip renders as the segmented control it was meant to be in the row view as well as the board, and the row has room above it. In the row view it had been drawing as three plain links run together.
+* File a Receipt, job expenses and the vehicle log: the "Scan Receipt with AI" and "Manually Enter" buttons are spaced apart. They were separated by a left margin, which does nothing once the pair wraps onto two lines, which on a phone is always.
+
+= 1.2.050 =
+* Sign out. The app had no logout anywhere: an Administrator could leave through WP Admin, but a Painter/Helper had no way off the app at all. It now sits next to your name at the foot of the menu, on both the sidebar and the phone menu, and signing out clears the cached job pages so a shared phone does not keep the last person's work readable.
+* Jobs: the Not Won drawer is in the row view as well as the board. A lost lead appears in no column and no row section, so that drawer is the only route back to one, and it was only ever drawn under the board.
+* Jobs: the Communication section is on the board view as well as the rows view, including its "nothing logged yet" state.
+* Vehicle Log: every field on the page is one height again. Most of the form was rendering at 34px while a few fields came out at 45px, so a single row could hold a tall Date next to a short Driver. The Log and Report filter row is deliberately left compact.
+* File a Receipt: the two Receipt search date boxes were taller than the Search button beside them. All three now match.
+
+= 1.2.049 =
+* Jobs board: removed the white card that wrapped the three columns. The screen was three surfaces deep, a card holding tinted columns holding job cards, and the outer one carried no information. The columns now sit on the page like the row view's sections do.
+
+= 1.2.048 =
+* Editing a job or request now shows where it sits and lets you move it: Back to Request, Mark Completed, Reopen as Job, Mark as Not Won, whichever apply. The same buttons the board has, on the one screen dedicated to editing the record, which had none of them.
+* A request marked Not Won can be reopened. It drops off the board entirely, so until now there was no obvious way back.
+
+= 1.2.047 =
+* Jobs: the Actions menu on the "Needs Your Attention" rows (Completed Jobs With a Balance Due, Completed Jobs Missing Expenses) opened far away from the row you clicked, usually off the visible screen. It now opens directly under its row.
+* A job with no category no longer has the word "Uncategorized" pushed in front of its name anywhere it is listed. "Deck stain", not "Uncategorized Deck stain".
+
+= 1.2.046 =
+* Painters/Helpers: "Can manage financials" now means what it says. It gives full financial access to the jobs that person is assigned to, and no longer opens the business-wide Profits and Rankings pages, which showed year-to-date profit, margin, every job in the book, and each crew member's profit share. Per-job access is unchanged.
+* Painters/Helpers: Expenses, Business and Checkup are no longer shown to a painter. They led nowhere: clicking one quietly reloaded My Jobs.
+* Painters/Helpers: Help now opens for a painter instead of reloading My Jobs.
+* A job whose category is missing or was deleted shows "Uncategorized" instead of a bracketed number. Job titles read "Job #14 Kitchen repaint" rather than "Job #14 [0] Kitchen repaint", and the same fix reaches the quote PDF headline and customer emails.
+* Permission messages are a proper card with a heading and a way back to your jobs, instead of one sentence on a blank page.
+* New Quote: the "add a Google Maps key in Settings" link only shows to someone who can open Settings. Everyone else is told to ask the office.
+
+= 1.2.045 =
+* Jobs board: the empty Requests column no longer shows its own "+ New Request" button. It pointed at the same screen as the New Job button at the top of the page, so the same action was offered twice within one scroll. The column now just says what lands there.
+
+= 1.2.044 =
+* New Quote: Exclusions is now a formatted box like the Description of Work, with its own bold, italic, list and heading controls. Paragraphs, bullets and emphasis survive all the way to the quote the customer reads.
+* New Quote: the Situational clauses checklist moved inside the Exclusions field, between the toolbar and the box, matching the Standard lines strip added to the Description of Work in 1.2.043. Tick a clause and it appears in the box right underneath.
+* Exclusions saved before this update are plain text and keep their line breaks exactly as they were, on the job view and on the customer's quote. Nothing needs to be retyped.
+
 = 1.2.043 =
 * New Quote: the Scope wording helper is now part of the Description of Work field itself, sitting between the formatting toolbar and the text box as a "Standard lines" strip. It had been above the field, then below it, and neither read right, because it writes into that field and belongs to it rather than beside it. Tick a line and you watch it appear in the box directly underneath.
 * New Quote: more room between Remove and "+ Add another option" in the add-ons, so the two stop reading as one split control when one of them deletes a row.
