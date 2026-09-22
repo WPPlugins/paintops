@@ -116,9 +116,9 @@ function paintops_seed_default_resources(): void {
         ['title' => '10 Steps Painting A Room FAST and EASY', 'url' => 'https://www.youtube.com/watch?v=Fz1hobau6IM'],
         ['title' => '12 Mistakes That Lose Sales', 'url' => 'https://www.youtube.com/watch?v=89zMhoNU880'],
         ['title' => 'OSHA: Chemicals and Other Hazards in Painting', 'url' => 'https://www.osha.gov/sites/default/files/2019-04/Chemicals_in_Painting_Materials.pdf'],
-        ['title' => 'Getting the Most out of PaintClarity', 'url' => 'https://paintclarity.com/getting-the-most-out-of-paintops/'],
+        ['title' => 'Getting the Most out of PaintClarity', 'url' => 'https://paintclarity.com/getting-the-most-out-of-paintclarity/'],
         ['title' => 'PaintClarity Recommended Tools & Supplies (may include affiliate links)', 'url' => 'https://paintclarity.com/paint-tools-supplies/'],
-        ['title' => 'PaintClarity Software Tutorial', 'url' => 'https://paintclarity.com/paintops-tutorial/'],
+        ['title' => 'PaintClarity Software Tutorial', 'url' => 'https://paintclarity.com/tutorial/'],
     ];
 
     foreach ($defaults as $item) {
@@ -197,6 +197,57 @@ function paintops_fix_resource_title_typo(): void {
     }
 
     update_option('paintops_resources_typo_fixed', 1);
+}
+
+/**
+ * One-time repair of the two seeded Resource links that still pointed at
+ * pre-rename URLs (Mike 2026-09-21, found by checking ?resources=1 on a
+ * fresh install).
+ *
+ * Both 404'd. paintclarity.com/paintops-tutorial/ and
+ * paintclarity.com/getting-the-most-out-of-paintops/ were written before
+ * the PaintOps to PaintClarity rename and were never updated, so every
+ * site seeded since has carried two dead links on the crew's Resources
+ * page. The seed array above is now correct, but
+ * paintops_seed_default_resources() is gated by paintops_resources_seeded
+ * and never re-runs, so an existing site would keep the dead ones forever.
+ *
+ * DELIBERATELY NARROW, same principle as the typo fix above: a row is
+ * only touched when its stored URL is EXACTLY the old dead one. If the
+ * owner edited that link themselves, pointed it somewhere else, or
+ * deleted the row, nothing here applies to them. The title is left alone
+ * in every case; only the URL meta moves.
+ *
+ * Runs once per site, gated by paintops_resource_urls_fixed, from
+ * paintops_install(), which re-runs on every version bump.
+ */
+function paintops_fix_resource_stale_urls(): void {
+    if (get_option('paintops_resource_urls_fixed')) {
+        return;
+    }
+
+    $moves = [
+        'https://paintclarity.com/paintops-tutorial/'
+            => 'https://paintclarity.com/tutorial/',
+        'https://paintclarity.com/getting-the-most-out-of-paintops/'
+            => 'https://paintclarity.com/getting-the-most-out-of-paintclarity/',
+    ];
+
+    $all = get_posts([
+        'post_type'        => 'paintops_resource',
+        'post_status'      => 'any',
+        'numberposts'      => -1,
+        'suppress_filters' => false,
+    ]);
+
+    foreach ($all as $post) {
+        $url = trim((string) get_post_meta($post->ID, '_paintops_resource_url', true));
+        if ($url !== '' && isset($moves[$url])) {
+            update_post_meta($post->ID, '_paintops_resource_url', esc_url_raw($moves[$url]));
+        }
+    }
+
+    update_option('paintops_resource_urls_fixed', 1);
 }
 
 /**

@@ -4,9 +4,9 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.052
+ * Version: 1.2.056
  * Author: PaintClarity
- * Author URI: https://paintclarity.com/the-paintops-story/
+ * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: paintops
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.052' );
+    define( 'PAINTOPS_VERSION', '1.2.056' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -1934,7 +1934,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Residential Painting',
                 'email_phrase'        => 'painting quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly. Any leftover paint or related materials will be left with the customer or removed, based on prior agreement.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'cabinet_trim'],
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'quote_note'          => $paint_quote_note,
@@ -2018,7 +2018,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Commercial Painting',
                 'email_phrase'        => '',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly. Any leftover paint or related materials will be left at the jobsite or location, based on prior agreement.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'quote_note'          => $paint_quote_note,
@@ -2093,7 +2093,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Fence',
                 'email_phrase'        => '',
                 'standards'           => "Areas will be maintained and managed professionally while conducting fence work (considering the work environment). All waste, including excess fence materials and packaging will be removed or recycled, and the areas cleaned of this material. Excess eligible materials such as hardware or paint will either be left with the customer or removed depending on the prior agreement.",
-                'calculator'          => '',
+                'calculators'         => ['deck_fence_stain'],
                 'resource_title'      => '',
                 'resource_links'      => '',
                 'quote_note'          => '',
@@ -2110,6 +2110,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'         => 'Handyman Services',
                 'email_phrase' => '',
                 'standards'    => "Work areas will be kept clean, organized, and safe throughout the project. All debris, packaging, and excess materials will be removed or recycled responsibly. Usable leftover materials such as hardware or parts will be left with the customer or disposed of, depending on prior agreement.",
+                'calculators'  => ['labor_days'],
                 'supply_hints' => [
                     'i.e. 2 workers on-site',
                     'i.e. Drywall patch compound',
@@ -2122,7 +2123,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Interior Repaint',
                 'email_phrase'        => 'interior repaint quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Furniture and flooring in active work areas will be covered or protected. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'cabinet_trim'],
                 'default_quote_title' => 'Interior Repaint',
                 'supply_hints'        => [
                     'i.e. 2 painters on-site',
@@ -2178,7 +2179,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Exterior Repaint',
                 'email_phrase'        => 'exterior repaint quote for your home',
                 'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Landscaping and walkways near work areas will be protected during prep and painting. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'deck_fence_stain'],
                 'default_quote_title' => 'Exterior Repaint',
                 'supply_hints'        => [
                     'i.e. 2 painters on-site',
@@ -2234,7 +2235,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'New Construction - Interior',
                 'email_phrase'        => 'new construction interior painting quote',
                 'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
                 'default_quote_title' => 'New Construction Interior Painting',
                 'supply_hints'        => [
                     'i.e. 3 painters on-site',
@@ -2285,7 +2286,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'New Construction - Exterior',
                 'email_phrase'        => 'new construction exterior painting quote',
                 'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline and is weather-dependent. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
                 'default_quote_title' => 'New Construction Exterior Painting',
                 'supply_hints'        => [
                     'i.e. 3 painters on-site',
@@ -2336,7 +2337,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'name'                => 'Commercial Repaint',
                 'email_phrase'        => 'commercial painting quote',
                 'standards'           => "Work is scheduled around business hours to minimize disruption to operations, tenants, or customers, per prior agreement. Work areas will be professionally maintained and managed throughout the project. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculator'          => 'paint_sqft',
+                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
                 'default_quote_title' => 'Commercial Repaint',
                 'supply_hints'        => [
                     'i.e. 3 painters on-site',
@@ -5196,7 +5197,7 @@ if ( function_exists( 'paintops_fs' ) ) {
      * by the paintops_backup_help_url option or filter.
      */
     function paintops_backup_help_url() : string {
-        $default = 'https://paintclarity.com/paintops-backups/';
+        $default = 'https://paintclarity.com/backing-up-your-paintclarity-data/';
         $url = (string) get_option( 'paintops_backup_help_url', '' );
         if ( $url === '' ) {
             $url = $default;
@@ -5589,6 +5590,9 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         if ( function_exists( 'paintops_fix_resource_title_typo' ) ) {
             paintops_fix_resource_title_typo();
+        }
+        if ( function_exists( 'paintops_fix_resource_stale_urls' ) ) {
+            paintops_fix_resource_stale_urls();
         }
         if ( function_exists( 'paintops_migrate_retired_themes' ) ) {
             paintops_migrate_retired_themes();
@@ -7455,7 +7459,7 @@ if ( function_exists( 'paintops_fs' ) ) {
      * manage_options-gated anyway.
      */
     function paintops_render_help_center() : void {
-        $kb_url = 'https://paintclarity.com/paintops-help-center/';
+        $kb_url = 'https://paintclarity.com/help-center/';
         echo '<div class="cs-financial-box">';
         echo '<h3 style="margin-top:0;">Help Center</h3>';
         echo '<p style="margin:0 0 12px;">Step-by-step guides for everything in PaintClarity: quoting, scheduling, crews, photos, payments, and reports.</p>';

@@ -166,6 +166,17 @@ function paintops_privacy_customer_ids(string $email): array {
  * customer who changed their email after the job was written. So this
  * matches on BOTH the job's own copy of the email AND the customer id,
  * which is the only way to catch every job that belongs to this person.
+ *
+ * THE CUSTOMER LINK IS `customer_id`, NOT `custId`. THEY ARE DIFFERENT
+ * THINGS AND THE NAMES INVITE EXACTLY THE WRONG GUESS. `customer_id` is
+ * the foreign key to `cs_customers.id`. `custId` is a legacy WordPress
+ * USER id, written from a separate posted field; the job save in
+ * includes/manage-jobs.php writes BOTH on the same row. Joining a
+ * `cs_customers.id` against `custId` compares two unrelated id spaces:
+ * it misses the jobs that really belong to the person, and it can match
+ * a stranger's jobs whenever a customer row id happens to equal some WP
+ * user id. In an erasure that anonymizes the wrong customer's records.
+ * Wrong in 1.2.052 as shipped; fixed in 1.2.053.
  */
 function paintops_privacy_job_ids(string $email): array {
     global $wpdb;
@@ -178,12 +189,16 @@ function paintops_privacy_job_ids(string $email): array {
         "SELECT id FROM %i WHERE custEmail = %s", $table, $email));
     $ids = array_map('intval', (array) $ids);
 
-    $cust_ids = paintops_privacy_customer_ids($email);
-    foreach ($cust_ids as $cid) {
-        $more = $wpdb->get_col($wpdb->prepare(
-            "SELECT id FROM %i WHERE custId = %d", $table, $cid));
-        foreach ((array) $more as $m) {
-            $ids[] = (int) $m;
+    // Only on installs that have run the customer-link migration; the
+    // column is an ALTER, not part of the original CREATE.
+    if (in_array('customer_id', paintops_privacy_table_columns($table), true)) {
+        $cust_ids = paintops_privacy_customer_ids($email);
+        foreach ($cust_ids as $cid) {
+            $more = $wpdb->get_col($wpdb->prepare(
+                "SELECT id FROM %i WHERE customer_id = %d", $table, $cid));
+            foreach ((array) $more as $m) {
+                $ids[] = (int) $m;
+            }
         }
     }
 
@@ -263,6 +278,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
                 paintops_privacy_pair($data, 'Phone', $row->phone ?? '');
                 paintops_privacy_pair($data, 'Service address', $row->service_address ?? '');
                 paintops_privacy_pair($data, 'City', $row->service_city ?? '');
+                paintops_privacy_pair($data, 'State or region', $row->service_state ?? '');
                 paintops_privacy_pair($data, 'Postal code', $row->service_zip ?? '');
                 paintops_privacy_pair($data, 'Notes', $row->notes ?? '');
                 paintops_privacy_pair($data, 'Record created', $row->created_at ?? '');
@@ -322,9 +338,12 @@ function paintops_privacy_exporter($email_address, $page = 1) {
         paintops_privacy_pair($data, 'Name on the job', trim(($job->custFirst ?? '') . ' ' . ($job->custLast ?? '')));
         paintops_privacy_pair($data, 'Service address', $job->custServiceAddress ?? '');
         paintops_privacy_pair($data, 'City', $job->custServiceCity ?? '');
+        paintops_privacy_pair($data, 'State or region', $job->custServiceState ?? '');
         paintops_privacy_pair($data, 'Postal code', $job->custServiceZip ?? '');
         paintops_privacy_pair($data, 'Phone', $job->custPhone ?? '');
         paintops_privacy_pair($data, 'Email', $job->custEmail ?? '');
+        paintops_privacy_pair($data, 'Scope notes', wp_strip_all_tags((string) ($job->scope_notes ?? '')));
+        paintops_privacy_pair($data, 'Internal notes on the job', wp_strip_all_tags((string) ($job->master_notes ?? '')));
         paintops_privacy_pair($data, 'Status', $job->job_status ?? '');
         paintops_privacy_pair($data, 'Created', $job->created_on ?? '');
         paintops_privacy_pair($data, 'Completed', $job->completed_date ?? '');
@@ -350,8 +369,32 @@ function paintops_privacy_exporter($email_address, $page = 1) {
             paintops_privacy_pair($data, 'Status', $q->status ?? '');
             paintops_privacy_pair($data, 'Created', $q->createdOn ?? '');
             paintops_privacy_pair($data, 'Scope of work', wp_strip_all_tags((string) ($q->estDetails ?? '')));
+            paintops_privacy_pair($data, 'Inclusions and exclusions', wp_strip_all_tags((string) ($q->scope_notes ?? '')));
+
+            // The itemized lines as they appeared on the customer's own
+            // quote. Part of the document they received, so an export
+            // without them is not a copy of what they were sent.
+            for ($po_sd = 1; $po_sd <= 5; $po_sd++) {
+                $po_col = 'supplyDesc' . $po_sd;
+                paintops_privacy_pair($data, 'Line item ' . $po_sd, $q->$po_col ?? '');
+            }
+            paintops_privacy_pair($data, 'Additional line items', wp_strip_all_tags((string) ($q->supplyExtra ?? '')));
+
             paintops_privacy_pair($data, 'Accepted on', $q->accepted_date ?? '');
             paintops_privacy_pair($data, 'Declined on', $q->declined_date ?? '');
+            // Written by the customer on the public decline form.
+            paintops_privacy_pair($data, 'Reason they gave for declining', $q->declined_reason ?? '');
+
+            // Quote-open tracking. This is behavioral data about an
+            // identified person: when they first opened their private
+            // link and how many times since. Easy to forget it is
+            // personal data at all, which is exactly why it belongs here.
+            if (in_array('viewed_at', $ecols, true)) {
+                paintops_privacy_pair($data, 'First opened the quote', $q->viewed_at ?? '');
+            }
+            if (in_array('view_count', $ecols, true) && (int) ($q->view_count ?? 0) > 0) {
+                paintops_privacy_pair($data, 'Times the quote was opened', (string) (int) $q->view_count);
+            }
 
             // Only present on installs that have run the e-signature
             // migration. These are the audit trail for "I never agreed
@@ -521,6 +564,7 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             'service_address' => '',
             'service_city'    => '',
             'service_zip'     => '',
+            'service_state'   => '',
             'notes'           => '',
         ]);
 
@@ -544,6 +588,7 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             'custServiceAddress' => '',
             'custServiceCity'    => '',
             'custServiceZip'     => '',
+            'custServiceState'   => '',
         ]);
 
         if (!empty($fields)) {
@@ -562,6 +607,10 @@ function paintops_privacy_eraser($email_address, $page = 1) {
         $fields = paintops_privacy_filter_columns($etable, [
             'accepted_name' => '',
             'accepted_ip'   => '',
+            // The customer's OWN WORDS when they turned the quote down
+            // (written by them on the public decline form), so it is their
+            // content, not the contractor's business record. It goes.
+            'declined_reason' => '',
             'public_token'  => null,
         ]);
 
@@ -609,6 +658,35 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             $quote_n, ($quote_n === 1 ? '' : 's'),
             $inv_n,   ($inv_n   === 1 ? '' : 's')
         );
+    }
+
+    /* ---- Free-text notes: flagged, never auto-cleared -------------- */
+    // Scope notes and internal job notes are the contractor's own record
+    // of the work and are kept, but a person can be named inside free
+    // text and no automated pass can tell. Say so rather than let the
+    // site owner assume the erase was exhaustive.
+    if (!empty($job_ids)) {
+        $nt = paintops_table('jobs');
+        $nc = paintops_privacy_table_columns($nt);
+        $parts = [];
+        foreach (['scope_notes', 'master_notes'] as $col) {
+            if (in_array($col, $nc, true)) {
+                $parts[] = "(" . $col . " <> '' AND " . $col . " IS NOT NULL)";
+            }
+        }
+        if (!empty($parts)) {
+            $id_csv = implode(',', array_map('intval', $job_ids));
+            $n_notes = (int) $wpdb->get_var(
+                "SELECT COUNT(*) FROM `" . esc_sql($nt) . "` WHERE id IN ({$id_csv}) AND (" . implode(' OR ', $parts) . ")"
+            );
+            if ($n_notes > 0) {
+                $retained   = true;
+                $messages[] = sprintf(
+                    'PaintClarity kept the scope and internal notes on %d of this customer\'s job%s. Those are your own record of the work, so they are not cleared automatically, but free text can name a person anywhere inside it. Worth a read if this request needs to be thorough.',
+                    $n_notes, ($n_notes === 1 ? '' : 's')
+                );
+            }
+        }
     }
 
     /* ---- Job photos: flagged, never auto-deleted ------------------- */
