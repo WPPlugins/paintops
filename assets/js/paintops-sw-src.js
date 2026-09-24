@@ -91,6 +91,17 @@ function isStaticAsset(url) {
   return /\.(?:css|js|mjs|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|otf)(?:\?|$)/i.test(url.pathname);
 }
 
+/* A receipt image or a supporting document, served through the
+ * capability-checked route rather than from the uploads folder. Matched
+ * on the exact action names so nothing else under admin-post.php is
+ * touched. The nonce in the query string is part of the cache key, which
+ * is fine: a stale key simply misses and re-fetches. */
+function isPrivateFileRequest(url) {
+  if (url.pathname.indexOf('admin-post.php') === -1) { return false; }
+  var action = url.searchParams ? url.searchParams.get('action') : '';
+  return action === 'paintops_receipt' || action === 'paintops_evidence';
+}
+
 /* A minimal, self-contained offline page for a route that was never
  * cached. Styled inline so it needs nothing from the network. */
 function offlinePage() {
@@ -216,6 +227,23 @@ self.addEventListener('fetch', function (event) {
   var url;
   try { url = new URL(request.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) { return; }
+
+  // RECEIPTS AND THEIR DOCUMENTS ARE THE ONE EXCEPTION TO THE wp-admin
+  // RULE BELOW (2026-09-24). They used to be ordinary /wp-content/uploads
+  // image URLs, so isStaticAsset() matched them and a painter could open
+  // a receipt on a job with no signal. Now that they are served through a
+  // permission-checked route on admin-post.php, the blanket wp-admin
+  // bypass would drop them out of the cache and take that away.
+  //
+  // What is cached here is a file this person was already allowed to see,
+  // in their own browser, on their own phone. The check happens on the
+  // server when the response is first fetched; the cache never grants
+  // anyone anything, it only keeps what they already received. The cache
+  // is versioned with the plugin, so it clears on every update.
+  if (isPrivateFileRequest(url)) {
+    event.respondWith(handleAssetRequest(request, event));
+    return;
+  }
 
   // Never get between the user and wp-admin / login / ajax.
   if (url.pathname.indexOf('/wp-admin') === 0 ||

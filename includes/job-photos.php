@@ -463,7 +463,7 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
     }
 
     $table = paintops_table('job_photos');
-    $sql = "SELECT id, job_id, expense_id, context, attachment_id, uploaded_by, uploaded_at, notes, taken_at, gps_lat, gps_lng, photo_role, paired_photo_id FROM {$table} WHERE job_id = %d AND context = %s";
+    $sql = "SELECT id, job_id, expense_id, context, attachment_id, private_file, uploaded_by, uploaded_at, notes, taken_at, gps_lat, gps_lng, photo_role, paired_photo_id FROM {$table} WHERE job_id = %d AND context = %s";
     $params = [$job_id, $context];
 
     if ($expense_id !== null) {
@@ -478,19 +478,35 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
 
     foreach ($rows as &$row) {
         $attachment_id = (int) $row['attachment_id'];
-        $thumb = wp_get_attachment_image_url($attachment_id, 'medium');
-        $full = wp_get_attachment_image_url($attachment_id, 'full');
-        $row['url'] = $thumb ?: $full ?: '';
-        $row['full_url'] = $full ?: $row['url'];
+        $private_file  = (string) ($row['private_file'] ?? '');
 
-        // PDF receipts (2026-07-22): no image sizes exist, fall back to
-        // the file itself so the "View" links open the PDF.
-        $row['is_pdf'] = (get_post_mime_type($attachment_id) === 'application/pdf');
-        if ($row['url'] === '' && $row['is_pdf']) {
-            $pdf_url = (string) wp_get_attachment_url($attachment_id);
-            $row['url'] = $pdf_url;
-            $row['full_url'] = $pdf_url;
+        // TWO KINDS OF ROW LIVE HERE AT ONCE, and this is the one place
+        // that has to know it. A job PHOTO is a media-library attachment
+        // and always will be. A RECEIPT is a file in private storage,
+        // unless it was filed before that shipped and has not been
+        // migrated yet, in which case it is still an attachment. See
+        // includes/receipt-storage.php.
+        if ($private_file !== '') {
+            $view = paintops_receipt_view('job', (int) $row['id'], $private_file, 0);
+            $row['url']      = $view['url'];
+            $row['full_url'] = $view['url'];
+            $row['is_pdf']   = $view['is_pdf'];
+        } else {
+            $thumb = wp_get_attachment_image_url($attachment_id, 'medium');
+            $full = wp_get_attachment_image_url($attachment_id, 'full');
+            $row['url'] = $thumb ?: $full ?: '';
+            $row['full_url'] = $full ?: $row['url'];
+
+            // PDF receipts (2026-07-22): no image sizes exist, fall back
+            // to the file itself so the "View" links open the PDF.
+            $row['is_pdf'] = (get_post_mime_type($attachment_id) === 'application/pdf');
+            if ($row['url'] === '' && $row['is_pdf']) {
+                $pdf_url = (string) wp_get_attachment_url($attachment_id);
+                $row['url'] = $pdf_url;
+                $row['full_url'] = $pdf_url;
+            }
         }
+        $row['private'] = ($private_file !== '');
 
         $uploader = (int) $row['uploaded_by'] > 0 ? get_userdata((int) $row['uploaded_by']) : false;
         $row['uploaded_by_name'] = $uploader ? $uploader->display_name : 'Someone';
@@ -1103,15 +1119,37 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         paintops_resize_and_compress_image($upload['file']);
     }
 
-    $attachment_id = wp_insert_attachment([
-        'post_mime_type' => $upload['type'],
-        'post_title'     => sanitize_file_name(basename($upload['file'])),
-        'post_content'   => '',
-        'post_status'    => 'inherit',
-    ], $upload['file']);
+    // A RECEIPT NEVER BECOMES AN ATTACHMENT (2026-09-24). Everything in
+    // the media library sits at a public URL, and a receipt is a
+    // purchase record: vendor, amount, date, often a card's last four.
+    // Job PHOTOS still go to the media library, because a photo of a
+    // finished fence is the thing the owner wants to text to a customer
+    // and nothing on it is private.
+    //
+    // The file has already been resized and had its EXIF read above, so
+    // this just moves it out of uploads/ and into the private folder
+    // under a generated name. See includes/receipt-storage.php.
+    $private_file  = '';
+    $attachment_id = 0;
 
-    if (!$attachment_id || is_wp_error($attachment_id)) {
-        return new WP_Error('paintops_attach_failed', 'Could not save the uploaded photo.');
+    if ($context === 'receipt') {
+        $adopted = paintops_private_adopt_file($upload['file'], basename((string) $upload['file']));
+        if (is_wp_error($adopted)) {
+            wp_delete_file($upload['file']);
+            return new WP_Error('paintops_attach_failed', $adopted->get_error_message());
+        }
+        $private_file = $adopted[0];
+    } else {
+        $attachment_id = wp_insert_attachment([
+            'post_mime_type' => $upload['type'],
+            'post_title'     => sanitize_file_name(basename($upload['file'])),
+            'post_content'   => '',
+            'post_status'    => 'inherit',
+        ], $upload['file']);
+
+        if (!$attachment_id || is_wp_error($attachment_id)) {
+            return new WP_Error('paintops_attach_failed', 'Could not save the uploaded photo.');
+        }
     }
 
     // Left to its defaults, wp_generate_attachment_metadata() generates
@@ -1127,7 +1165,10 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
     // just this one call, so the rest of the site's media library,
     // blog post images uploaded the normal way, etc., keeps its usual
     // theme-registered sizes.
-    if (!$is_pdf_receipt) {
+    // Only an attachment has generated sizes. A private receipt is stored
+    // once, at the size the resize above left it, which is already
+    // bounded to roughly 1600px; nothing asks it for a 'medium'.
+    if (!$is_pdf_receipt && $attachment_id > 0) {
         add_filter('intermediate_image_sizes_advanced', 'paintops_restrict_photo_image_sizes');
         $attach_data = wp_generate_attachment_metadata($attachment_id, $upload['file']);
         remove_filter('intermediate_image_sizes_advanced', 'paintops_restrict_photo_image_sizes');
@@ -1139,10 +1180,11 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
     $data = [
         'job_id'        => $job_id,
         'context'       => $context,
-        'attachment_id' => $attachment_id,
+        'attachment_id' => $attachment_id > 0 ? $attachment_id : null,
+        'private_file'  => $private_file !== '' ? $private_file : null,
         'uploaded_by'   => get_current_user_id(),
     ];
-    $formats = ['%d', '%s', '%d', '%d'];
+    $formats = ['%d', '%s', '%d', '%s', '%d'];
 
     $notes = trim(wp_strip_all_tags($notes));
     if ($notes !== '') {
@@ -1194,7 +1236,11 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
     // the attachment we just created so it doesn't become an orphaned
     // Media Library entry with no cs_job_photos row pointing at it.
     if (!$inserted) {
-        wp_delete_attachment($attachment_id, true);
+        // Clean up whichever one of the two we just created, so a failed
+        // insert cannot leave an orphan behind: an attachment with no
+        // row pointing at it, or a file in the private folder that
+        // nothing will ever find again.
+        paintops_receipt_delete($private_file, $attachment_id);
         $db_error = $wpdb->last_error ?: 'unknown database error';
         return new WP_Error('paintops_db_insert_failed', 'Could not save the photo record: ' . $db_error);
     }
@@ -1289,7 +1335,7 @@ function paintops_delete_job_photo(int $photo_id, int $job_id): bool {
 
     $table = paintops_table('job_photos');
     $row = $wpdb->get_row($wpdb->prepare(
-        "SELECT id, attachment_id FROM %i WHERE id = %d AND job_id = %d LIMIT 1", $table, $photo_id, $job_id));
+        "SELECT id, attachment_id, private_file FROM %i WHERE id = %d AND job_id = %d LIMIT 1", $table, $photo_id, $job_id));
 
     if (!$row) {
         return false;
@@ -1307,9 +1353,10 @@ function paintops_delete_job_photo(int $photo_id, int $job_id): bool {
 
     $wpdb->delete($table, ['id' => $photo_id], ['%d']);
 
-    if ((int) $row->attachment_id > 0) {
-        wp_delete_attachment((int) $row->attachment_id, true);
-    }
+    // A photo has an attachment; a receipt has a private file; a receipt
+    // filed before the move to private storage still has an attachment.
+    // This takes whichever it finds.
+    paintops_receipt_delete((string) ($row->private_file ?? ''), (int) $row->attachment_id);
 
     return true;
 }
@@ -2021,6 +2068,12 @@ function paintops_process_job_receipts_post(int $job_id): string {
         foreach (paintops_get_job_photos($job_id, 'receipt', $expense_id) as $ex_photo) {
             paintops_delete_job_photo((int) $ex_photo['id'], $job_id);
         }
+        // Supporting documents go too. They sit outside the media library
+        // (see includes/receipt-evidence.php), so deleting the receipt
+        // photos above does not reach them.
+        if (function_exists('paintops_evidence_delete_for_expense')) {
+            paintops_evidence_delete_for_expense('job', $expense_id);
+        }
         $wpdb->delete(paintops_table('job_expenses'), ['id' => $expense_id, 'job_id' => $job_id], ['%d', '%d']);
         return '<div class="paintops-notice is-success">Expense removed, along with its receipt image.</div>';
     }
@@ -2088,12 +2141,27 @@ function paintops_process_job_receipts_post(int $job_id): string {
 function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, bool $show_manage_link = true, bool $show_header = true): void {
     global $wpdb;
 
+    // Supporting-document adds and removes post back to this same screen,
+    // so they are handled before the list is read and the saved state is
+    // what renders. The handler runs once per request however many panels
+    // end up on the page.
+    $po_ev_notice = function_exists('paintops_evidence_handle_post') ? paintops_evidence_handle_post() : '';
+    if ($po_ev_notice !== '') {
+        echo wp_kses($po_ev_notice, paintops_kses_allowed_html(), paintops_kses_protocols());
+    }
+
     $expenses = $wpdb->get_results($wpdb->prepare(
         "SELECT id, expense_date, vendor, category, amount FROM %i WHERE job_id = %d ORDER BY expense_date ASC, id ASC", paintops_table('job_expenses'), $job_id), ARRAY_A) ?: [];
 
     $total = 0.0;
     foreach ($expenses as $expense) {
         $total += (float) ($expense['amount'] ?? 0);
+    }
+
+    // Read every supporting document on this table in ONE query, rather
+    // than two per row as the rows render.
+    if (function_exists('paintops_evidence_preload')) {
+        paintops_evidence_preload('job', array_column($expenses, 'id'));
     }
 
     // Inline edit support (Mike 2026-09-06): staff can correct an
@@ -2177,6 +2245,37 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                                 <?php endif; ?>
                             </td>
                         </tr>
+                        <?php
+                        // SUPPORTING DOCUMENTS, as their own full-width row
+                        // under the expense. A <form> cannot wrap <td>
+                        // elements, and the panel carries several, so it goes
+                        // in a colspan row of its own rather than inside one
+                        // of the cells above. Same shape the inline edit row
+                        // below already uses.
+                        //
+                        // Folded shut by default: most expenses have none,
+                        // and an always-open panel on every row would treble
+                        // the height of a twenty-receipt table.
+                        $po_ev_panel = function_exists('paintops_evidence_panel')
+                            ? paintops_evidence_panel('job', $expense_id, $job_id)
+                            : '';
+                        $po_ev_count = function_exists('paintops_evidence_list')
+                            ? count(paintops_evidence_list('job', $expense_id))
+                            : 0;
+                        ?>
+                        <?php if ($po_ev_panel !== ''): ?>
+                        <tr>
+                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="padding-top:0;">
+                                <details class="po-ev-fold"<?php echo $po_ev_count > 0 ? ' open' : ''; ?>>
+                                    <summary><?php echo esc_html($po_ev_count > 0
+                                        ? ($po_ev_count . ' supporting ' . ($po_ev_count === 1 ? 'document' : 'documents'))
+                                        : 'Add a supporting document'); ?></summary>
+                                    <?php echo wp_kses($po_ev_panel, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+                                </details>
+                            </td>
+                        </tr>
+                        <?php endif; ?>
+
                         <?php if ($je_can_edit && $je_edit_id === $expense_id): ?>
                         <?php // Inline edit row (Mike 2026-09-06): correct a
                               // mis-scanned date/vendor/category/amount without

@@ -9,6 +9,45 @@
 #estimateArea a { color:#111 !important; }
 #estimateArea th, #estimateArea td, #estimateArea h1, #estimateArea h2, #estimateArea h3, #estimateArea strong { color:#111 !important; }
 
+/* ONE BODY SIZE FOR THE WHOLE DOCUMENT (2026-09-22).
+ *
+ * The quote was rendering at two sizes at once: 12px for everything the
+ * document laid out itself (the header, the line-item table, Description
+ * of Work, Exclusions) and 14px for the five blocks written as <p> (Our
+ * Standard, What's Next, Payment Terms and the quote meta line), which on
+ * a phone became 13px against 15px.
+ *
+ * THE CAUSE IS NOT SPECIFICITY, IT IS INHERITANCE. The document carries
+ * its own size on #estimateArea, and an inherited value loses to ANY rule
+ * that matches the element directly, no matter how weak that rule is. The
+ * app shell sets `.paintops-app-canvas-inner p { font-size: 14px }` for
+ * screen copy, the preview sits inside that shell, so every <p> in the
+ * document took the app's size and every <div> kept the document's. The
+ * same trap was already fixed for headings further up paintops-app.css
+ * (the #printableArea/#estimateArea h3/h4 revert rule); nothing had been
+ * done for body copy.
+ *
+ * So the document now states its own body size on the elements themselves
+ * rather than leaving them to inherit it. The ID beats the app's class
+ * rule without !important.
+ *
+ * 13px IS NOT A NEW CHOICE. It is what .paintops-quote-full already uses
+ * in customer-doc.css, which is the page the customer actually opens. The
+ * preview was the copy that drifted; this makes the two read the same.
+ *
+ * DELIBERATELY NOT COVERED: anything carrying an inline font-size. Inline
+ * wins over this rule, which is what keeps the validity line and the
+ * Terms & Conditions block at their intended 12px small print. */
+#estimateArea p,
+#estimateArea div,
+#estimateArea li,
+#estimateArea label,
+#estimateArea dt,
+#estimateArea dd,
+#estimateArea blockquote,
+#estimateArea td,
+#estimateArea th { font-size: 13px; }
+
 /* Print / Save-as-PDF: only the quote document, clean black-and-
  * white. window.print() (see printQuoteWithFilename()) triggers
  * this. The visibility trick blanks ALL other ink, the WP site

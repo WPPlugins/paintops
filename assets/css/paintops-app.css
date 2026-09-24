@@ -417,6 +417,12 @@
 .paintops-notice a { color: inherit; text-decoration: underline; }
 .paintops-notice.is-success { background: #e6f6ec; color: #1a7a43; border-color: #b9e2c9; }
 .paintops-notice.is-error   { background: #fdecea; color: #b3261e; border-color: #f3c2bd; }
+/* THE THIRD VARIANT, added 2026-09-24 with the duplicate receipt check.
+ * Success and error were the only two, so anything that needed to say
+ * "stop and look at this, nothing is broken" had to borrow the red one
+ * and read as a failure, or borrow none and read as loose bold text.
+ * The amber matches the alert panels already used on the Business page. */
+.paintops-notice.is-warning { background: #fdf8ef; color: #8a6218; border-color: #e3c27e; }
 @keyframes paintops-notice-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
 
 /* Standardized screen title (2026-07-19): every app screen renders its

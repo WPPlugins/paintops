@@ -4,6 +4,17 @@ Complete release history. The most recent releases also appear in the Changelog 
 
 == Changelog ==
 
+= 1.2.058 =
+* Receipts are now stored privately. Every receipt photo used to sit in your WordPress media library, which means it had a web address that worked for anyone who had it, signed in or not. Receipts now live in a protected folder and open only for someone signed in with permission to see them. This applies to job receipts, overhead receipts and vehicle receipts alike.
+* If you already have receipts in the media library, PaintClarity does not move them behind your back. A card on the Checkup screen tells you how many are waiting and moves them in batches when you press the button. You can stop after any batch and carry on later; receipts keep working the whole time, moved or not. The card disappears when there is nothing left to move.
+* New: supporting documents on any receipt. A receipt often does not explain itself, so you can attach the extra paperwork that does: the itemized order page behind a reference-number receipt, a card statement line, a warranty. Photos and PDFs both work, each with an optional label saying what it shows. Stored in the same protected folder as the receipts themselves.
+* New: a duplicate check when you save a receipt. If the same purchase already looks to be on the books, the save stops and shows you what it matched, with a tick to save it anyway if it really is separate. It matches on the same date and amount whatever the vendor name says, and on the same vendor and amount within three days, because store receipts get entered late.
+* The duplicate check looks across job receipts, overhead and the vehicle log together. Filing the same receipt once against a job and once as overhead is the expensive version of the mistake, because it inflates that job's cost and the year's deductions at the same time, and neither screen would ever have shown you the other.
+* A painter is only ever told about their own receipts. The check reads only what the person saving is allowed to see, so it can never describe an expense they could not have opened themselves.
+* Fixed: a receipt form that stopped you with a warning used to fold itself away behind the "Scan Receipt with AI / Manually Enter" buttons, hiding both the details you had typed and the box you needed to tick. This affected the existing fuel warning too, on all three receipt forms.
+* Fixed: font sizes on a quote were inconsistent. Several blocks rendered two sizes larger than the rest of the document. Terms and conditions stay smaller, as intended.
+* PDF receipts now print with the rest of the report on the Vehicle report and the job coversheet, not just the Business report.
+
 = 1.2.057 =
 * New Production Rates page, under Tools in the menu as "Rates". It works out how much area one painter covers in one day from the jobs you have already finished: your logged hours and the paintable area on each job. The headline is your own figure, with a breakdown per job category beside it, and the rate you quote from underneath so you can see the two next to each other.
 * Every finished job in the window is listed, not just the ones that can be scored. A job with no paintable area recorded shows an "Add area" link instead of a rate, so it is obvious what is missing rather than quietly absent. You can look at the last 5, 10, 20 or 50 completed jobs.

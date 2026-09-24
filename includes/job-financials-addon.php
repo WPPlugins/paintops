@@ -529,6 +529,32 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
         $notices[] = '<div class="paintops-notice is-error">&#9981; <strong>This looks like a fuel receipt.</strong> Fuel is tracked on the company vehicle, not on jobs; hang onto the receipt and hand it to the office. If this really is a job expense (propane, supplies bought at a gas station), tick &ldquo;Not vehicle fuel&rdquo; below, re-attach the photo, and save again.</div>';
         return $notices;
     }
+    // DUPLICATE GUARD, THE SAME SHAPE AS THE FUEL GUARD ABOVE: bounce the
+    // save once with nothing written, re-render the form sticky with a
+    // confirm box, and let a second submit through. It runs after the fuel
+    // check because a fuel receipt on a job is the more specific problem
+    // and deserves the more specific message.
+    //
+    // The search covers overhead and the vehicle log as well as this job's
+    // own receipts; see paintops_find_duplicate_expenses() for why.
+    if ( !paintops_dupe_confirmed() && function_exists( 'paintops_find_duplicate_expenses' ) ) {
+        $po_dupes = paintops_find_duplicate_expenses(
+            'job',
+            0,
+            $expense_date,
+            $amount,
+            $vendor
+        );
+        if ( !empty( $po_dupes ) ) {
+            paintops_dupe_bounced_scope( 'job' );
+            // The warning's own footer carries the re-attach instruction
+            // now. It used to be a second red box under this one, on all
+            // three surfaces, repeating "nothing was saved" in different
+            // words directly beneath the sentence that already said it.
+            $notices[] = paintops_dupe_warning_html( $po_dupes, true );
+            return $notices;
+        }
+    }
     $expenses_table = paintops_table( 'job_expenses' );
     $wpdb->insert( $expenses_table, [
         'job_id'       => $job_id,
@@ -668,12 +694,21 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     $sticky_amount = '';
     $sticky_date = '';
     $fuel_bounced = false;
-    if ( isset( $_POST['paintops_save_worker_receipt'] ) && empty( $_POST['worker_expense_fuel_ok'] ) ) {
+    // A duplicate bounce keeps the typed values too. Losing someone's
+    // typing is what turns a helpful warning into a punishment, and this
+    // guard fires on perfectly ordinary saves far more often than the fuel
+    // one does.
+    $dupe_bounced = function_exists( 'paintops_dupe_bounced' ) && paintops_dupe_bounced( 'job' );
+    if ( isset( $_POST['paintops_save_worker_receipt'] ) && (empty( $_POST['worker_expense_fuel_ok'] ) || $dupe_bounced) ) {
         $sticky_vendor_sel = sanitize_text_field( wp_unslash( $_POST['worker_expense_vendor'] ?? '' ) );
         $sticky_vendor_other = sanitize_text_field( wp_unslash( $_POST['worker_expense_vendor_other'] ?? '' ) );
         $posted_vendor = ( $sticky_vendor_sel === '__new__' ? $sticky_vendor_other : $sticky_vendor_sel );
-        if ( function_exists( 'paintops_expense_looks_like_fuel' ) && paintops_expense_looks_like_fuel( $posted_vendor ) ) {
-            $fuel_bounced = true;
+        // The two guards are independent. A gas-station receipt that is
+        // ALSO a duplicate should show both rows, so the fuel flag is set
+        // by the fuel test alone and never by the duplicate one.
+        $po_is_fuel = function_exists( 'paintops_expense_looks_like_fuel' ) && paintops_expense_looks_like_fuel( $posted_vendor );
+        if ( $dupe_bounced || $po_is_fuel ) {
+            $fuel_bounced = $po_is_fuel;
             $sticky_category = sanitize_text_field( wp_unslash( $_POST['worker_expense_category'] ?? '' ) );
             $sticky_amount = sanitize_text_field( wp_unslash( $_POST['worker_expense_amount'] ?? '' ) );
             $sticky_date = sanitize_text_field( wp_unslash( $_POST['worker_expense_date'] ?? '' ) );
@@ -887,6 +922,24 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
                 <span style="color:#8a5a00;font-size:12px;">Only for a genuine job purchase from a gas station (propane, supplies). Vehicle fuel goes to the office.</span>
             </p>
 
+            <?php 
+    // Shown only while a duplicate warning is live. It is not
+    // hidden-and-revealed like the fuel row because there is no live
+    // client-side hint for duplicates: the only way to know is the
+    // query that already ran.
+    ?>
+            <?php 
+    if ( $dupe_bounced ) {
+        ?>
+            <p style="background:#fff8ec;color:#5c4a1a;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;">
+                <?php 
+        echo wp_kses( paintops_dupe_confirm_checkbox(), paintops_kses_allowed_html(), paintops_kses_protocols() );
+        ?>
+            </p>
+            <?php 
+    }
+    ?>
+
             <p><button type="submit" name="paintops_save_worker_receipt" value="1" class="paintops-btn paintops-btn-primary">Add Expense &amp; Receipt</button></p>
         </form>
     </div>
@@ -908,6 +961,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         'scanNonce'   => wp_create_nonce( 'paintops_ai_scan_receipt' ),
         'catNonce'    => wp_create_nonce( 'paintops_ai_suggest_category' ),
         'jobId'       => (string) $job_id,
+        'bounced'     => (bool) ($fuel_bounced || $dupe_bounced),
     ] ) . ';' );
     ?>
     <?php 

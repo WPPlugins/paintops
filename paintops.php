@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.057
+ * Version: 1.2.058
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.057' );
+    define( 'PAINTOPS_VERSION', '1.2.058' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -824,6 +824,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'vehicle_log'       => 'cs_vehicle_log',
             'job_invoices'      => 'cs_job_invoices',
             'business_expenses' => 'cs_business_expenses',
+            'expense_files'     => 'cs_expense_files',
             'business_notes'    => 'cs_business_notes',
             'vendor_meta'       => 'cs_vendor_meta',
             'crews'             => 'cs_crews',
@@ -1622,17 +1623,17 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         $id_in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
         $id_args = array_map( 'intval', $ids );
-        // Delete the media files behind this job's photos + receipts first, so
-        // nothing is left stranded in the Media Library after the rows go.
+        // Delete the FILES behind this job's photos + receipts first, so
+        // nothing is left stranded after the rows go. Photos are media
+        // library attachments; receipts are files in private storage, or
+        // attachments too if they predate that move and have not been
+        // migrated yet. paintops_receipt_delete() takes whichever it finds.
         $photos_t = paintops_table( 'job_photos' );
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the id array; the args travel as one merged array
-        $attachment_ids = (array) $wpdb->get_col( $wpdb->prepare( "SELECT attachment_id FROM %i WHERE job_id IN ({$id_in}) AND attachment_id IS NOT NULL", array_merge( [$photos_t], $id_args ) ) );
-        foreach ( $attachment_ids as $att_id ) {
-            $att_id = (int) $att_id;
-            if ( $att_id > 0 ) {
-                // true = skip trash, delete the attachment post and its files.
-                wp_delete_attachment( $att_id, true );
-            }
+        $photo_files = (array) $wpdb->get_results( $wpdb->prepare( "SELECT attachment_id, private_file FROM %i WHERE job_id IN ({$id_in})", array_merge( [$photos_t], $id_args ) ) );
+        foreach ( $photo_files as $pf ) {
+            // true = skip trash, delete the attachment post and its files.
+            paintops_receipt_delete( (string) ($pf->private_file ?? ''), (int) ($pf->attachment_id ?? 0) );
         }
         // Child rows keyed by job_id.
         //
@@ -1649,6 +1650,22 @@ if ( function_exists( 'paintops_fs' ) ) {
         // job_worker_hours. Receipts are job_expenses plus their images, which are
         // cs_job_photos rows with context='receipt' carrying the same job_id, which
         // is also why the attachment sweep above catches the receipt files.
+        // SUPPORTING DOCUMENTS FIRST, WHILE THE EXPENSE ROWS STILL EXIST. They
+        // are found by walking cs_job_expenses, so once the loop below has
+        // deleted those rows there is nothing left to walk and the files would
+        // stay on disk forever with nothing pointing at them. DO NOT MOVE THIS
+        // BELOW THE LOOP.
+        //
+        // AND FOR EVERY ID IN $id_args, NOT JUST THE PARENT. The loop below
+        // deletes the expenses of this job AND of every follow-up visit
+        // collected above, so sweeping only $job_id left each follow-up's
+        // documents on disk with their rows orphaned. That is the exact bug
+        // the paragraph above was written to prevent, one id short.
+        if ( function_exists( 'paintops_evidence_delete_for_job' ) ) {
+            foreach ( $id_args as $sweep_job_id ) {
+                paintops_evidence_delete_for_job( (int) $sweep_job_id );
+            }
+        }
         foreach ( [
             'job_financials',
             'job_expenses',
@@ -5331,10 +5348,12 @@ if ( function_exists( 'paintops_fs' ) ) {
      *  Owner/admin download of the PaintClarity RECORDS, a ZIP with one CSV
      *  per PaintClarity table plus a settings.json and a README. This is an
      *  export for the accountant / a spare off-site copy / moving sites,
-     *  NOT a full backup: photo & receipt IMAGE FILES live in the WordPress
-     *  media library and are not included (the README and the Business-page
-     *  card say so, and point to a real full-site backup guide). No import/
-     *  restore is offered yet. Secrets (API keys, tokens) are never exported.
+     *  NOT a full backup: NO FILE of any kind is included. Photos and
+     *  receipt images live in the media library; supporting documents live
+     *  in uploads/paintops-private/ and are listed in expense_files.csv
+     *  without their contents. The README and the Business-page card say so
+     *  and point to a real full-site backup guide. No import/restore is
+     *  offered yet. Secrets (API keys, tokens) are never exported.
      * ================================================================== */
     /**
      * Where the "how do I do a complete backup" link points. A page you
@@ -5480,7 +5499,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $site = (string) ($manifest['site_url'] ?? '');
         $ver = (string) ($manifest['plugin_version'] ?? '');
         $help = paintops_backup_help_url();
-        return "PaintClarity Data Export\n" . "====================\n\n" . "Exported: {$when}\n" . "Site: {$site}\n" . "PaintClarity version: {$ver}\n\n" . "WHAT THIS IS\n" . "-----------\n" . "A copy of your PaintClarity RECORDS: one CSV file per data table in the\n" . "/data folder (jobs, customers, payments, expenses, worker hours,\n" . "vehicle log, invoices, and so on), plus settings.json with your\n" . "PaintClarity settings. Great for handing your books to an accountant,\n" . "keeping a spare off-site copy, or moving to a new site.\n\n" . "WHAT THIS IS NOT (please read)\n" . "------------------------------\n" . "This is NOT a complete backup. Your job PHOTOS and RECEIPT IMAGES are\n" . "stored in the WordPress Media Library as image files, and image files\n" . "are NOT included here, only the records that reference them.\n\n" . "For a full backup that includes your photos AND can be restored, use a\n" . "WordPress site-backup plugin (database + files). See:\n" . "  {$help}\n\n" . "Secrets (API keys, tokens, Stripe keys) are deliberately left out of\n" . "this export for safety.\n\n" . "There is no one-click re-import yet; these CSVs are for reference,\n" . "your accountant, or a developer restoring data manually.\n";
+        return "PaintClarity Data Export\n" . "====================\n\n" . "Exported: {$when}\n" . "Site: {$site}\n" . "PaintClarity version: {$ver}\n\n" . "WHAT THIS IS\n" . "-----------\n" . "A copy of your PaintClarity RECORDS: one CSV file per data table in the\n" . "/data folder (jobs, customers, payments, expenses, worker hours,\n" . "vehicle log, invoices, and so on), plus settings.json with your\n" . "PaintClarity settings. Great for handing your books to an accountant,\n" . "keeping a spare off-site copy, or moving to a new site.\n\n" . "WHAT THIS IS NOT (please read)\n" . "------------------------------\n" . "This is NOT a complete backup. Your job PHOTOS, your RECEIPT IMAGES,\n" . "and the SUPPORTING DOCUMENTS attached to receipts are all files on\n" . "your server, and no file is included here, only the records that\n" . "reference them. expense_files.csv lists the supporting documents you\n" . "have attached; the documents themselves are not in this ZIP.\n\n" . "For a full backup that includes your photos AND can be restored, use a\n" . "WordPress site-backup plugin (database + files). See:\n" . "  {$help}\n\n" . "Secrets (API keys, tokens, Stripe keys) are deliberately left out of\n" . "this export for safety.\n\n" . "There is no one-click re-import yet; these CSVs are for reference,\n" . "your accountant, or a developer restoring data manually.\n";
     }
 
     /**
@@ -5649,7 +5668,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // cs_job_expenses, which is itself a Pro-only feature, see
         // job-financials-addon.php, so a receipt can only ever exist
         // alongside an expense a Pro site already created).
-        dbDelta( "CREATE TABLE {$photos} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_id BIGINT UNSIGNED NULL,\n        context VARCHAR(20) NOT NULL DEFAULT 'photo',\n        attachment_id BIGINT UNSIGNED NULL,\n        uploaded_by BIGINT UNSIGNED NULL,\n        uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        notes TEXT NULL,\n        taken_at DATETIME NULL,\n        gps_lat DECIMAL(10,7) NULL,\n        gps_lng DECIMAL(10,7) NULL,\n        photo_role VARCHAR(10) NULL,\n        paired_photo_id BIGINT UNSIGNED NULL,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_id (expense_id),\n        KEY context (context)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$photos} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_id BIGINT UNSIGNED NULL,\n        context VARCHAR(20) NOT NULL DEFAULT 'photo',\n        attachment_id BIGINT UNSIGNED NULL,\n        -- THE RECEIPT'S FILE IN PRIVATE STORAGE (2026-09-24). A row has\n        -- this OR attachment_id, never both once migrated: see\n        -- includes/receipt-storage.php. Job PHOTOS keep using\n        -- attachment_id, only context='receipt' rows move.\n        private_file VARCHAR(190) NULL,\n        uploaded_by BIGINT UNSIGNED NULL,\n        uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        notes TEXT NULL,\n        taken_at DATETIME NULL,\n        gps_lat DECIMAL(10,7) NULL,\n        gps_lng DECIMAL(10,7) NULL,\n        photo_role VARCHAR(10) NULL,\n        paired_photo_id BIGINT UNSIGNED NULL,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_id (expense_id),\n        KEY context (context)\n    ) {$charset};" );
         // Check-in/check-out sessions (see includes/job-checkin.php), the
         // punch-clock record with exact arrival/departure times. Deliberately
         // separate from cs_job_worker_hours: on checkout the computed hours
@@ -5662,7 +5681,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // driver. entry_type mirrors the business's chosen deduction method at
         // the time of entry; miles/from/to are used for 'mileage', amount_cents/
         // category for 'expense'. See includes/vehicle-log.php.
-        dbDelta( "CREATE TABLE {$vehicle_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        user_id BIGINT UNSIGNED NOT NULL,\n        entry_date DATE NOT NULL,\n        entry_type VARCHAR(10) NOT NULL DEFAULT 'mileage',\n        miles DECIMAL(9,1) NULL,\n        amount_cents BIGINT NULL,\n        category VARCHAR(24) NULL,\n        from_text VARCHAR(191) NULL,\n        to_text VARCHAR(191) NULL,\n        job_id BIGINT UNSIGNED NULL,\n        recurring_id BIGINT UNSIGNED NULL,\n        vehicle_id BIGINT UNSIGNED NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        notes TEXT NULL,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY user_id (user_id),\n        KEY entry_date (entry_date),\n        KEY entry_type (entry_type),\n        KEY recurring_id (recurring_id),\n        KEY vehicle_id (vehicle_id)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$vehicle_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        user_id BIGINT UNSIGNED NOT NULL,\n        entry_date DATE NOT NULL,\n        entry_type VARCHAR(10) NOT NULL DEFAULT 'mileage',\n        miles DECIMAL(9,1) NULL,\n        amount_cents BIGINT NULL,\n        category VARCHAR(24) NULL,\n        from_text VARCHAR(191) NULL,\n        to_text VARCHAR(191) NULL,\n        job_id BIGINT UNSIGNED NULL,\n        recurring_id BIGINT UNSIGNED NULL,\n        vehicle_id BIGINT UNSIGNED NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        -- The receipt's file in private storage; see job_photos above.\n        receipt_file VARCHAR(190) NULL,\n        notes TEXT NULL,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY user_id (user_id),\n        KEY entry_date (entry_date),\n        KEY entry_type (entry_type),\n        KEY recurring_id (recurring_id),\n        KEY vehicle_id (vehicle_id)\n    ) {$charset};" );
         // Invoices (Pro), a stored, numbered invoice for a job's remaining
         // balance (see includes/job-invoices.php). amount_cents is the balance due
         // snapshot at issue time; photo_ids/note_ids are the cs_job_photos rows the
@@ -5681,7 +5700,25 @@ if ( function_exists( 'paintops_fs' ) ) {
         // meals, events) plus capital assets (is_asset=1) for the accountant's
         // depreciation. Not job-costed; owner/admin only. Receipt image is a WP
         // attachment id (same pattern as the vehicle log).
-        dbDelta( "CREATE TABLE {$business_expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        expense_date DATE NULL,\n        category VARCHAR(80) NOT NULL DEFAULT 'Other',\n        vendor VARCHAR(191) NOT NULL DEFAULT '',\n        amount_cents BIGINT NOT NULL DEFAULT 0,\n        is_asset TINYINT(1) NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NULL,\n        notes TEXT NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY expense_date (expense_date),\n        KEY is_asset (is_asset)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$business_expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        expense_date DATE NULL,\n        category VARCHAR(80) NOT NULL DEFAULT 'Other',\n        vendor VARCHAR(191) NOT NULL DEFAULT '',\n        amount_cents BIGINT NOT NULL DEFAULT 0,\n        is_asset TINYINT(1) NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NULL,\n        notes TEXT NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        -- The receipt's file in private storage; see cs_job_photos.\n        receipt_file VARCHAR(190) NULL,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY expense_date (expense_date),\n        KEY is_asset (is_asset)\n    ) {$charset};" );
+        // SUPPORTING DOCUMENTS ON A RECEIPT (2026-09-24). Extra files that go
+        // with an expense: the itemized order page behind a reference-number
+        // receipt, a statement line, a warranty. See
+        // includes/receipt-evidence.php, which also explains why these files
+        // are NOT in the media library.
+        //
+        // ONE TABLE FOR ALL THREE EXPENSE SURFACES, keyed by 'scope' ('job',
+        // 'business', 'vehicle') plus the id within that surface. Three tables
+        // would have meant three copies of the upload handler, the serving
+        // route and the delete sweep, and three chances for one of them to
+        // drift. The scope column costs one index.
+        //
+        // stored_file is a generated name in the private directory; the
+        // uploader never chooses it. original_name is the user's own file
+        // name, kept only for display and for the download header, where it
+        // is escaped rather than trusted.
+        $expense_files = paintops_table( 'expense_files' );
+        dbDelta( "CREATE TABLE {$expense_files} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        scope VARCHAR(16) NOT NULL DEFAULT 'job',\n        expense_id BIGINT UNSIGNED NOT NULL,\n        stored_file VARCHAR(190) NOT NULL,\n        original_name VARCHAR(190) NULL,\n        label VARCHAR(150) NULL,\n        uploaded_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY scope_expense (scope, expense_id)\n    ) {$charset};" );
         // Vendor settings for the 1099 / vendor spend rollup (Pro, 2026-09-17).
         // The vendor NAME is free text on job receipts and on overhead
         // expenses, and it stays that way, this table holds only what the
@@ -6055,11 +6092,26 @@ if ( function_exists( 'paintops_fs' ) ) {
             'gps_lng'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN gps_lng DECIMAL(10,7) NULL", $photos ),
             'photo_role'      => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN photo_role VARCHAR(10) NULL", $photos ),
             'paired_photo_id' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paired_photo_id BIGINT UNSIGNED NULL", $photos ),
+            'private_file'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN private_file VARCHAR(190) NULL", $photos ),
         ];
         foreach ( $photo_columns as $column => $sql ) {
             if ( !$column_exists( $photos, $column ) ) {
                 // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
                 $wpdb->query( $sql );
+            }
+        }
+        // The same private-storage column on the other two receipt surfaces.
+        // These are listed here as well as in their CREATE TABLE statements
+        // because dbDelta is not reliable at adding a column on every host,
+        // and a missing column here means an upload that reports success and
+        // stores nothing.
+        foreach ( [
+            'business_expenses' => 'receipt_file',
+            'vehicle_log'       => 'receipt_file',
+        ] as $slug => $column ) {
+            $t = paintops_table( $slug );
+            if ( $t !== '' && !$column_exists( $t, $column ) ) {
+                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN receipt_file VARCHAR(190) NULL", $t ) );
             }
         }
         // Communications log, opened up from "what the platform emailed" to
@@ -8288,6 +8340,16 @@ if ( function_exists( 'paintops_fs' ) ) {
         // goes with, so the Rates screen and the jobs list stay the same
         // component rather than two that merely look alike.
         require_once PAINTOPS_PLUGIN_DIR . 'includes/production-rates.php';
+        // Private storage and the three things that use it, all free, all
+        // shared by every expense surface. ORDER MATTERS TWICE OVER:
+        // private-files.php owns the directory and the upload rules that the
+        // other two call, and receipt-evidence.php owns
+        // paintops_expense_scopes(), the one description of how the three
+        // expense tables differ, which expense-duplicates.php reads.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/private-files.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/receipt-evidence.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/receipt-storage.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/expense-duplicates.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customer-payments.php';

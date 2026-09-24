@@ -1,0 +1,234 @@
+/* SUPPORTING DOCUMENTS AND THE DUPLICATE WARNING
+ *
+ * Both of these appear inside existing screens (job financials, the
+ * Business page, the vehicle log), so everything here is a --po-* token.
+ * Nothing invents a font size, an ink or a spacing value, which is what
+ * keeps these panels reading as part of the screen they land in rather
+ * than as two bolted-on widgets.
+ */
+
+/* ---------------------------------------------------------------- */
+/* Supporting documents                                              */
+/* ---------------------------------------------------------------- */
+
+.po-ev {
+  margin: var(--po-s4, 16px) 0 0;
+  padding: var(--po-s3, 12px) var(--po-s4, 16px);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius, 6px);
+  background: var(--po-tile-bg, #fafbfc);
+}
+.po-ev-head {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin-bottom: var(--po-s1, 4px);
+}
+.po-ev-lead {
+  margin: 0 0 var(--po-s3, 12px);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+  line-height: 1.5;
+}
+
+.po-ev-list { list-style: none; margin: 0 0 var(--po-s3, 12px); padding: 0; }
+.po-ev-item {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--po-s1, 4px) var(--po-s2, 8px);
+  padding: var(--po-s2, 8px) 0;
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}
+.po-ev-item:first-child { border-top: none; }
+.po-ev-name {
+  font-size: var(--po-fs-body, 14px);
+  font-weight: 600;
+  color: var(--po-accent, #437bab);
+  text-decoration: none;
+}
+.po-ev-name:hover { text-decoration: underline; }
+/* The stored file name under a label, so a label alone is never the only
+ * clue what the file actually is. */
+.po-ev-file {
+  font-size: var(--po-fs-label, 11px);
+  color: var(--po-text-soft, #9aa5b1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 100%;
+}
+.po-ev-acts {
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: var(--po-s2, 8px);
+  font-size: var(--po-fs-meta, 13px);
+}
+/* One form per button, so a form never has to wrap a table cell. They
+ * must not introduce a line break between the controls they carry. */
+.po-ev-form { display: inline; margin: 0; }
+.po-ev-remove {
+  font: inherit;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 600;
+  padding: 3px var(--po-s2, 8px);
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-btn2-bg, #fff);
+  color: var(--po-negative, #c0392b);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.po-ev-remove:hover { background: var(--po-hover, #f6f9fb); }
+
+.po-ev-add {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  gap: var(--po-s2, 8px);
+  margin: 0;
+  padding-top: var(--po-s3, 12px);
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}
+.po-ev-label {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 600;
+  color: var(--po-text-muted, #5b6673);
+}
+.po-ev-label input[type="text"] {
+  font: inherit;
+  font-size: var(--po-fs-body, 14px);
+  font-weight: 400;
+  padding: 6px var(--po-s2, 8px);
+  border: 1px solid var(--po-input-border, #ccd0d4);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-input-bg, #fff);
+  color: var(--po-text, #2b3440);
+  min-width: 220px;
+}
+.po-ev-label input[type="file"] { font-size: var(--po-fs-meta, 13px); font-weight: 400; }
+.po-ev-btn {
+  font: inherit;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  padding: 7px var(--po-s3, 12px);
+  border: 1px solid var(--po-accent, #437bab);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-accent, #437bab);
+  color: var(--po-on-accent, #fff);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* On a phone the add form stacks and the fields go full width, because
+ * a 220px minimum beside a file input overflows a 390px screen. */
+@media (max-width: 782px) {
+  .po-ev-add { flex-direction: column; align-items: stretch; }
+  .po-ev-label input[type="text"] { min-width: 0; width: 100%; }
+  .po-ev-acts { margin-left: 0; width: 100%; }
+}
+
+/* ---------------------------------------------------------------- */
+/* Duplicate warning                                                 */
+/* ---------------------------------------------------------------- */
+
+/* .paintops-notice supplies the box; this only lays out what is inside
+ * it, so the warning matches every other notice in the app. */
+/* .paintops-notice sets font-weight 600 on the whole box, which is right
+ * for a one-line notice and wrong for a list: everything came out bold
+ * and nothing stood out. The weight is put back to normal here so the
+ * amount and the date are what the eye lands on. */
+.po-dupe-head { margin: 0 0 var(--po-s2, 8px); font-weight: 400; }
+.po-dupe-head strong { font-weight: 700; }
+.po-dupe-list { list-style: none; margin: 0 0 var(--po-s2, 8px); padding: 0; }
+.po-dupe-list li {
+  padding: var(--po-s1, 4px) 0;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.po-dupe-amt { font-weight: 700; font-variant-numeric: tabular-nums; }
+.po-dupe-when { font-weight: 600; }
+/* Which surface the match is on. This is the piece that makes a
+ * cross-surface match readable: "already logged as an overhead expense"
+ * is a different problem from "already on this job". */
+.po-dupe-where {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+}
+.po-dupe-detail { color: var(--po-text-muted, #667581); }
+.po-dupe-foot { margin: var(--po-s2, 8px) 0 0; font-size: var(--po-fs-meta, 13px); font-weight: 400; line-height: 1.5; }
+.po-dupe-confirm {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The fold that holds the panel inside a table of expense rows. Closed on
+ * an expense with no documents, because most have none and twenty open
+ * panels would treble the height of the table. */
+.po-ev-fold > summary {
+  cursor: pointer;
+  padding: var(--po-s1, 4px) 0;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  color: var(--po-accent, #437bab);
+  list-style: none;
+}
+.po-ev-fold > summary::-webkit-details-marker { display: none; }
+.po-ev-fold > summary::before { content: '+ '; font-weight: 700; }
+.po-ev-fold[open] > summary::before { content: '- '; }
+.po-ev-fold > summary:hover { text-decoration: underline; }
+.po-ev-fold .po-ev { margin-top: var(--po-s2, 8px); }
+
+/* ---------------------------------------------------------------- */
+/* Inside a table that stacks into cards on a phone                  */
+/* ---------------------------------------------------------------- */
+
+/* The job, overhead and vehicle tables all collapse into "Label: value"
+ * cards below 782px, and every cell in that layout is right-aligned, bold
+ * on the label side, and sized to sit beside a ::before label. A panel is
+ * not a value, so it opts out of all three. Inheritance would lose to any
+ * of those rules, which is exactly why these are direct rules on the
+ * panel's own elements rather than one text-align on a wrapper.
+ *
+ * border-box on everything: the panel lives in a cell that already carries
+ * the card's padding, and a content-box 16px of padding plus a border put
+ * its right edge past the card on a 390px screen. */
+.po-ev-fold,
+.po-ev-fold > summary,
+.po-ev,
+.po-ev-head,
+.po-ev-lead,
+.po-ev-list,
+.po-ev-item,
+.po-ev-add,
+.po-ev-label {
+  text-align: left;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.po-ev-lead,
+.po-ev-item,
+.po-ev-add { font-weight: 400; }
+.po-ev-label input[type="text"],
+.po-ev-label input[type="file"] { box-sizing: border-box; max-width: 100%; }
+/* The stacked cell is a flex row; a panel dropped into one must take the
+ * whole line rather than trying to sit beside a label that is not there. */
+.cs-fin-table > tbody > tr > td > .po-ev-fold,
+.veh-table > tbody > tr > td > .po-ev-fold { flex: 1 1 100%; width: 100%; }
+
+/* The vehicle log carries two rules for its own inline amount editor that
+ * reach any form inside a stacked cell: a form gets `flex: 1 1 100%` and a
+ * text input inside one gets `flex: 1 1 140px !important`. Both land on
+ * this panel, which is also a form inside that cell. The first pushed the
+ * Remove button to the far right of its row; the second, applied to a
+ * field sitting in a COLUMN, made the grow factor stretch the label box
+ * about a hundred pixels tall. Pinned back here, at a specificity that
+ * beats them, rather than by narrowing rules that another screen relies
+ * on. */
+.veh-table .po-ev-form,
+.cs-fin-table .po-ev-form { flex: 0 0 auto; }
+.veh-table .po-ev-label input[type="text"],
+.cs-fin-table .po-ev-label input[type="text"] { flex: 0 0 auto !important; width: 100%; }
+

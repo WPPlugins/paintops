@@ -73,7 +73,11 @@
         // Progressive enhancement: the PHP renders the form VISIBLE and the
         // chooser HIDDEN (so no-JS users can always submit). With JS running,
         // flip to the chooser-first flow.
-        if (chooser && addForm) {
+        // Progressive enhancement, EXCEPT after a bounced save. When the
+        // server refused the save and re-rendered the form with the typed
+        // values still in it, collapsing it again would hide exactly what
+        // the person needs to see and the confirm box they need to tick.
+        if (chooser && addForm && !cfg.bounced) {
             chooser.style.display = '';
             addForm.style.display = 'none';
         }

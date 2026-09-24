@@ -51,6 +51,13 @@ if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_
     return;
 }
 
+// The receipt migration button posts back to this screen. Handled before
+// any of the scans below run, so the counts it changes are the ones the
+// page then shows.
+if (function_exists('paintops_receipt_migration_handle_post')) {
+    echo wp_kses(paintops_receipt_migration_handle_post(), paintops_kses_allowed_html(), paintops_kses_protocols());
+}
+
 require_once __DIR__ . '/dashboard-alerts.php'; // paintops_get_unpaid_completed_jobs()
 
 global $wpdb;
@@ -284,6 +291,16 @@ if ($ck_total > 0) {
 } else {
     echo '<div class="cs-financial-box" style="border-left:4px solid var(--po-positive,#1e7e34);"><p style="margin:0;font-weight:600;">All nine scans came back clean. Tight ship.</p></div>';
 }
+
+// MOVING RECEIPTS INTO PRIVATE STORAGE. This card lives here rather than
+// in Settings because it is a one-time job with a finish line, and
+// Checkup is the screen for things that need doing once. It disappears
+// on its own when there is nothing left to move, so a site that never
+// had a receipt in the media library never sees it at all.
+if (function_exists('paintops_receipt_migration_card')) {
+    echo wp_kses(paintops_receipt_migration_card(), paintops_kses_allowed_html(), paintops_kses_protocols());
+}
+
 echo wp_kses($ck_sections_html, paintops_kses_allowed_html(), paintops_kses_protocols());
 echo '</div>';
 } // end paintops_render_business_checkup_screen()

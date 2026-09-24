@@ -148,12 +148,38 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
     $bx_cents = (int) round( (float) ($_POST['bx_amount'] ?? 0) * 100 );
     $bx_notes = sanitize_textarea_field( wp_unslash( $_POST['bx_notes'] ?? '' ) );
     $bx_asset = ( !empty( $_POST['bx_is_asset'] ) ? 1 : 0 );
-    if ( $bx_cents > 0 ) {
+    $fr_receipt_err = '';
+    // DUPLICATE GUARD. Bounces once with nothing written; the form keeps
+    // what was typed and grows a confirm box. Overhead keeps CENTS, and
+    // paintops_find_duplicate_expenses() always takes DOLLARS, so this
+    // hands it the dollars it already had rather than the cents it just
+    // computed.
+    $bx_dupes = [];
+    if ( $bx_cents > 0 && !paintops_dupe_confirmed() && function_exists( 'paintops_find_duplicate_expenses' ) ) {
+        $bx_dupes = paintops_find_duplicate_expenses(
+            'business',
+            0,
+            $bx_date,
+            $bx_cents / 100,
+            $bx_vendor
+        );
+    }
+    if ( !empty( $bx_dupes ) ) {
+        paintops_dupe_bounced_scope( 'business' );
+        $fr_notice = paintops_dupe_warning_html( $bx_dupes, true );
+    } elseif ( $bx_cents > 0 ) {
+        // PRIVATE STORAGE, NOT THE MEDIA LIBRARY (2026-09-24). An
+        // overhead receipt is a bank or card record as often as it is a
+        // paint-store slip, and the media library puts every file at a
+        // public URL. See includes/receipt-storage.php.
         $att_id = null;
-        if ( !empty( $_FILES['bx_receipt']['name'] ) && function_exists( 'paintops_vehicle_store_receipt' ) ) {
-            $stored = paintops_vehicle_store_receipt( paintops_sanitize_upload( $_FILES['bx_receipt'] ) );
-            if ( !is_wp_error( $stored ) && (int) $stored > 0 ) {
-                $att_id = (int) $stored;
+        $bx_file = null;
+        if ( !empty( $_FILES['bx_receipt']['name'] ) && function_exists( 'paintops_receipt_store' ) ) {
+            $stored = paintops_receipt_store( paintops_sanitize_upload( $_FILES['bx_receipt'] ) );
+            if ( is_wp_error( $stored ) ) {
+                $fr_receipt_err = $stored->get_error_message();
+            } elseif ( is_array( $stored ) ) {
+                $bx_file = $stored['file'];
             }
         }
         $wpdb->insert( paintops_table( 'business_expenses' ), [
@@ -164,6 +190,7 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
             'is_asset'              => $bx_asset,
             'notes'                 => $bx_notes,
             'receipt_attachment_id' => $att_id,
+            'receipt_file'          => $bx_file,
             'created_by'            => get_current_user_id(),
             'created_on'            => current_time( 'mysql' ),
         ], [
@@ -174,10 +201,11 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
             '%d',
             '%s',
             '%d',
+            '%s',
             '%d',
             '%s'
         ] );
-        $fr_notice = '<div class="paintops-notice is-success">Business expense saved.</div>';
+        $fr_notice = '<div class="paintops-notice is-success">Business expense saved.' . (( !empty( $fr_receipt_err ) ? ' <span style="color:#b00;">Receipt not attached: ' . esc_html( $fr_receipt_err ) . '</span>' : '' )) . '</div>';
     } else {
         $fr_notice = '<div class="paintops-notice is-error">Enter an amount greater than 0.</div>';
     }

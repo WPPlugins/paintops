@@ -2310,7 +2310,14 @@ if (!empty($d_jobID)){
 			paintops_enqueue_style('estimates-quote-view');
 			?>
 			<div id="printableArea">
-			<div style="padding: 30px;font-family: Arial, sans-serif; font-size: 12px; max-width: 700px; width: 100%; box-sizing: border-box; margin: 20px auto;" id="estimateArea">
+			<?php
+			// 13px, NOT 12px, and it matches .paintops-quote-full in
+			// customer-doc.css on purpose: this preview and the page the
+			// customer actually opens are the same document, so they have
+			// to read at the same size. See the type note in
+			// assets/css/estimates-quote-view.css.
+			?>
+			<div style="padding: 30px;font-family: Arial, sans-serif; font-size: 13px; max-width: 700px; width: 100%; box-sizing: border-box; margin: 20px auto;" id="estimateArea">
 
 			  <!-- Header -->
 			  <?php $company = paintops_company_profile(); ?>
