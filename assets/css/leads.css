@@ -1,0 +1,402 @@
+/*
+ * QUOTE REQUESTS (Leads)
+ * =====================================================================
+ * DELIBERATELY SHORT. The Leads list is built out of the jobs row
+ * components (.po-jrow, .po-jrows-card, .po-jrows-head, the floating
+ * .po-jrow-actions-panel), so almost everything it needs is already
+ * styled by paintops-app.css and inherits every theme automatically.
+ * What is here is only what did not exist yet.
+ *
+ * If a rule below starts describing how a row should look, it is in the
+ * wrong file: that belongs in paintops-app.css with the rows it shares,
+ * or the two will drift and the leads above a painter's active jobs will
+ * stop looking like they belong there.
+ */
+
+/* A red status dot. The palette had green, blue, amber and gray, and
+ * nothing for "this one is junk". Uses the same negative color the
+ * financial screens use for a loss. */
+.po-dot-red { background: var(--po-negative, #c0392b); }
+
+/* The narrow contact and work columns hold a phone number, an email
+ * address or a category name, any of which can be longer than the 110px
+ * and 130px the shared jobs grid gives them. .po-jrow-cell has no
+ * overflow handling of its own (it was written for a crew count and a
+ * dollar figure), so a long email address pushed the grid wide. Clipped
+ * here rather than in the shared rule, which would change every jobs row
+ * for a problem only these two columns have.
+ *
+ * The min-width:0 below is DEFENSIVE, not the fix. A grid item defaults
+ * to min-width:auto and refuses to shrink below its content, which is a
+ * real trap and worth closing, but removing this rule on its own leaves
+ * the phone layout correct (proven by mutation). What actually fixes the
+ * phone is the collapsed-row block at the bottom of this file, and the
+ * long comment explaining the bug lives there with it. */
+.po-lead-contact,
+.po-lead-work {
+  min-width: 0;
+}
+
+.po-lead-contact > span:not(.po-jrow-clabel),
+.po-lead-work > span:not(.po-jrow-clabel) {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Nothing else said", "None given", "Not said". Present on purpose
+ * rather than left blank: an empty cell reads as a rendering fault, and
+ * the painter needs to know the difference between "no phone number" and
+ * "this screen did not load". */
+.po-lead-none { color: var(--po-text-soft, #9aa5b1); font-style: italic; }
+
+/* The link under a list, "See all quote requests" and "Back to quote
+ * requests". */
+.po-lead-more {
+  margin: 10px 0 22px;
+  font-size: var(--po-fs-meta, 13px);
+}
+
+/* ---------- The filter tabs ------------------------------------------ */
+
+.po-lead-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.po-lead-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: 999px;
+  background: var(--po-card-bg, #fff);
+  color: var(--po-text, #2b3440);
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  text-decoration: none;
+  line-height: 1.2;
+}
+
+.po-lead-tab:hover,
+.po-lead-tab:focus-visible {
+  background: var(--po-hover, #f6f9fb);
+  color: var(--po-text, #2b3440);
+  text-decoration: none;
+}
+
+.po-lead-tab.is-active {
+  background: var(--po-accent, #4682B4);
+  border-color: var(--po-accent, #4682B4);
+  color: #fff;
+}
+
+/* The count inside a tab. Its own chip so the number reads as a quantity
+ * rather than as part of the word next to it. */
+.po-lead-tab-n {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--po-tile-bg, #eef2f6);
+  color: var(--po-text-muted, #667581);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-lead-tab.is-active .po-lead-tab-n {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+/* ---------- The count on the nav item -------------------------------- */
+/*
+ * Rides inside the label span in all three nav renderers (the app bar,
+ * the sidebar rail and the mobile sheet), so it has to look right on a
+ * white bar and on the navy rail. currentColor for the text with a
+ * translucent fill does that without a per-surface rule.
+ */
+.po-nav-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--po-negative, #c0392b);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- One request in full --------------------------------------- */
+
+.po-lead-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 4px;
+}
+
+.po-lead-detail-when {
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+
+.po-lead-detail-name {
+  margin: 6px 0 16px;
+  font-size: 22px;
+  line-height: 1.25;
+  color: var(--po-heading, #2f5aae);
+  /* The name came off a public form, so it can be two hundred characters
+     with no spaces in it. Every other field printed from a request has
+     this; the heading was the one that did not, and it pushed the page
+     sideways. */
+  overflow-wrap: anywhere;
+}
+
+.po-lead-detail-sub {
+  margin: 22px 0 8px;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #667581);
+}
+
+/* A two-column facts list that becomes one column on a phone. A
+ * definition list rather than a table because that is what it is: a
+ * screen reader gets the pairing for free, and a table would promise
+ * rows and columns that are not there. */
+.po-lead-facts {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.po-lead-facts dt {
+  margin: 0;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  color: var(--po-text-muted, #667581);
+}
+
+.po-lead-facts dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--po-fs-body, 14px);
+  color: var(--po-text, #2b3440);
+  overflow-wrap: anywhere;
+}
+
+.po-lead-facts-quiet dd,
+.po-lead-facts-quiet dt {
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+
+/* What the homeowner typed, in their own line breaks. Set on a tinted
+ * panel so it is clearly THEIR words and not the app's. */
+.po-lead-said {
+  padding: 12px 14px;
+  border-left: 3px solid var(--po-accent-line, #cfe0ee);
+  border-radius: var(--po-radius-xs, 4px);
+  background: var(--po-tile-bg, #fafbfc);
+  color: var(--po-text, #2b3440);
+  font-size: var(--po-fs-body, 14px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* The buttons at the foot of one request. The same .po-jrow-move-item
+ * used inside a row's Actions menu, laid out in a row instead of a
+ * stack, so the two places a painter can mark something as spam do not
+ * offer two different-looking buttons for it. */
+.po-lead-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}
+
+.po-lead-detail-actions form { margin: 0; }
+
+.po-lead-detail-actions .po-jrow-move-item {
+  padding: 9px 16px;
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius, 6px);
+  background: var(--po-card-bg, #fff);
+  width: auto;
+}
+
+.po-lead-detail-actions .po-jrow-move-item:hover,
+.po-lead-detail-actions .po-jrow-move-item:focus-visible {
+  background: var(--po-hover, #f6f9fb);
+}
+
+@media (max-width: 640px) {
+  .po-lead-facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .po-lead-facts dd { margin: 0 0 10px; }
+  .po-lead-detail-actions .po-jrow-move-item { width: 100%; }
+  .po-lead-detail-actions form { flex: 1 1 100%; }
+}
+
+/* ---------- The collapsed row, and the bug that made this necessary ----
+ *
+ * WHAT WENT WRONG, because the fix looks arbitrary without it. The
+ * collapsed jobs row is `grid-template-columns: minmax(0, 1fr) auto`. An
+ * `auto` track sizes itself to its content, so when a 45-character email
+ * address landed in the second track with `white-space: nowrap`, that
+ * track took the entire row width and `minmax(0, 1fr)` was left with
+ * ZERO. The Received cell in the first track then had nowhere to draw
+ * and printed straight over the top of the email. min-width:0 on the
+ * cell did not help: it sets how small the item may be, not how big the
+ * auto TRACK wants to be.
+ *
+ * Two changes. The contact cell takes a row of its own, so it has
+ * nothing to compete with for width. And its value wraps instead of
+ * refusing to break, so a long address uses two lines of the space a
+ * phone has plenty of rather than one line of the space it does not.
+ * Truncating it here would be the wrong trade twice over: the phone is
+ * the screen a painter actually reads this on, and a phone number they
+ * cannot see in full is a phone number they cannot dial.
+ *
+ * THIS BLOCK IS THE FIX. Mutation testing: remove it and a lead row on a
+ * phone fails both the overlap check and the "shown in full" check in
+ * the browser suite. Removing the min-width:0 further up instead
+ * changes nothing.
+ *
+ * Duplicated across the viewport query and the container query because
+ * paintops-app.css collapses on both. In a current browser the CONTAINER
+ * query is the one that fires, since .po-jrows-card sets
+ * container-type: inline-size; the media query is the fallback for
+ * browsers without container queries, and dropping it alone was measured
+ * to change nothing today. Both stay, for the same reason the shared
+ * stylesheet keeps both. */
+@media (max-width: 900px) {
+  .po-lead-contact { grid-column: 1 / -1; }
+  .po-lead-contact > span:not(.po-jrow-clabel),
+  .po-lead-work > span:not(.po-jrow-clabel) {
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (max-width: 760px) {
+  .po-lead-contact { grid-column: 1 / -1; }
+  .po-lead-contact > span:not(.po-jrow-clabel),
+  .po-lead-work > span:not(.po-jrow-clabel) {
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ---------- Convert to Request: "is this the same person?" ------------
+ *
+ * Two or more records side by side, and the reader's job is to spot a
+ * difference. So the cards share one layout exactly and only the content
+ * differs: anything that varied between them (a different border weight,
+ * a different label alignment) would read as a difference in the DATA,
+ * which is the one thing this screen must not do.
+ */
+
+.po-lead-convert-intro {
+  margin: 0 0 20px;
+  max-width: 62ch;
+  font-size: var(--po-fs-body, 14px);
+  line-height: 1.55;
+  color: var(--po-text, #2b3440);
+}
+
+.po-lead-convert-card {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--po-card-border, #ddd);
+  border-radius: var(--po-radius, 6px);
+  background: var(--po-card-bg, #fff);
+}
+
+/* The request itself, marked out because it is the thing being matched
+ * AGAINST rather than one of the candidates. A tint and a left rule, the
+ * same pair used for the homeowner's own words on the lead page, so
+ * "this came from outside" means one thing across both screens. */
+.po-lead-convert-card.is-lead {
+  border-left: 3px solid var(--po-accent-line, #cfe0ee);
+  background: var(--po-tile-bg, #fafbfc);
+}
+
+.po-lead-convert-card-head {
+  margin: 0 0 10px;
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #667581);
+}
+
+.po-lead-convert-why {
+  margin: 0 0 12px;
+  font-size: var(--po-fs-meta, 13px);
+  font-weight: 600;
+  color: var(--po-text, #2b3440);
+}
+
+/* The "these addresses are different" note. Amber rather than red: it is
+ * something to read, not something wrong. */
+.po-lead-convert-note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid #d97706;
+  border-radius: var(--po-radius-xs, 4px);
+  background: #fff8e5;
+  color: #5c4a1a;
+  font-size: var(--po-fs-meta, 13px);
+  line-height: 1.5;
+}
+
+.po-lead-convert-go { margin: 14px 0 0; }
+
+.po-lead-convert-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}
+
+.po-lead-convert-cancel {
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text-muted, #667581);
+}
+
+/* Convert reads as the action in the row menu too, above the
+ * housekeeping moves under it. */
+.po-jrow-convert strong { font-weight: 700; }
+
+@media (max-width: 640px) {
+  .po-lead-convert-foot > * { flex: 1 1 100%; text-align: center; }
+  .po-lead-convert-go .paintops-btn { display: block; width: 100%; text-align: center; }
+}

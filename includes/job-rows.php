@@ -129,8 +129,14 @@ function paintops_jobs_rows_heading(string $label, string $meta): string {
  * grid collapses to two columns and every cell carries its own
  * .po-jrow-clabel instead. $money is the label for the last money column,
  * which says Balance on Active and Value on Upcoming and Quotes.
+ *
+ * $third names the wide middle column and defaults to what every jobs
+ * table calls it. The Leads section above Active Jobs reuses this whole
+ * strip and its rows, and the one thing that is not true of a lead is
+ * that it is a job, so it passes its own label rather than getting a
+ * near-copy of this function to maintain alongside it.
  */
-function paintops_jobs_rows_header(string $when, string $money, string $fourth = 'Crew', bool $fifth_is_money = true): string {
+function paintops_jobs_rows_header(string $when, string $money, string $fourth = 'Crew', bool $fifth_is_money = true, string $third = 'Job and customer'): string {
     $cell = function (string $t) {
         return '<div>' . esc_html($t) . '</div>';
     };
@@ -149,7 +155,7 @@ function paintops_jobs_rows_header(string $when, string $money, string $fourth =
     return '<div class="po-jrow po-jrow-head" aria-hidden="true">'
         . $cell('Status')
         . $cell($when)
-        . $cell('Job and customer')
+        . $cell($third)
         . $cell($fourth)
         . $fifth
         . '<div></div>'
@@ -348,7 +354,19 @@ function paintops_render_job_rows(): string {
     }
     $capped = ($active_all > count($active)) ? ' of ' . $active_all . ' total' : '';
 
-    $html = paintops_jobs_rows_heading('Active Jobs', (string) count($active_now) . ' underway' . $capped);
+    // NEW LEADS FIRST, above everything (Mike's brief: the request should
+    // "show up in the Jobs list as Leads"). A lead nobody looks at is
+    // worth as much as the email nobody read, which is the thing the
+    // quote request form exists to replace, so an unscreened one belongs
+    // at the top of the screen a painter opens the app to. Returns ''
+    // when nothing is waiting, which is the normal state: a section that
+    // says "no new leads" every day teaches people to stop looking at
+    // the top of the page. Free builds and workers get '' as well.
+    $html = function_exists('paintops_render_leads_jobs_section')
+        ? paintops_render_leads_jobs_section()
+        : '';
+
+    $html .= paintops_jobs_rows_heading('Active Jobs', (string) count($active_now) . ' underway' . $capped);
     $html .= '<div class="po-jrows-card">';
     if (empty($active_now)) {
         $html .= '<div class="po-jrow po-jrow-empty">Nothing underway today. Anything scheduled is in Upcoming below.</div>';

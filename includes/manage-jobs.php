@@ -709,6 +709,7 @@ function paintops_render_app_nav(string $active = ''): string {
 	$is_dashboard = $active === 'dashboard' ? ' is-active' : '';
 	$is_new = $active === 'newJob' ? ' is-active' : '';
 	$is_customers = $active === 'customers' ? ' is-active' : '';
+	$is_leads = $active === 'leads' ? ' is-active' : '';
 	$is_profits = $active === 'profits' ? ' is-active' : '';
 	$is_prod_rates = $active === 'prodRates' ? ' is-active' : '';
 	$is_calendar = $active === 'calendar' ? ' is-active' : '';
@@ -830,6 +831,17 @@ function paintops_render_app_nav(string $active = ''): string {
 		<a class="pab-item<?php echo esc_attr($is_customers); ?>" href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>">
 			<span class="dashicons dashicons-groups" aria-hidden="true"></span><span class="pab-label">Customers</span>
 		</a>
+		<?php // Quote requests (Pro). ONE OF THREE COPIES, see the note further
+		      // down this file: the appbar, the sidebar and the bottom sheet
+		      // each decide their own nav, and a change to who sees this has
+		      // to be made in all three. The count badge only draws when
+		      // something is actually waiting, so the item is steady and the
+		      // badge is the thing that appears. ?>
+		<?php if ($pro_nav_show) : ?>
+		<a class="pab-item<?php echo esc_attr($is_leads); ?>" href="<?php echo esc_url(paintops_admin_url(['leads' => 1])); ?>">
+			<span class="dashicons dashicons-email-alt" aria-hidden="true"></span><span class="pab-label">Leads<?php echo wp_kses((function_exists('paintops_leads_nav_badge') ? paintops_leads_nav_badge() : ''), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+		</a>
+		<?php endif; ?>
 		<?php else : ?>
 		<a class="pab-item<?php echo esc_attr(isset($_GET['myHours']) ? ' is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['myHours' => 1])); ?>">
 			<span class="dashicons dashicons-clock" aria-hidden="true"></span><span class="pab-label">My Hours</span>
@@ -964,6 +976,9 @@ function paintops_render_app_nav(string $active = ''): string {
 			<?php if ($is_staff_nav) : ?>
 			<a class="<?php echo esc_attr($active === 'resources' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['resources' => 1])); ?>"><span class="dashicons dashicons-book-alt" aria-hidden="true"></span>Resources</a>
 			<a class="<?php echo esc_attr($active === 'customers' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['customers' => 1])); ?>"><span class="dashicons dashicons-groups" aria-hidden="true"></span>Customers</a>
+			<?php if ($pro_nav_show) : ?>
+			<a class="<?php echo esc_attr($active === 'leads' ? 'is-active' : ''); ?>" href="<?php echo esc_url(paintops_admin_url(['leads' => 1])); ?>"><span class="dashicons dashicons-email-alt" aria-hidden="true"></span>Leads<?php echo wp_kses((function_exists('paintops_leads_nav_badge') ? paintops_leads_nav_badge() : ''), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><?php echo wp_kses($profits_badge, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></a>
+			<?php endif; ?>
 			<?php endif; ?>
 
 			<?php // STAFF ONLY, third copy of this gate (2026-09-20 painter audit).
@@ -1040,7 +1055,7 @@ function paintops_shell_route_key(): string {
 	if (isset($_GET['newReceipt']) || isset($_GET['jobAddReceipt']) || isset($_GET['expenses'])) {
 		return 'expenses';
 	}
-	foreach (['calendar', 'customers', 'profits', 'prodRates', 'business', 'vehicle', 'visualizer', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours'] as $k) {
+	foreach (['calendar', 'customers', 'profits', 'prodRates', 'business', 'vehicle', 'visualizer', 'notes', 'resources', 'checkup', 'help', 'newJob', 'myHours', 'leads'] as $k) {
 		if (isset($_GET[$k])) { return $k; }
 	}
 	return 'dashboard';
@@ -1071,6 +1086,10 @@ function paintops_shell_icon(string $name): string {
 		'prodRates' => '<path d="M3.5 18a10 10 0 1 1 17 0"/><path d="m12 14 4.5-4.5"/><circle cx="12" cy="14" r="1.6"/>',
 		'help'      => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
 		'myHours'   => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+		// An open tray with something dropping into it: reads as "requests
+		// have arrived" and shares no silhouette with the two people
+		// (Customers) or the house (Jobs) beside it in the rail.
+		'leads'     => '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M4.4 6.6 3 13v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5l-1.4-6.4A2 2 0 0 0 17.7 5H6.3a2 2 0 0 0-1.9 1.6z"/>',
 		'receipt'   => '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
 		'newjob'    => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M12 12v6M9 15h6"/>',
 		// Chrome icons drawn as SVG so they never depend on the dashicons
@@ -1107,10 +1126,13 @@ function paintops_render_sidebar(): string {
 	$uname = ($u && $u->exists()) ? ($u->display_name !== '' ? $u->display_name : $u->user_login) : '';
 	$version = defined('PAINTOPS_VERSION') ? PAINTOPS_VERSION : '';
 
-	$link = function (string $key, string $label, array $args, bool $pro = false) use ($active) {
+	// $count is pre-escaped markup from a *_nav_badge() helper, not user
+	// input, and it is the only argument here that is not escaped on the
+	// way out. Pass nothing else through it.
+	$link = function (string $key, string $label, array $args, bool $pro = false, string $count = '') use ($active) {
 		$cls = ($active === $key) ? ' class="is-active"' : '';
 		$badge = $pro ? ' <span class="po-side-pro">Pro</span>' : '';
-		return '<a' . $cls . ' href="' . esc_url(paintops_admin_url($args)) . '">' . paintops_shell_icon($key) . '<span class="po-side-label">' . esc_html($label) . '</span>' . $badge . '</a>';
+		return '<a' . $cls . ' href="' . esc_url(paintops_admin_url($args)) . '">' . paintops_shell_icon($key) . '<span class="po-side-label">' . esc_html($label) . $count . '</span>' . $badge . '</a>';
 	};
 
 	ob_start();
@@ -1147,6 +1169,10 @@ function paintops_render_sidebar(): string {
 			<?php if ($is_staff) : ?>
 				<?php echo $link('calendar', 'Calendar', ['calendar' => 1]); ?>
 				<?php echo $link('customers', 'Customers', ['customers' => 1]); ?>
+				<?php // Third and last copy of this nav decision. ?>
+				<?php if ($pro_nav_show) : ?>
+					<?php echo $link('leads', 'Leads', ['leads' => 1], $pro_unlicensed || $pro_teaser, function_exists('paintops_leads_nav_badge') ? paintops_leads_nav_badge() : ''); ?>
+				<?php endif; ?>
 			<?php else : ?>
 				<a<?php echo $active === 'myHours' ? ' class="is-active"' : ''; ?> href="<?php echo esc_url(paintops_admin_url(['myHours' => 1])); ?>"><?php echo paintops_shell_icon('myHours'); ?><span class="po-side-label">My Hours</span></a>
 				<?php // Staff get File a Receipt in the + New menu at the top of
@@ -1440,7 +1466,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates', 'leads'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }
@@ -1515,7 +1541,7 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['prodRates']) || isset($_GET['requestPerf'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['prodRates']) || isset($_GET['requestPerf']) || isset($_GET['leads'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
@@ -1535,6 +1561,8 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		$active_nav = 'prodRates';
 	} elseif (isset($_GET['customers'])) {
 		$active_nav = 'customers';
+	} elseif (isset($_GET['leads'])) {
+		$active_nav = 'leads';
 	} elseif (isset($_GET['vehicle'])) {
 		$active_nav = 'vehicle';
 	} elseif (isset($_GET['business'])) {
@@ -1608,6 +1636,28 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		return ob_get_clean();
 	}
 	
+	// Quote requests (Pro). ?leads=1 is the list, ?leads=1&leadId=N is one
+	// request in full. Both renderers gate themselves on
+	// paintops_leads_can_manage() and print their own explanation when the
+	// site is free, mid-upgrade, or the user is a worker, so there is no
+	// second copy of that decision here.
+	if (isset($_GET['leads'])){
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Recommended -- cast to int, read-only routing
+		$po_lead_id = (int) ($_GET['leadId'] ?? 0);
+		if ($po_lead_id > 0 && isset($_GET['convert'])) {
+			echo wp_kses(paintops_screen_title('Convert to Request'), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_lead_convert') ? paintops_render_lead_convert($po_lead_id) : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		} elseif ($po_lead_id > 0) {
+			echo wp_kses(paintops_screen_title('Quote Request'), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_lead_view') ? paintops_render_lead_view($po_lead_id) : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		} else {
+			echo wp_kses(paintops_screen_title('Quote Requests'), paintops_kses_allowed_html(), paintops_kses_protocols());
+			echo wp_kses((function_exists('paintops_render_leads_page') ? paintops_render_leads_page() : ''), paintops_kses_allowed_html(), paintops_kses_protocols());
+		}
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
 	if (isset($_GET['calendar'])){
 		require __DIR__ . '/calendar.php';
 		if (!is_admin()) { get_footer(); exit; }
@@ -2112,7 +2162,9 @@ else{
         // Not in $required_fields above, State is optional (unlike
         // Address/City/Zip), so a job saved without it never blocks on a
         // "missing field" error.
-        $custServiceState = strtoupper(sanitize_text_field(wp_unslash($_POST['custServiceState'] ?? '')));
+        // See paintops_state_case(). Uppercase only where the country writes
+        // the field as a code, so a UK county keeps its own casing.
+        $custServiceState = paintops_state_case(sanitize_text_field(wp_unslash($_POST['custServiceState'] ?? '')));
         $reqWorkersArr = array_map('absint', (array) wp_unslash($_POST['reqWorkers'] ?? []));
         
 		//$reqWorkersArr = $_POST['reqWorkers']; // How many workers are required to be there?
@@ -2329,9 +2381,25 @@ else{
 			// custFirst/custLast/custPhone/address are all required
 			// fields above, so there's always enough here to record.
 			$selectedCustomerId = intval($_POST['selected_customer_id'] ?? 0);
-			$customerId = $selectedCustomerId > 0
-				? $selectedCustomerId
-				: paintops_find_or_create_customer((string) $custEmail, (string) ($custFirst ?? ''), (string) ($custLast ?? ''), (string) ($custPhone ?? ''), (string) ($custServiceAddress ?? ''), (string) ($custServiceCity ?? ''), (string) ($custServiceZip ?? ''), (string) ($custServiceState ?? ''));
+
+			// "NO, ADD THEM AS A NEW CUSTOMER" ON THE CONVERT SCREEN.
+			// That screen offers a candidate on the same two keys
+			// paintops_find_or_create_customer() matches on, so without
+			// this flag the save re-derived the match the painter had just
+			// declined and attached the job to it anyway, silently
+			// discarding the new person's email. The painter has already
+			// answered the identity question; the save must not ask it
+			// again.
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- the enclosing block verified paintops_job_nonce
+			$paintops_force_new_customer = !empty($_POST['force_new_customer']);
+
+			if ($selectedCustomerId > 0) {
+				$customerId = $selectedCustomerId;
+			} elseif ($paintops_force_new_customer && function_exists('paintops_create_customer')) {
+				$customerId = paintops_create_customer((string) $custEmail, (string) ($custFirst ?? ''), (string) ($custLast ?? ''), (string) ($custPhone ?? ''), (string) ($custServiceAddress ?? ''), (string) ($custServiceCity ?? ''), (string) ($custServiceZip ?? ''), (string) ($custServiceState ?? ''));
+			} else {
+				$customerId = paintops_find_or_create_customer((string) $custEmail, (string) ($custFirst ?? ''), (string) ($custLast ?? ''), (string) ($custPhone ?? ''), (string) ($custServiceAddress ?? ''), (string) ($custServiceCity ?? ''), (string) ($custServiceZip ?? ''), (string) ($custServiceState ?? ''));
+			}
             // New job. Updates are passed as a hidden field via $_POST['addedBy']
             if (empty($addedBy)){
 				$addedBy = get_current_user_id();
@@ -2485,6 +2553,25 @@ else{
 				$bannerStyle = "margin:14px 0;padding:12px 16px;background:#d7f5d7;border-radius:6px;font-size:15px;";
 				$savedJobId = (isset($editJobId) && $editJobId > 0) ? (int) $editJobId : intval($wpdb->insert_id);
 
+				// A request created from a quote request off the website
+				// form. THIS is the moment the lead is converted, and not
+				// one step earlier: every screen before this is a painter
+				// looking at a form they might still walk away from.
+				// paintops_lead_mark_converted() checks the capability and
+				// refuses to convert the same lead twice, so a back button
+				// and a second save leaves the lead pointing at the first
+				// job rather than silently re-pointing at the newest.
+				// The whole POST is already behind the paintops_save_job
+				// nonce checked at the top of this block.
+				$paintops_lead_banner = '';
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- the enclosing block verified paintops_job_nonce
+				$paintops_from_lead = (int) ($_POST['from_lead'] ?? 0);
+				if ($paintops_from_lead > 0 && $savedJobId > 0 && empty($editJobId)
+					&& function_exists('paintops_lead_mark_converted')
+					&& paintops_lead_mark_converted($paintops_from_lead, $savedJobId, (int) ($customerId ?? 0))) {
+					$paintops_lead_banner = paintops_lead_converted_banner($paintops_from_lead);
+				}
+
 				// Tagging a job for tax (or untagging it, or moving
 				// it to another rate) changes how its quote total splits
 				// between revenue and tax, so the quote document's tax
@@ -2542,9 +2629,9 @@ else{
 					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$editJobId} was updated. <a href=\"" . paintops_href(['viewEid' => (int) $editJobId]) . "\">View it here</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 
 				} elseif ($bannerIsStaff) {
-					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a> or <a href=\"" . paintops_href(['editEid' => (int) $savedJobId]) . "\">edit it</a> if you need to make changes.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added.{$paintops_lead_banner} <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a> or <a href=\"" . paintops_href(['editEid' => (int) $savedJobId]) . "\">edit it</a> if you need to make changes.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 				} else {
-					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added. <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
+					echo wp_kses("<div class=\"notice notice-success paintops-save-banner\" tabindex=\"-1\" style=\"$bannerStyle\">{$isJobType} #{$savedJobId} was added.{$paintops_lead_banner} <a href=\"" . paintops_href(['viewEid' => (int) $savedJobId]) . "\">View it</a>.{$quoteLinkHtml}</div>", paintops_kses_allowed_html(), paintops_kses_protocols());
 				}
 
 				// The Save button is fixed to the footer, so after a submit the
@@ -2743,15 +2830,36 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 	else{
 		$formAction = "<input type=\"hidden\" name=\"newjob\" value=\"1\">" . paintops_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false);
 		$submitName = "Create";
+		// The lead this request came from, carried through the save so the
+		// quote request can be marked converted once there is a real job
+		// id to point at. Appended to $formAction below, after the prefill
+		// block has had its chance to zero it out.
 		//$jobCat = $jobTitle = $jobDesc = $custFirst = $custLast = $custServiceAddress = $custPhone = $custEmail = $custServiceCity = $custServiceZip = $custServiceZip ?? '';
+
+		// PREFILL ONLY ON A FRESH GET, NEVER ON A POST.
+		//
+		// This branch is re-entered when the form redraws after a failed
+		// validation, because the form carries no action and posts back to
+		// the same ?newJob=1&fromLead=N url. Without this guard both prefill
+		// blocks below re-ran and overwrote the variables that were just
+		// populated from $_POST a few hundred lines up: a painter who fixed
+		// the address, rewrote the description, and then forgot the zip got
+		// the form back with every edit silently reverted to the lead's raw
+		// values. Measured in a browser before this guard existed. It landed
+		// on the feature's main flow the first time anyone missed a field.
+		$paintops_is_form_post = !empty($_POST['newjob']); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- read-only; the save path above verified paintops_job_nonce
 
 		// Arriving here from a "New Request" link on the Customers page
 		// (?newJob=1&customerId=X), pre-fill the customer fields and
 		// remember the ID so the existing-customer picker below shows
 		// this customer already selected, instead of making someone
 		// re-pick a customer they just came from.
+		// THE ID SURVIVES A REDRAW EVEN THOUGH THE VALUES DO NOT. The picker
+		// below has to stay on the customer the painter confirmed, or a
+		// failed save would quietly detach them and the retry would create a
+		// duplicate. Only the field VALUES are withheld on a POST.
 		$prefillCustomerId = intval($_GET['customerId'] ?? 0);
-		if ($prefillCustomerId > 0) {
+		if ($prefillCustomerId > 0 && !$paintops_is_form_post) {
 			$prefill_customer_row = $wpdb->get_row($wpdb->prepare(
 				"SELECT id, first_name, last_name, service_address, service_city, service_state, service_zip, phone, email FROM %i WHERE id = %d LIMIT 1", paintops_table('customers'), $prefillCustomerId));
 			if ($prefill_customer_row) {
@@ -2768,10 +2876,77 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 			}
 		}
 
+		// Arriving here from Convert to Request on a quote request
+		// (?newJob=1&fromLead=N, with &customerId=X when the painter
+		// confirmed an existing customer on the way through).
+		//
+		// WHICH SIDE WINS, WHEN BOTH ARE PRESENT, and the reasoning is in
+		// includes/lead-convert.php's header:
+		//
+		//   The ADDRESS is the one the homeowner just gave. A customer's
+		//   stored address is their default, not a fact about this job,
+		//   and a repeat customer asking about a rental they own is an
+		//   ordinary thing to happen. Where the lead gave no address, the
+		//   customer's stays.
+		//
+		//   The NAME, EMAIL and PHONE stay as the customer has them,
+		//   because the painter just looked at that record and said it
+		//   was the same person. Where no customer was confirmed, the
+		//   lead's own fill in.
+		//
+		//   The CATEGORY and the DESCRIPTION are always the lead's. They
+		//   describe this piece of work, and the customer record has
+		//   nothing to say about either.
+		// Same for the lead. On a redraw it comes from the hidden field the
+		// first render emitted, so a corrected resubmit still marks the
+		// quote request converted.
+		$prefillLeadId = $paintops_is_form_post
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- cast to int; the save path above verified paintops_job_nonce
+			? intval($_POST['from_lead'] ?? 0)
+			: intval($_GET['fromLead'] ?? 0);
+
+		if ($prefillLeadId > 0 && !$paintops_is_form_post && function_exists('paintops_lead_job_prefill')) {
+			// Self-gating: returns [] for a worker, a free build, a
+			// missing table or a lead that is not there.
+			$paintops_lead_fill = paintops_lead_job_prefill($prefillLeadId);
+
+			if (empty($paintops_lead_fill)) {
+				$prefillLeadId = 0;
+			} else {
+				$po_addr_fields = ['custServiceAddress', 'custServiceCity', 'custServiceState', 'custServiceZip'];
+				$po_who_fields  = ['custFirst', 'custLast', 'custEmail', 'custPhone'];
+
+				foreach ($paintops_lead_fill as $po_field => $po_value) {
+					if (in_array($po_field, $po_addr_fields, true)) {
+						${$po_field} = $po_value;                       // the lead's address wins
+					} elseif (in_array($po_field, $po_who_fields, true)) {
+						if ($prefillCustomerId <= 0 || trim((string) (${$po_field} ?? '')) === '') {
+							${$po_field} = $po_value;                   // only where the customer had nothing
+						}
+					} else {
+						${$po_field} = $po_value;                       // jobCat, jobDesc
+					}
+				}
+			}
+		}
+
 		// Arriving here from the "+" button on a calendar day (?newJob=1&
 		// prefillDate=YYYY-MM-DD), pre-fill the Scheduling date field so
 		// creating a job from the calendar doesn't require re-picking the
 		// date you just clicked on.
+		if ($prefillLeadId > 0) {
+			$formAction .= "<input type=\"hidden\" name=\"from_lead\" value=\"" . (int) $prefillLeadId . "\">";
+		}
+
+		// Set by the convert screen's "No, add them as a new customer"
+		// link, and re-emitted on a redraw so a failed save does not quietly
+		// turn the answer back into "yes".
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- read-only routing; the save path verified paintops_job_nonce
+		$paintops_new_customer_asked = !empty($_GET['newCustomer']) || !empty($_POST['force_new_customer']);
+		if ($paintops_new_customer_asked && $prefillCustomerId <= 0) {
+			$formAction .= "<input type=\"hidden\" name=\"force_new_customer\" value=\"1\">";
+		}
+
 		$prefillDate = sanitize_text_field(wp_unslash($_GET['prefillDate'] ?? ''));
 		if ($prefillDate !== '' && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $prefillDate, $prefillDateParts)) {
 			if (checkdate((int) $prefillDateParts[2], (int) $prefillDateParts[3], (int) $prefillDateParts[1])) {

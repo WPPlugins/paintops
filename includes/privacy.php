@@ -158,6 +158,77 @@ function paintops_privacy_customer_ids(string $email): array {
 }
 
 /**
+ * Lead ids belonging to an email address.
+ *
+ * Matches on the lead's own email, AND on the phone number of any
+ * customer record with that address. The second half is not
+ * over-reaching: the form can be set up to ask for a phone number and
+ * not an email, so a person who later became a customer can have an
+ * earlier quote request that carries no email at all. Matching their
+ * customer phone is the only way that request is ever found, and without
+ * it an erasure request would quietly leave it behind.
+ *
+ * The phone is compared on DIGITS, through the same normalizer the form
+ * writes with, so the punctuation someone typed cannot decide whether
+ * their data gets erased.
+ */
+function paintops_privacy_lead_ids(string $email): array {
+    global $wpdb;
+
+    $table = paintops_table('leads');
+    if ($email === '' || $table === '' || !function_exists('paintops_leads_table_ready') || !paintops_leads_table_ready()) {
+        return [];
+    }
+
+    $ids = $wpdb->get_col($wpdb->prepare(
+        "SELECT id FROM %i WHERE email = %s", $table, $email));
+    $ids = array_map('intval', (array) $ids);
+
+    if (function_exists('paintops_phone_digits')) {
+        $ctable = paintops_table('customers');
+        if ($ctable !== '') {
+            $phones = $wpdb->get_col($wpdb->prepare(
+                "SELECT phone FROM %i WHERE email = %s AND phone <> ''", $ctable, $email));
+
+            foreach ((array) $phones as $phone) {
+                $digits = paintops_phone_digits((string) $phone);
+                if ($digits === '') {
+                    continue;
+                }
+                $more = $wpdb->get_col($wpdb->prepare(
+                    "SELECT id FROM %i WHERE phone_digits = %s", $table, $digits));
+                foreach ((array) $more as $mid) {
+                    $ids[] = (int) $mid;
+                }
+            }
+        }
+    }
+
+    // THIRD PASS: leads already attached to one of this person's customer
+    // records. A lead converted from a request that carried a typo'd email
+    // matches on neither pass above once the painter has corrected the
+    // record, and it still holds their full name, property address, phone,
+    // own words and submitting address. Same class of miss as the
+    // custId/customer_id mix-up documented further down this file, which
+    // shipped broken in 1.2.052.
+    $po_cust_ids = paintops_privacy_customer_ids($email);
+    if (!empty($po_cust_ids)) {
+        $po_csv = implode(',', array_map('intval', $po_cust_ids));
+        $more = $wpdb->get_col(
+            "SELECT id FROM `" . esc_sql($table) . "` WHERE customer_id IN ({$po_csv})"
+        );
+        foreach ((array) $more as $mid) {
+            $ids[] = (int) $mid;
+        }
+    }
+
+    $ids = array_values(array_unique(array_filter($ids)));
+    sort($ids);
+
+    return $ids;
+}
+
+/**
  * Job ids for an email address.
  *
  * Customer details are denormalized onto cs_jobs (custEmail, custFirst,
@@ -314,6 +385,65 @@ function paintops_privacy_exporter($email_address, $page = 1) {
                     'group_label'       => 'Communication history',
                     'group_description' => 'A log of quotes, follow-ups and invoices emailed to this address.',
                     'item_id'           => 'paintops-comm-' . (int) ($row->id ?? 0),
+                    'data'              => $data,
+                ];
+            }
+        }
+
+        /* ---- Quote requests from the website form ------------------ */
+        // Public form submissions (includes/lead-capture.php). Exported
+        // whatever state they are in, INCLUDING the ones the spam checks
+        // flagged: a request this site decided was junk is still a
+        // request this person says they made, and leaving it out of their
+        // own export would be the plugin deciding which of their data
+        // counts. The IP address the request came from is in here for the
+        // same reason, it is theirs.
+        $lead_ids = paintops_privacy_lead_ids($email);
+        if (!empty($lead_ids)) {
+            $ltable2  = paintops_table('leads');
+            $statuses = function_exists('paintops_lead_statuses') ? paintops_lead_statuses() : [];
+
+            foreach ($lead_ids as $lead_id) {
+                $row = $wpdb->get_row($wpdb->prepare(
+                    "SELECT * FROM %i WHERE id = %d LIMIT 1", $ltable2, $lead_id));
+                if (!$row) {
+                    continue;
+                }
+
+                $data = [];
+                paintops_privacy_pair($data, 'First name', $row->first_name ?? '');
+                paintops_privacy_pair($data, 'Last name', $row->last_name ?? '');
+                paintops_privacy_pair($data, 'Email', $row->email ?? '');
+                paintops_privacy_pair($data, 'Phone', $row->phone ?? '');
+                paintops_privacy_pair($data, 'Property address', $row->address ?? '');
+                paintops_privacy_pair($data, 'City', $row->city ?? '');
+                paintops_privacy_pair($data, 'State or region', $row->state ?? '');
+                paintops_privacy_pair($data, 'Postal code', $row->zip ?? '');
+                paintops_privacy_pair($data, 'How they asked to be contacted', $row->preferred_contact ?? '');
+                paintops_privacy_pair($data, 'What they asked for', wp_strip_all_tags((string) ($row->remarks ?? '')));
+
+                // The owner's own extra questions, exported under the
+                // wording the person actually read on the form.
+                if (function_exists('paintops_lead_custom_answers')) {
+                    foreach (paintops_lead_custom_answers($row) as $q_label => $q_value) {
+                        paintops_privacy_pair($data, (string) $q_label, $q_value);
+                    }
+                }
+
+                $po_status = (string) ($row->status ?? '');
+                paintops_privacy_pair($data, 'Status', (string) ($statuses[$po_status] ?? $po_status));
+                if ($po_status === 'spam' && function_exists('paintops_lead_spam_reason_label')) {
+                    paintops_privacy_pair($data, 'Why it was flagged', paintops_lead_spam_reason_label((string) ($row->spam_reason ?? '')));
+                }
+                paintops_privacy_pair($data, 'Page it was sent from', $row->source_url ?? '');
+                paintops_privacy_pair($data, 'Internet address it came from', $row->submitted_ip ?? '');
+                paintops_privacy_pair($data, 'Received', $row->created_at ?? '');
+
+                $items[] = [
+                    'group_id'          => 'paintops-leads',
+                    'group_label'       => 'Quote requests',
+                    'group_description' => 'Requests for a quote sent through the form on this website.',
+                    'item_id'           => 'paintops-lead-' . $lead_id,
                     'data'              => $data,
                 ];
             }
@@ -500,7 +630,9 @@ add_filter('wp_privacy_personal_data_erasers', 'paintops_register_privacy_eraser
  *
  * DELETED OUTRIGHT: the communication log. It is an append-only record
  * of emails sent, it carries the address itself, and nothing legal
- * requires keeping it.
+ * requires keeping it. Also the quote requests this person sent through
+ * the website form, for the same reason: an inquiry is not a financial
+ * record, so nothing exempts it from an erasure request.
  *
  * ANONYMIZED IN PLACE: customers, jobs, quotes and invoices. The rows
  * survive with their money and dates intact and their names, addresses,
@@ -543,6 +675,12 @@ function paintops_privacy_eraser($email_address, $page = 1) {
     // the updates clear the fields these lookups match on.
     $customer_ids = paintops_privacy_customer_ids($email);
     $job_ids      = paintops_privacy_job_ids($email);
+    // Collected here with the rest and for the same reason. This one
+    // matters twice over: paintops_privacy_lead_ids() finds phone-only
+    // quote requests by reading the phone off the CUSTOMER record, and
+    // the customer anonymize step below clears that phone. Look leads up
+    // after it and the phone-only ones are invisible.
+    $lead_ids     = function_exists('paintops_privacy_lead_ids') ? paintops_privacy_lead_ids($email) : [];
 
     /* ---- Communication log: delete --------------------------------- */
     $ltable = paintops_table('comm_log');
@@ -550,6 +688,27 @@ function paintops_privacy_eraser($email_address, $page = 1) {
         $deleted = $wpdb->delete($ltable, ['recipient' => $email], ['%s']);
         if ($deleted) {
             $removed = true;
+        }
+    }
+
+    /* ---- Quote requests from the website form: delete -------------- */
+    // A real delete, not an anonymize, and this is the one place in this
+    // function where that is the clearly correct answer. A quote request
+    // is an inquiry, not a financial record. No tax rule anywhere
+    // requires a business to keep the ones it never quoted, so the
+    // exemption that keeps the invoices does not reach these.
+    //
+    // A request that WAS converted leaves its job behind, anonymized
+    // along with every other job above. What goes is the note saying the
+    // job started life as a form submission on a particular day from a
+    // particular address, which is exactly the part that is about the
+    // person rather than about the work.
+    $lead_table = paintops_table('leads');
+    if ($lead_table !== '' && !empty($lead_ids)) {
+        foreach ($lead_ids as $lead_id) {
+            if ($wpdb->delete($lead_table, ['id' => (int) $lead_id], ['%d'])) {
+                $removed = true;
+            }
         }
     }
 
@@ -561,6 +720,7 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             'last_name'       => PAINTOPS_PRIVACY_REDACTED,
             'email'           => '',
             'phone'           => '',
+            'phone_digits'    => '',
             'service_address' => '',
             'service_city'    => '',
             'service_zip'     => '',
@@ -797,6 +957,14 @@ function paintops_privacy_settings(): array {
         // settle a dispute; past the window where one can arise it is
         // just a retained identifier. The typed name and timestamp stay,
         // so the acceptance record itself survives.
+        //
+        // ALSO covers the IP recorded against a quote request from the
+        // website form (includes/lead-capture.php, which reads this same
+        // number and does its own clearing, because it owns that table).
+        // One control rather than two: a shop that wants to stop keeping
+        // one kind of visitor IP wants to stop keeping the other, and the
+        // form's flood cap only ever looks at the last hour, so clearing
+        // old ones costs it nothing.
         'accept_ip_months' => max(0, (int) ($saved['accept_ip_months'] ?? 0)),
 
         // Stop serving a customer quote or invoice page once the record
@@ -819,7 +987,10 @@ function paintops_privacy_retention_run(): void {
     if ($s['comm_log_months'] > 0) {
         $table = paintops_table('comm_log');
         if ($table !== '') {
-            $cutoff = gmdate('Y-m-d H:i:s', strtotime('-' . $s['comm_log_months'] . ' months', (int) current_time('timestamp', true)));
+            // Local, not UTC: sent_at is written with current_time('mysql').
+            // See paintops_window_start(); this site carried the mismatch from
+            // 1.2.052 and it rounded away against a months-long window.
+            $cutoff = paintops_window_start('-' . $s['comm_log_months'] . ' months');
             $wpdb->query($wpdb->prepare(
                 "DELETE FROM %i WHERE sent_at < %s", $table, $cutoff));
         }
@@ -829,7 +1000,7 @@ function paintops_privacy_retention_run(): void {
         $table = paintops_table('estimates');
         $cols  = paintops_privacy_table_columns($table);
         if ($table !== '' && in_array('accepted_ip', $cols, true) && in_array('accepted_at', $cols, true)) {
-            $cutoff = gmdate('Y-m-d H:i:s', strtotime('-' . $s['accept_ip_months'] . ' months', (int) current_time('timestamp', true)));
+            $cutoff = paintops_window_start('-' . $s['accept_ip_months'] . ' months');
             $wpdb->query($wpdb->prepare(
                 "UPDATE %i SET accepted_ip = '' WHERE accepted_ip <> '' AND accepted_ip IS NOT NULL AND accepted_at IS NOT NULL AND accepted_at < %s",
                 $table, $cutoff));
@@ -960,10 +1131,10 @@ function paintops_render_privacy_settings_section(): void {
     echo '<p class="description">The Communication box on each job lists the quotes, follow-ups and invoices you emailed, and stores the address each went to. Setting a number here clears out entries older than that. You will lose the "did we already follow up?" history for those older jobs, which is the tradeoff.</p>';
     echo '</td></tr>';
 
-    echo '<tr><th scope="row"><label for="paintops_privacy_accept_ip_months">Forget signing IP addresses after</label></th><td>';
+    echo '<tr><th scope="row"><label for="paintops_privacy_accept_ip_months">Forget visitor IP addresses after</label></th><td>';
     echo '<input type="number" min="0" max="120" step="1" id="paintops_privacy_accept_ip_months" name="paintops_privacy_accept_ip_months" value="' . esc_attr((string) $s['accept_ip_months']) . '" class="small-text"> months ';
     echo '<span class="description">(0 = keep forever)</span>';
-    echo '<p class="description">When a customer accepts a quote online, PaintClarity records the name they typed, the time, and the internet address it came from. The IP is there to back you up in a dispute. Once a job is old enough that no dispute is coming, it is just an identifier sitting in your database. This clears only the IP; the typed name and the date stay, so your acceptance record survives intact.</p>';
+    echo '<p class="description">When a customer accepts a quote online, PaintClarity records the name they typed, the time, and the internet address it came from. The IP is there to back you up in a dispute. Once a job is old enough that no dispute is coming, it is just an identifier sitting in your database. This clears only the IP; the typed name and the date stay, so your acceptance record survives intact. If you use the quote request form on your website, this also clears the address each request came from, and the form\'s junk-request checks are unaffected because they only ever look at the last hour.</p>';
     echo '</td></tr>';
 
     echo '<tr><th scope="row"><label for="paintops_privacy_link_expiry_days">Quote and invoice links stop working after</label></th><td>';

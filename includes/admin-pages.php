@@ -430,6 +430,14 @@ function paintops_render_settings_page(): void {
         paintops_render_privacy_settings_section();
     }
 
+    // Quote Request Form and Leads (Pro, 1.2.059). Lives in
+    // includes/lead-capture.php. The function exists in both builds and
+    // returns without drawing anything when the site is not Pro, so the
+    // free settings page is unchanged.
+    if (function_exists('paintops_render_lead_settings_section')) {
+        paintops_render_lead_settings_section();
+    }
+
     // Stripe settings section, premium build only.
     if (function_exists('paintops_render_stripe_settings_section')) {
         paintops_render_stripe_settings_section();

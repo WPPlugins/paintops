@@ -227,12 +227,25 @@ $ck_noquote = $wpdb->get_results($wpdb->prepare(
        AND NOT EXISTS (SELECT 1 FROM %i e WHERE e.jobID = j.id)
      ORDER BY j.id DESC", $ck_jobs, $ck_est
 )) ?: [];
+// WORDING NOTE (2026-09-24). These two sections used to be called
+// "Leads going cold" and "Leads with no quote yet". They were renamed to
+// "Requests" when the quote request form shipped, because Leads now means
+// one specific thing in this app: an unscreened submission from the
+// website form, living in cs_leads. Everything counted here is a ROW IN
+// cs_jobs that a human already entered. Do not call these leads again.
+//
+// The queries above are also the two SQL sites that would have swallowed
+// a lead if leads had been stored as jobs: both are
+// "WHERE jobType != 2 AND completed != 1 AND not_won != 1", which an
+// unscreened spam submission would have satisfied on arrival. That is the
+// main reason cs_leads is its own table; see the CREATE in
+// paintops_install().
 $ck_noquote_items = [];
 foreach ($ck_noquote as $r) {
     $ck_noquote_items[] = [
         'url'    => paintops_admin_url(['estimates' => 1, 'csaction' => 'create', 'jobID' => (int) $r->id]),
         'label'  => $ck_job_label($r),
-        'detail' => 'Lead entered, no quote document yet',
+        'detail' => 'Request entered, no quote document yet',
     ];
 }
 
@@ -271,7 +284,7 @@ foreach ($ck_nocontact as $r) {
 
 // ---- Render -------------------------------------------------------------
 echo '<div class="paintops-financials-page">';
-echo '<p class="description" style="margin-top:0;">Nine automatic scans for the things that slip through the cracks on a busy week: money not collected, jobs not closed out, leads going cold, and records missing the data your reports depend on. Everything links straight to the record so it can be fixed on the spot.</p>';
+echo '<p class="description" style="margin-top:0;">Nine automatic scans for the things that slip through the cracks on a busy week: money not collected, jobs not closed out, requests going cold, and records missing the data your reports depend on. Everything links straight to the record so it can be fixed on the spot.</p>';
 
 ob_start();
 $ck_total = 0;
@@ -280,8 +293,8 @@ $ck_total += $ck_render_section('Past end date, not marked Complete', 'The sched
 $ck_total += $ck_render_section('Won but not scheduled', 'These are real Jobs with no start date, so they never show on the calendar and the crew can never see them.', $ck_unsched_items);
 $ck_total += $ck_render_section('Started jobs with no expenses', 'Work has begun but not a single expense is logged. Fine for a labor-only job, worth a look otherwise, missing costs inflate profit. Callback, punch list, and add-on visits are exempt, those usually run on leftover materials, and so are jobs marked "No materials needed" on the job form.', $ck_no_expense_items);
 $ck_total += $ck_render_section('Started jobs with no hours', 'Work has begun but no labor hours are logged, so profit-per-hour has nothing to work with. Check-ins or a manual entry on the Financials page both count.', $ck_no_hours_items);
-$ck_total += $ck_render_section('Leads going cold (14+ days)', 'Requests still waiting on a decision after two weeks. Follow up, or mark them Won or Not Won so your acceptance rate stays honest.', $ck_stale_items);
-$ck_total += $ck_render_section('Leads with no quote yet', 'The request was entered but no quote document was ever created. These customers are waiting on a price.', $ck_noquote_items);
+$ck_total += $ck_render_section('Requests going cold (14+ days)', 'Requests still waiting on a decision after two weeks. Follow up, or mark them Won or Not Won so your acceptance rate stays honest.', $ck_stale_items);
+$ck_total += $ck_render_section('Requests with no quote yet', 'The request was entered but no quote document was ever created. These customers are waiting on a price.', $ck_noquote_items);
 $ck_total += $ck_render_section('Expenses missing receipt images (' . $ck_year . ')', 'Logged expenses with no receipt photo or PDF attached. The amount still counts, but at tax time the paper trail is what matters.', $ck_noreceipt_items);
 $ck_total += $ck_render_section('No way to reach the customer', 'Open records with neither a phone number nor an email on file.', $ck_nocontact_items);
 $ck_sections_html = ob_get_clean();

@@ -216,11 +216,32 @@ function paintops_handle_customers_post(): string {
             'phone'           => sanitize_text_field(wp_unslash($_POST['phone'] ?? '')),
             'service_address' => sanitize_text_field(wp_unslash($_POST['service_address'] ?? '')),
             'service_city'    => sanitize_text_field(wp_unslash($_POST['service_city'] ?? '')),
-            'service_state'   => strtoupper(sanitize_text_field(wp_unslash($_POST['service_state'] ?? ''))),
+            // paintops_state_case(), not strtoupper(): uppercase only where the
+            // country config says the field is a code. Unconditional uppercasing
+            // was invisible while this column held two characters and turns
+            // "Greater London" into GREATER LONDON now that it holds sixty.
+            'service_state'   => paintops_state_case(sanitize_text_field(wp_unslash($_POST['service_state'] ?? ''))),
             'service_zip'     => sanitize_text_field(wp_unslash($_POST['service_zip'] ?? '')),
             'notes'           => sanitize_textarea_field(wp_unslash($_POST['notes'] ?? '')),
         ];
         $formats = ['%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'];
+
+        // THE MATCH KEY, WRITTEN ON BOTH BRANCHES. Without this, a customer
+        // added here was born with an empty phone_digits and one edited here
+        // kept a stale one, so a quote request from their OLD number still
+        // matched them while one from the new number created a duplicate:
+        // exactly the bug this column was added to eliminate. Rows added on
+        // this screen also stayed unmatchable until the next version bump
+        // happened to run the backfill.
+        //
+        // Guarded because the column arrives with a migration and an install
+        // that has not run one yet must still be able to save a customer.
+        if (function_exists('paintops_customers_have_phone_digits') && paintops_customers_have_phone_digits()) {
+            $data['phone_digits'] = function_exists('paintops_phone_digits')
+                ? paintops_phone_digits($data['phone'])
+                : '';
+            $formats[] = '%s';
+        }
 
         if ($customer_id > 0) {
             $wpdb->update($table, $data, ['id' => $customer_id], $formats, ['%d']);

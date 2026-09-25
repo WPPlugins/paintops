@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.058
+ * Version: 1.2.059
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.058' );
+    define( 'PAINTOPS_VERSION', '1.2.059' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     /**
@@ -829,6 +829,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'vendor_meta'       => 'cs_vendor_meta',
             'crews'             => 'cs_crews',
             'comm_log'          => 'cs_comm_log',
+            'leads'             => 'cs_leads',
         ];
         if ( !isset( $allowed[$slug] ) ) {
             return '';
@@ -1508,6 +1509,124 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * A state, province or county cased the way its own country writes it.
+     *
+     * Uppercase only where the country config says the field is a code: "fl"
+     * becomes FL and "on" becomes ON, while "Greater London" and
+     * "Co. Kildare" are left alone.
+     *
+     * The two older save paths (the Customers screen and the job form) called
+     * strtoupper() unconditionally. That was invisible while the column held
+     * two characters, and the moment it was widened to sixty it started
+     * printing GREATER LONDON on a customer's quote. The public lead form
+     * already did this correctly; this is that rule in one place, for all
+     * three, so they cannot drift again.
+     */
+    function paintops_state_case(  string $state  ) : string {
+        $state = trim( $state );
+        if ( $state === '' ) {
+            return '';
+        }
+        $fmt = ( function_exists( 'paintops_address_format' ) ? paintops_address_format() : [
+            'state_uppercase' => true,
+        ] );
+        return ( !empty( $fmt['state_uppercase'] ) ? strtoupper( $state ) : $state );
+    }
+
+    /**
+     * The start of a window that is N of something ago, in the SAME clock the
+     * plugin writes its DATETIME columns in.
+     *
+     * THIS EXISTS BECAUSE THE TWO HALVES DID NOT MATCH, AND THE FAILURE WAS
+     * INVISIBLE. Every DATETIME in this plugin is written with
+     * current_time('mysql'), which is SITE-LOCAL. Several retention and
+     * rate-limit windows were built with gmdate() off current_time('timestamp',
+     * true), which is UTC. Comparing one against the other is off by the site's
+     * UTC offset, and the sign of that offset decides how it fails:
+     *
+     *   West of Greenwich (every United States site) the window start is in
+     *   the FUTURE relative to the rows, so the query matches nothing. The
+     *   per-address flood cap counted zero and could never fire. Measured on a
+     *   UTC-4 site: six submissions from one address against a cap of five,
+     *   verdict clean.
+     *
+     *   East of Greenwich the window silently WIDENS by the offset, so a
+     *   "one hour" cap really covered three hours on a UTC+2 site and flagged
+     *   real homeowners early.
+     *
+     * The two older privacy sweeps (the email log and the signing IP) carried
+     * the same mismatch since 1.2.052 and nobody noticed, because an error of
+     * a few hours against a window measured in MONTHS rounds away. On a window
+     * measured in hours it is the whole answer.
+     *
+     * Fixed on the COMPARISON side, not the storage side: local is the
+     * convention in all 21 write sites, and re-dating existing rows to make a
+     * query tidy would be the worse trade.
+     *
+     * @param string $ago A strtotime-style offset, e.g. '-1 hour', '-30 days'.
+     */
+    function paintops_window_start(  string $ago  ) : string {
+        return gmdate( 'Y-m-d H:i:s', strtotime( $ago, (int) current_time( 'timestamp' ) ) );
+    }
+
+    /**
+     * Does the customers table have its phone_digits column yet?
+     *
+     * Its own function with a static cache because the answer is asked on
+     * every customer match and cannot change inside a request, and because
+     * SHOW COLUMNS on every job save would be a query nobody asked for.
+     *
+     * The column is added by paintops_migrate_missing_columns(). An install
+     * that has not run the upgrade yet answers false and every caller falls
+     * back to the exact-string phone match, which is what those sites have
+     * today, rather than taking a fatal on a missing column.
+     */
+    function paintops_customers_have_phone_digits() : bool {
+        static $has = null;
+        if ( $has !== null ) {
+            return $has;
+        }
+        global $wpdb;
+        $table = paintops_table( 'customers' );
+        $found = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $table, 'phone_digits' ) );
+        $has = !empty( $found );
+        return $has;
+    }
+
+    /**
+     * A phone number reduced to the digits that identify it.
+     *
+     * THE ONE ANSWER TO "IS THIS THE SAME NUMBER", used by the customer
+     * match, the customers table's phone_digits column, the quote request
+     * form and the lead-to-customer match. It has to be one function: two
+     * implementations of this are two things that must agree and eventually
+     * will not.
+     *
+     * A leading US country code is dropped so "+1 941 555 1234" and
+     * "9415551234" land on the same value. Only for the 11-digit-starting-
+     * with-1 case, which is unambiguous. No other country code is guessed
+     * at, because stripping a leading digit off a number that never had one
+     * would merge two unrelated people.
+     *
+     * Returns '' for anything under 7 digits. That is not a reachable number,
+     * so it is not a matching key either, and an extension typed into a phone
+     * box must never match a real customer.
+     */
+    function paintops_phone_digits(  string $phone  ) : string {
+        $digits = preg_replace( '/\\D+/', '', $phone );
+        if ( $digits === null || $digits === '' ) {
+            return '';
+        }
+        if ( strlen( $digits ) === 11 && $digits[0] === '1' ) {
+            $digits = substr( $digits, 1 );
+        }
+        if ( strlen( $digits ) < 7 ) {
+            return '';
+        }
+        return substr( $digits, 0, 20 );
+    }
+
+    /**
      * Find an existing customer record by email, or create a new data-only
      * one. This never creates a WordPress user account, being in a
      * business's own customer records is normal record-keeping, but a real
@@ -1540,22 +1659,81 @@ if ( function_exists( 'paintops_fs' ) ) {
         // wrong person), but far better than silently never recording this
         // customer at all, which is what happened before this fallback
         // existed for anyone entered without an email.
+        //
+        // TWO PASSES, AND THE SECOND ONE IS THE POINT. The exact-string match
+        // is kept first and unchanged, so nothing about today's behavior
+        // moves. Then the same number is compared on its DIGITS, which is
+        // what stops "941-555-1234" and "(941) 555-1234" from becoming two
+        // customers. That happened routinely, and the quote request form
+        // would have made it the normal case, since a homeowner types their
+        // number however they like and nobody is standing over them.
         if ( $phone !== '' ) {
             $existing_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM %i WHERE phone = %s AND phone != '' ORDER BY id ASC LIMIT 1", $table, $phone ) );
             if ( $existing_id > 0 ) {
                 return $existing_id;
             }
+            $digits = ( function_exists( 'paintops_phone_digits' ) ? paintops_phone_digits( $phone ) : '' );
+            if ( $digits !== '' && paintops_customers_have_phone_digits() ) {
+                $existing_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM %i WHERE phone_digits = %s AND phone_digits != '' ORDER BY id ASC LIMIT 1", $table, $digits ) );
+                if ( $existing_id > 0 ) {
+                    return $existing_id;
+                }
+            }
         }
-        $wpdb->insert( $table, [
+        return paintops_create_customer(
+            $email,
+            $first_name,
+            $last_name,
+            $phone,
+            $address,
+            $city,
+            $zip,
+            $state
+        );
+    }
+
+    /**
+     * Create a customer record, with NO attempt to match an existing one.
+     *
+     * THIS EXISTS BECAUSE "NO, ADD THEM AS A NEW CUSTOMER" HAS TO MEAN IT.
+     * The Convert to Request confirm screen offers a candidate on exactly the
+     * two keys paintops_find_or_create_customer() matches on, so routing a
+     * declined match back through that function made it re-derive the answer
+     * the painter had just rejected. Measured before this existed: pressing No
+     * attached the job to the matched customer anyway AND discarded the new
+     * person's email address, with no indication either had happened. A
+     * household or an office sharing one line is the ordinary case, so this is
+     * not an edge.
+     *
+     * Also the single insert site for a customer row, which is why
+     * paintops_find_or_create_customer() ends by calling it: two inserts
+     * writing the same table are two places for phone_digits to be forgotten,
+     * and it was already forgotten in one place once.
+     */
+    function paintops_create_customer(
+        string $email,
+        string $first_name = '',
+        string $last_name = '',
+        string $phone = '',
+        string $address = '',
+        string $city = '',
+        string $zip = '',
+        string $state = ''
+    ) : int {
+        global $wpdb;
+        $table = paintops_table( 'customers' );
+        $phone = sanitize_text_field( $phone );
+        $row = [
             'first_name'      => sanitize_text_field( $first_name ),
             'last_name'       => sanitize_text_field( $last_name ),
-            'email'           => $email,
-            'phone'           => sanitize_text_field( $phone ),
+            'email'           => sanitize_email( $email ),
+            'phone'           => $phone,
             'service_address' => sanitize_text_field( $address ),
             'service_city'    => sanitize_text_field( $city ),
             'service_zip'     => sanitize_text_field( $zip ),
             'service_state'   => sanitize_text_field( $state ),
-        ], [
+        ];
+        $formats = [
             '%s',
             '%s',
             '%s',
@@ -1564,7 +1742,15 @@ if ( function_exists( 'paintops_fs' ) ) {
             '%s',
             '%s',
             '%s'
-        ] );
+        ];
+        // Written here so the NEXT lookup can match on it. Guarded because
+        // the column arrives with a migration, and an install that has not
+        // run one yet must still be able to create a customer.
+        if ( paintops_customers_have_phone_digits() ) {
+            $row['phone_digits'] = ( function_exists( 'paintops_phone_digits' ) ? paintops_phone_digits( $phone ) : '' );
+            $formats[] = '%s';
+        }
+        $wpdb->insert( $table, $row, $formats );
         return (int) $wpdb->insert_id;
     }
 
@@ -5628,7 +5814,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // an accepted add-on land in the quote's cost basis as well as its
         // revenue, so expected profit does not jump by the whole add-on price.
         dbDelta( "CREATE TABLE {$estimate_upsells} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        estID INT(11) NOT NULL DEFAULT 0,\n        sort_order INT(11) NOT NULL DEFAULT 0,\n        title VARCHAR(190) NOT NULL DEFAULT '',\n        description TEXT NULL,\n        price INT(11) NOT NULL DEFAULT 0,\n        cost INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(1) NOT NULL DEFAULT 0,\n        accepted_at DATETIME NULL,\n        accepted_amount INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estID (estID)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceZip VARCHAR(10) NOT NULL DEFAULT '',\n        paintable_sqft DECIMAL(12,2) NULL,\n        rate_review TINYINT(1) NOT NULL DEFAULT 0,\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceState VARCHAR(60) NOT NULL DEFAULT '',\n        custServiceZip VARCHAR(20) NOT NULL DEFAULT '',\n        paintable_sqft DECIMAL(12,2) NULL,\n        rate_review TINYINT(1) NOT NULL DEFAULT 0,\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$financials} (\n        job_id BIGINT UNSIGNED NOT NULL,\n        gross_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        other_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        updated_by BIGINT UNSIGNED NULL,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        PRIMARY KEY (job_id)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_date DATE NULL,\n        vendor VARCHAR(150) NOT NULL DEFAULT '',\n        category VARCHAR(80) NOT NULL DEFAULT 'Materials',\n        description TEXT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_date (expense_date)\n    ) {$charset};" );
         dbDelta( "CREATE TABLE {$hours} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        user_id BIGINT UNSIGNED NOT NULL,\n        work_date DATE NOT NULL,\n        hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,\n        hourly_rate DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY user_id (user_id),\n        KEY work_date (work_date)\n    ) {$charset};" );
@@ -5650,7 +5836,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // notice or consent. This table replaces that: matching by email on
         // a new job just links or creates a plain record here, the same as
         // adding someone to a paper customer list.
-        dbDelta( "CREATE TABLE {$customers} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        first_name VARCHAR(100) NOT NULL DEFAULT '',\n        last_name VARCHAR(100) NOT NULL DEFAULT '',\n        email VARCHAR(190) NOT NULL DEFAULT '',\n        phone VARCHAR(30) NOT NULL DEFAULT '',\n        service_address TEXT NULL,\n        service_city VARCHAR(100) NOT NULL DEFAULT '',\n        service_zip VARCHAR(10) NOT NULL DEFAULT '',\n        notes TEXT NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY email (email),\n        KEY company_id (company_id)\n    ) {$charset};" );
+        dbDelta( "CREATE TABLE {$customers} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        first_name VARCHAR(100) NOT NULL DEFAULT '',\n        last_name VARCHAR(100) NOT NULL DEFAULT '',\n        email VARCHAR(190) NOT NULL DEFAULT '',\n        phone VARCHAR(30) NOT NULL DEFAULT '',\n        service_address TEXT NULL,\n        service_city VARCHAR(100) NOT NULL DEFAULT '',\n        service_state VARCHAR(60) NOT NULL DEFAULT '',\n        service_zip VARCHAR(20) NOT NULL DEFAULT '',\n        notes TEXT NULL,\n        phone_digits VARCHAR(20) NOT NULL DEFAULT '',\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY email (email),\n        KEY phone_digits (phone_digits),\n        KEY company_id (company_id)\n    ) {$charset};" );
         // Paint colors needed for a job, name/code, where it goes (e.g.
         // "Trim and doors" or "Baby's room"), how much, and sheen/finish.
         // Its own table (rather than cramming this into jobs.jobDesc) so it
@@ -5752,6 +5938,44 @@ if ( function_exists( 'paintops_fs' ) ) {
         // reminders, vendor account numbers, renewal dates. Free + Pro.
         $business_notes = paintops_table( 'business_notes' );
         dbDelta( "CREATE TABLE {$business_notes} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        title VARCHAR(191) NOT NULL DEFAULT '',\n        body TEXT NULL,\n        pinned TINYINT(1) NOT NULL DEFAULT 0,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NULL,\n        PRIMARY KEY (id),\n        KEY pinned (pinned),\n        KEY updated_on (updated_on)\n    ) {$charset};" );
+        // Quote-request leads (2026-09-24, Mike). A homeowner fills the
+        // [paintops_quote_form] shortcode on the painter's own site and lands
+        // here as a LEAD, not as a job.
+        //
+        // WHY A SEPARATE TABLE AND NOT A ROW IN cs_jobs. Two reasons, and the
+        // first one is the deciding one. Business Checkup counts open work
+        // with "WHERE jobType != 2 AND completed != 1 AND not_won != 1"
+        // (includes/business-checkup.php), in two places. A lead parked in
+        // cs_jobs would be counted by both the moment it arrived, so the
+        // owner's "Requests going cold" list would fill up with spam that no
+        // human has looked at yet. Every other rollup that walks cs_jobs has
+        // the same exposure. Second: a lead is UNVERIFIED public input. It
+        // has no customer, no address anyone has confirmed, and it may be a
+        // bot. Keeping it out of the jobs table means nothing downstream has
+        // to learn a new state to stay correct.
+        //
+        // status is the whole lifecycle: 'new' (nobody has looked),
+        // 'spam' (flagged, KEPT ON PURPOSE so a false positive is
+        // recoverable, never deleted on the spot), 'converted' (became a
+        // request, job_id says which) and 'dismissed' (a real person, not
+        // work worth chasing).
+        //
+        // phone_digits is the phone reduced to digits at write time, so
+        // matching an existing customer can work on the NUMBER rather than on
+        // the punctuation the homeowner happened to type. See
+        // paintops_phone_digits().
+        //
+        // custom_fields is JSON, and it holds only the extra questions the
+        // owner added in settings. The named columns above it are the fixed
+        // fields every form has, because those are the ones the convert step
+        // and the customer match read, and reading those out of JSON would be
+        // slower and easier to get wrong.
+        //
+        // submitted_ip backs the per-IP flood cap and nothing else. It is a
+        // personal identifier, so it is in the privacy export and the privacy
+        // section's IP-forgetting window clears it (includes/privacy.php).
+        $leads = paintops_table( 'leads' );
+        dbDelta( "CREATE TABLE {$leads} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        status VARCHAR(20) NOT NULL DEFAULT 'new',\n        first_name VARCHAR(100) NOT NULL DEFAULT '',\n        last_name VARCHAR(100) NOT NULL DEFAULT '',\n        email VARCHAR(190) NOT NULL DEFAULT '',\n        phone VARCHAR(30) NOT NULL DEFAULT '',\n        phone_digits VARCHAR(20) NOT NULL DEFAULT '',\n        address VARCHAR(191) NOT NULL DEFAULT '',\n        city VARCHAR(100) NOT NULL DEFAULT '',\n        state VARCHAR(60) NOT NULL DEFAULT '',\n        zip VARCHAR(20) NOT NULL DEFAULT '',\n        category_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        preferred_contact VARCHAR(20) NOT NULL DEFAULT '',\n        remarks TEXT NULL,\n        custom_fields LONGTEXT NULL,\n        source VARCHAR(40) NOT NULL DEFAULT 'form',\n        source_url VARCHAR(255) NOT NULL DEFAULT '',\n        submitted_ip VARCHAR(45) NOT NULL DEFAULT '',\n        spam_reason VARCHAR(40) NOT NULL DEFAULT '',\n        customer_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        handled_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        handled_at DATETIME NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY status_created (status, created_at),\n        KEY email (email),\n        KEY phone_digits (phone_digits),\n        KEY created_at (created_at),\n        KEY submitted_ip_created (submitted_ip, created_at)\n    ) {$charset};" );
         paintops_migrate_missing_columns();
         paintops_migrate_resource_post_type();
         paintops_migrate_category_quote_notes_to_situational();
@@ -5952,7 +6176,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'scope_notes'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scope_notes TEXT NULL", $jobs ),
             'scopeInterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeInterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'scopeExterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeExterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'custServiceState'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN custServiceState VARCHAR(2) NOT NULL DEFAULT ''", $jobs ),
+            'custServiceState'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN custServiceState VARCHAR(60) NOT NULL DEFAULT ''", $jobs ),
             'paintable_sqft'       => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paintable_sqft DECIMAL(12,2) NULL", $jobs ),
             'rate_review'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN rate_review TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
             'master_notes'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN master_notes LONGTEXT NULL", $jobs ),
@@ -6071,9 +6295,109 @@ if ( function_exists( 'paintops_fs' ) ) {
         // paintops_find_or_create_customer()) actually has somewhere to store
         // it, instead of the value only ever surviving on whichever one job it
         // was typed into.
+        // WIDEN A COLUMN THAT IS TOO NARROW, ON WHICHEVER TABLE.
+        //
+        // THE WIDENING USED TO STOP AT THE BOUNDARY, and the case it was
+        // undertaken for is the case that broke. cs_leads.state is VARCHAR(60)
+        // and cs_customers.service_state was widened to match, but
+        // cs_jobs.custServiceState stayed VARCHAR(2). So a UK site could take a
+        // quote request saying "Greater London", store it perfectly, and then
+        // fail the whole job insert on strict-mode MySQL the moment the painter
+        // converted it, AFTER the customer record had already been created. On
+        // a non-strict host it silently became "Gr" on every quote and invoice
+        // while the customer record still read correctly.
+        //
+        // Same shape for the postal code: the lead holds 20 characters and both
+        // downstream columns held 10, with no maxlength or server-side cap
+        // anywhere. "34224-1234 (rear unit)" and most non-US postcodes with a
+        // suffix are over 10; ZIP+4 is exactly 10 and squeaked through, which is
+        // why nobody had hit it.
+        //
+        // Widening a VARCHAR is metadata-only and preserves every existing
+        // value byte for byte, so this is safe on a live table.
+        $po_widen = static function ( string $table, string $column, int $to ) use($wpdb, $column_exists) {
+            if ( !$column_exists( $table, $column ) ) {
+                return;
+            }
+            $len = (int) $wpdb->get_var( $wpdb->prepare( "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s", $table, $column ) );
+            // A zero or NULL answer means INFORMATION_SCHEMA told us nothing.
+            // Widen anyway: MODIFY to the same width is a no-op, and silently
+            // leaving a column narrow is the failure this exists to prevent.
+            if ( $len === 0 || $len < $to ) {
+                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i MODIFY COLUMN %i VARCHAR(" . (int) $to . ") NOT NULL DEFAULT ''", $table, $column ) );
+            }
+        };
+        $po_widen( $jobs, 'custServiceState', 60 );
+        $po_widen( $jobs, 'custServiceZip', 20 );
         $customers = paintops_table( 'customers' );
         if ( !$column_exists( $customers, 'service_state' ) ) {
-            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN service_state VARCHAR(2) NOT NULL DEFAULT ''", $customers ) );
+            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN service_state VARCHAR(60) NOT NULL DEFAULT ''", $customers ) );
+        }
+        $po_widen( $customers, 'service_state', 60 );
+        $po_widen( $customers, 'service_zip', 20 );
+        // THE PHONE, REDUCED TO THE DIGITS THAT IDENTIFY IT (2026-09-24).
+        //
+        // paintops_find_or_create_customer() matched phones as EXACT STRINGS,
+        // so "941-555-1234" and "(941) 555-1234" were two different people as
+        // far as it was concerned, and a customer who once gave their number
+        // one way and later the other got a second record. The quote request
+        // form made that worse: a homeowner types their number however they
+        // like and nobody is there to normalize it.
+        //
+        // Stored rather than computed per query on purpose. MySQL before 8.0
+        // has no REGEXP_REPLACE, so there is no portable way to strip
+        // punctuation in SQL, and doing it in PHP would mean reading every
+        // customer row to answer one match.
+        if ( !$column_exists( $customers, 'phone_digits' ) ) {
+            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN phone_digits VARCHAR(20) NOT NULL DEFAULT ''", $customers ) );
+        }
+        // THE FLOOD CAP'S INDEX. paintops_lead_count_recent_by_ip() filters on
+        // submitted_ip and created_at together, and during a flood the rows in
+        // range ARE the flood, so request N scanned about N rows. Composite
+        // rather than two keys because both columns are in the same WHERE.
+        // dbDelta adds it on a fresh install; this is for the one that already
+        // has the table.
+        $po_leads = paintops_table( 'leads' );
+        if ( $po_leads !== '' && function_exists( 'paintops_table_exists' ) && paintops_table_exists( $po_leads ) ) {
+            $po_ip_index = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $po_leads, 'submitted_ip_created' ) );
+            if ( !$po_ip_index ) {
+                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY submitted_ip_created (submitted_ip, created_at)", $po_leads ) );
+            }
+        }
+        if ( $column_exists( $customers, 'phone_digits' ) ) {
+            $po_pd_index = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $customers, 'phone_digits' ) );
+            if ( !$po_pd_index ) {
+                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY phone_digits (phone_digits)", $customers ) );
+            }
+            // BACKFILL, BOUNDED AND SELF-HEALING. Only rows that have a phone
+            // and no digits yet, capped so a shop with a long customer list
+            // cannot turn an upgrade into a timeout. The WHERE clause means a
+            // later run picks up exactly where this one stopped, and a shop
+            // whose list is longer than the cap simply keeps the old
+            // exact-string match on the remainder until it catches up, which
+            // is what they have today. (A phone with fewer than seven digits
+            // normalizes to '' and so is re-read on every later run. Harmless:
+            // it would take two thousand unreachable phone numbers on one site
+            // to stall this, and such a row has nothing to match on anyway.)
+            if ( function_exists( 'paintops_phone_digits' ) ) {
+                $po_todo = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, phone FROM %i WHERE phone <> '' AND phone_digits = '' LIMIT 2000", $customers ) );
+                foreach ( $po_todo as $po_row ) {
+                    $po_digits = paintops_phone_digits( (string) $po_row->phone );
+                    if ( $po_digits !== '' ) {
+                        $wpdb->update(
+                            $customers,
+                            [
+                                'phone_digits' => $po_digits,
+                            ],
+                            [
+                                'id' => (int) $po_row->id,
+                            ],
+                            ['%s'],
+                            ['%d']
+                        );
+                    }
+                }
+            }
         }
         // Job Photos: a free-text caption ("notes") plus whatever metadata
         // the photo itself already carried at capture time, see
@@ -8353,6 +8677,22 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customer-payments.php';
+        // Quote request form and Leads. NOT wrapped in is__premium_only()
+        // anywhere inside, and loaded in BOTH builds on purpose: the block is
+        // physically stripped from the free zip, and a free site whose owner
+        // has pasted [paintops_quote_form] onto their live contact page must
+        // not show their visitors the raw shortcode text. The file gates
+        // itself on paintops_is_pro() instead.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-capture.php';
+        // The public form. Loads AFTER lead-capture.php, which owns the
+        // settings and the record layer it calls into.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-form.php';
+        // The Leads screens. Loads AFTER job-rows.php, whose row components
+        // and header strip they reuse, and after the two files above that own
+        // the record and the form.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/leads-screen.php';
+        // Lead to Request. Loads after the screens it adds an action to.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-convert.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customers.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/calendar-feed.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-paint-colors.php';

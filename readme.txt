@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.058
+Stable tag: 1.2.059
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,20 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.059 =
+* New: a quote request form for your own website. Paste one shortcode onto your contact page and a homeowner asking for a quote becomes a record you can work, instead of an email you have to remember to answer. Stacked or side by side, so it fits a contact page or a narrow strip off a menu.
+* Requests arrive as Leads, and the new ones sit at the top of your Jobs page where you cannot miss them. There is a Leads screen too, with everything you have received: new, converted, dismissed and junk.
+* Convert to Request turns a lead into a real request with the customer attached and the form already filled in. If the person already looks like a customer you have, PaintClarity shows you the two records side by side and asks whether it is the same person before it links them. Nothing is saved until you create the request, so you can back out at any point.
+* You choose what the form asks for. Email, phone, property address, type of work and how they prefer to be reached can each be required, optional or left off, and you can add up to six questions of your own.
+* Junk requests are flagged and kept, never thrown away. Four checks run on every submission, and not one of them can lose you a real customer: anything they catch goes to your Spam list where you can put it back. Flagged requests older than 30 days are deleted, which you can change or switch off.
+* The form uses your own country's wording. A Canadian shop asks for a Province and a Postal Code, a UK shop for a County and a Postcode, the same as the New Request form already does.
+* Fixed: a customer who gave you their phone number one way and later another way could end up with two records. "941-555-1234" and "(941) 555-1234" are now recognized as the same number.
+* Fixed: a customer's state or region was limited to two letters, which is fine for the United States and cut "Greater London" down to "Gr" everywhere else.
+* Quote requests are covered by the privacy tools like everything else. They are included when you export what you hold about a customer, and deleted when you erase it.
+* You choose how you hear about a new request: an email as each one arrives, one summary a day, or nothing at all. As each one arrives is the default, because calling a homeowner back the same day is most of what wins the job. The once-a-day summary is there for a shop that would rather read them together, and for a web host that limits how much mail a site may send. A summary is only sent on a day that actually had requests.
+* Requests are never paused, only the emails about them. There is now a daily ceiling as well as the hourly one, so a form being hit all day cannot spend your host's whole mail allowance.
+* Renamed on the Checkup screen: "Leads going cold" and "Leads with no quote yet" are now "Requests going cold" and "Requests with no quote yet", so Leads means one thing across the app.
 
 = 1.2.058 =
 * Receipts are now stored privately. Every receipt photo used to sit in your WordPress media library, which means it had a web address that worked for anyone who had it, signed in or not. Receipts now live in a protected folder and open only for someone signed in with permission to see them. This applies to job receipts, overhead receipts and vehicle receipts alike.
