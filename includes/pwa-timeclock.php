@@ -102,6 +102,22 @@ function paintops_timeclock_sync_endpoint(): void {
 add_action('wp_ajax_paintops_timeclock_sync', 'paintops_timeclock_sync_endpoint');
 
 /**
+ * A fresh nonce for the outbox drain (2026-09-29 audit, P1). The job page
+ * is served from the service worker's cache, so its PAINTOPS_TC.nonce can
+ * be older than WordPress's 24-hour nonce life. The old drain sent that
+ * stale nonce, got a 403, and DELETED the queued punch: a painter's whole
+ * day, gone with no message. Now the drain asks here first, and a 401/403
+ * keeps the entry for the next attempt instead of dropping it.
+ */
+function paintops_timeclock_nonce_endpoint(): void {
+    if (!is_user_logged_in()) {
+        wp_send_json(['ok' => false, 'error' => 'auth'], 401);
+    }
+    wp_send_json(['ok' => true, 'nonce' => wp_create_nonce('paintops_timeclock_sync')]);
+}
+add_action('wp_ajax_paintops_timeclock_nonce', 'paintops_timeclock_nonce_endpoint');
+
+/**
  * Whether to print the offline Time Clock client on this request. Only
  * on the front-end app page (same detection the rest of the PWA uses).
  */

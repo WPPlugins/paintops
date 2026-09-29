@@ -128,6 +128,41 @@ function paintops_customer_lifetime_value(array $jobs): float {
 }
 
 /**
+ * Every job and quote row linked to this customer. THE ONE PLACE that
+ * turns a cs_customers.id into job ids, so no caller has to remember
+ * which of the two id columns on cs_jobs is the real link.
+ *
+ * IT IS `customer_id`, NOT `custId`, AND THE NAMES INVITE THE WRONG
+ * GUESS. `customer_id` is the foreign key to `cs_customers.id`;
+ * `custId` is a legacy WordPress USER id written from a separate posted
+ * field, and the job save writes BOTH on the same row. The two id
+ * spaces overlap numerically, so joining a customer id against
+ * `custId` does not simply find nothing: it misses the jobs that really
+ * belong to this person AND matches a stranger's jobs whenever a
+ * customer row id happens to equal some WordPress user id.
+ *
+ * That mistake shipped in 1.2.052 (a privacy erasure anonymized the
+ * wrong customer's records, fixed in 1.2.053) and was made a second
+ * time in the customer importer's undo, with a capitalized warning
+ * about it already sitting in includes/privacy.php. A comment was not
+ * enough twice, so this function exists instead. Call it rather than
+ * writing the query again.
+ *
+ * @return int[] Job ids, newest first. Empty when the customer has none.
+ */
+function paintops_customer_job_ids(int $customer_id): array {
+    global $wpdb;
+
+    $jobs_t = paintops_table('jobs');
+    if ($customer_id <= 0 || $jobs_t === '') {
+        return [];
+    }
+
+    return array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
+        "SELECT id FROM %i WHERE customer_id = %d ORDER BY id DESC", $jobs_t, $customer_id)));
+}
+
+/**
  * Handles the add/edit POST actions. Runs before any HTML so redirects
  * and validation messages can be produced cleanly.
  */
@@ -146,9 +181,7 @@ function paintops_delete_customer_deep(int $customer_id): int {
         return 0;
     }
 
-    $jobs_t = paintops_table('jobs');
-    $job_ids = array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-        "SELECT id FROM %i WHERE customer_id = %d", $jobs_t, $customer_id)));
+    $job_ids = paintops_customer_job_ids($customer_id);
 
     $jobs_removed = 0;
     if (function_exists('paintops_delete_job_deep')) {

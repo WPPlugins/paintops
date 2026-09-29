@@ -2289,7 +2289,7 @@ if (!empty($d_jobID)){
 					<a href="#" onclick="printQuoteWithFilename();return false;"><span class="dashicons dashicons-printer" aria-hidden="true"></span>Print / PDF</a>
 					<?php if (count($moreItems) > 1) : ?>
 						<?php paintops_enqueue_script('po-toggles'); ?>
-						<button type="button" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="Hide More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php echo esc_attr($quoteMoreId); ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></button>
+						<button type="button" class="pv-more-toggle" data-po-toggle="<?php echo esc_attr($quoteMoreId); ?>" data-open-label="More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php echo esc_attr($quoteMoreId); ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></button>
 					<?php else : ?>
 						<?php // Only one action left (Replace Quote): no dropdown, show
 						// it right in the quick-actions row (Mike 2026-09-10). ?>
@@ -2441,7 +2441,9 @@ if (!empty($d_jobID)){
 				  $paymentMsg = "As a valued repeat customer, no deposit is required for this job. Payment is due upon completion of work. Payments can be made in cash or by check. {$cardFeeText}";
 			  }
 			  elseif ($deposit_info['requires_deposit']){
-				  $depositPct = rtrim(rtrim(number_format((float) $deposit_info['percent'], 2), '0'), '.');
+				  $po_dep_pct_v = (float) $deposit_info['percent'];
+				  if (isset($deposit_info['nominal_percent']) && abs((float) $deposit_info['nominal_percent'] - $po_dep_pct_v) < 0.1) { $po_dep_pct_v = (float) $deposit_info['nominal_percent']; }
+				  $depositPct = rtrim(rtrim(number_format($po_dep_pct_v, 2), '0'), '.');
 				  $deposit = $deposit_info['amount'];
 				  $remainingBalance = $deposit_info['remaining'];
 				  // The percentage belongs to the DEPOSIT only. It is a

@@ -13,7 +13,8 @@
 
         function applySlider() {
             var v = parseInt(slider.value, 10);
-            afterImg.style.clipPath = 'inset(0 ' + (100 - v) + '% 0 0)';
+            // After is revealed from the RIGHT so the left half is Before, matching the labels under the slider (2026-09-29 audit).
+            afterImg.style.clipPath = 'inset(0 0 0 ' + v + '%)';
             divider.style.left = v + '%';
         }
 

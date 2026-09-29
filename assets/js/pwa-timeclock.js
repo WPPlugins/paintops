@@ -60,6 +60,20 @@
   }
 
   // ---- UI helpers -------------------------------------------------
+  // A page-level notice for the drain, which has no form to attach to
+  // when it runs on My Jobs or the home screen.
+  function notice(msg) {
+    var f = forms();
+    if (f.length) { showPending(f[0], msg); return; }
+    var el = document.getElementById('paintops-tc-notice');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'paintops-tc-notice'; el.className = 'paintops-tc-pending';
+      el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:10px 12px;border-radius:8px;background:#fff3cd;color:#5c4a1a;border:1px solid #e0c36a;font-size:14px;';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+  }
+
   function showPending(form, msg) {
     var box = form.closest('.cs-financial-box') || form.parentNode;
     if (!box) { return; }
@@ -159,7 +173,19 @@
     draining = true;
     var applied = 0;
 
-    idbGetAll().then(function (ops) {
+    // Ask for a fresh nonce first: this page may have come out of the
+    // service worker cache with a nonce older than 24 hours (audit
+    // 2026-09-29). If that call fails we are not really online; try later.
+    var freshNonce = fetch(CFG.ajax + '?action=paintops_timeclock_nonce', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.ok && j.nonce) { CFG.nonce = j.nonce; return true; } return false; })
+      .catch(function () { return false; });
+
+    var stalled = false;
+    freshNonce.then(function (gotNonce) {
+      if (!gotNonce) { stalled = true; return []; }
+      return idbGetAll();
+    }).then(function (ops) {
       ops.sort(function (a, b) { return a.created_at - b.created_at; });
 
       return ops.reduce(function (chain, op) {
@@ -175,11 +201,13 @@
           return fetch(CFG.ajax, { method: 'POST', credentials: 'same-origin', body: body })
             .then(function (res) {
               if (res.ok) { return idbDelete(op.op_id).then(function () { applied++; return false; }); }
-              // Terminal client errors: drop so one bad entry can't wedge
-              // the whole queue. Server errors: stop and retry next time.
-              if (res.status === 400 || res.status === 401 || res.status === 403) {
+              // Only a malformed entry (400) is dropped, so one bad row cannot
+              // wedge the queue. 401 (logged out) and 403 (nonce) are about the
+              // SESSION, not the punch: keep the entry, stop, and say so.
+              if (res.status === 400) {
                 return idbDelete(op.op_id).then(function () { return false; });
               }
+              if (res.status === 401 || res.status === 403) { stalled = true; }
               return true;
             })
             .catch(function () { return true; });
@@ -187,6 +215,11 @@
       }, Promise.resolve(false));
     }).then(function () {
       draining = false;
+      idbGetAll().then(function (left) {
+        if (left.length && stalled) {
+          notice('Your saved check-ins have not reached the office yet. Open this page again once you are online and signed in; they will send automatically.');
+        }
+      }).catch(function () {});
       // If anything synced and we're looking at a Time Clock, refresh once
       // so the page shows the real server state (logged hours, etc.).
       if (applied > 0 && navigator.onLine && forms().length) {

@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.059
+ * Version: 1.2.063
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
@@ -166,9 +166,13 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.059' );
+    define( 'PAINTOPS_VERSION', '1.2.063' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+    // Default content data and the schema/migration code live in includes so this main file stays well under the Freemius printer limit (about 490 KB, past which the premium build ships a zero-byte main file).
+    // Required here at top level, before any hook fires, because register_activation_hook() runs paintops_install() in the very request that first includes this file, after plugins_loaded has already passed for that request.
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/defaults.php';
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/schema.php';
     /**
      * Whether this site currently has an active PaintClarity Pro license.
      *
@@ -339,6 +343,11 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_enqueue_style(  string $slug  ) : void {
         $handle = 'paintops-' . $slug;
         if ( !wp_style_is( $handle, 'registered' ) ) {
+            // Same guard, same reason, as paintops_enqueue_script() above: two of
+            // the twelve surviving enqueues in the free build were stylesheets.
+            if ( !file_exists( PAINTOPS_PLUGIN_DIR . 'assets/css/' . $slug . '.css' ) ) {
+                return;
+            }
             wp_register_style(
                 $handle,
                 plugins_url( 'assets/css/' . $slug . '.css', PAINTOPS_PLUGIN_FILE ),
@@ -500,6 +509,23 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_enqueue_script(  string $slug, string $inline = '', string $position = 'before'  ) : void {
         $handle = 'paintops-' . $slug;
         if ( !wp_script_is( $handle, 'registered' ) ) {
+            // THE FILE HAS TO BE THERE. Freemius physically DELETES every asset
+            // listed after @fs_premium_only in this file's header when it builds
+            // the free zip, but the PHP line that enqueues one only disappears
+            // with it if that line happens to sit inside an is__premium_only()
+            // block. Twelve of them did not (found 2026-09-28 by diffing the
+            // free build's surviving enqueues against the deleted asset list),
+            // so free installs were requesting scripts and stylesheets that are
+            // not in the zip: a 404 on every load of those pages, in the browser
+            // console of the tier most likely to be evaluating the plugin.
+            //
+            // Guarding HERE rather than at each call site fixes all of them at
+            // once and means the next premium-only asset cannot repeat it. The
+            // inline config goes with it, because attaching configuration to a
+            // script that will never load is worse than dropping it.
+            if ( !file_exists( PAINTOPS_PLUGIN_DIR . 'assets/js/' . $slug . '.js' ) ) {
+                return;
+            }
             wp_register_script(
                 $handle,
                 plugins_url( 'assets/js/' . $slug . '.js', PAINTOPS_PLUGIN_FILE ),
@@ -830,6 +856,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'crews'             => 'cs_crews',
             'comm_log'          => 'cs_comm_log',
             'leads'             => 'cs_leads',
+            'imports'           => 'cs_imports',
         ];
         if ( !isset( $allowed[$slug] ) ) {
             return '';
@@ -1306,30 +1333,6 @@ if ( function_exists( 'paintops_fs' ) ) {
             $cents = 0;
         }
         return (int) apply_filters( 'paintops_1099_threshold_cents', $cents, $year );
-    }
-
-    /**
-     * Clear a stored 1099 threshold that is only there because it was the old
-     * shipped default.
-     *
-     * Until 2026-09-19 the threshold was a plain option defaulting to $600, and
-     * the Vendors form wrote it back on EVERY vendor save, so most sites have
-     * 60000 sitting in the database without anyone having chosen it. Left alone,
-     * that stale value would override the new statutory $2,000 and quietly
-     * under-report who needs a 1099 for 2026.
-     *
-     * Only the exact old default is cleared, and only once. A site that genuinely
-     * typed some other figure keeps it, and a site that clears this and then wants
-     * a fixed number can type one, which sticks.
-     */
-    function paintops_migrate_1099_threshold() : void {
-        if ( get_option( 'paintops_1099_threshold_migrated_2026' ) ) {
-            return;
-        }
-        if ( (int) get_option( 'paintops_1099_threshold_cents', 0 ) === 60000 ) {
-            delete_option( 'paintops_1099_threshold_cents' );
-        }
-        update_option( 'paintops_1099_threshold_migrated_2026', 1 );
     }
 
     /**
@@ -2093,731 +2096,6 @@ if ( function_exists( 'paintops_fs' ) ) {
         3
     );
     /**
-     * Default company profile, job categories, and pricing rules.
-     *
-     * These were previously hardcoded throughout includes/manage-jobs.php and
-     * includes/estimates.php as "Coastal Standard FL" specific values. They now
-     * live in options (editable under PaintClarity > Business) so any painting
-     * business can configure their own identity and pricing without touching
-     * code. The values below are the exact original hardcoded values, used both
-     * as the one-time migration seed (so the live site's output doesn't change)
-     * and as a fallback if an option is ever missing.
-     */
-    function paintops_default_company_profile() : array {
-        // Identity fields ship BLANK so a brand-new install never prints
-        // another business's name/address/logo on a quote. The settings form
-        // shows placeholder hints (e.g. "Your Company Name") so it's obvious
-        // what to fill in. Existing installs are unaffected: the seed only
-        // writes this option when it's still null, and every already-active
-        // site had it written once with its real values back when the option
-        // was introduced. (These used to default to Coastal Standard FL's
-        // details, which was correct only for that one original business.)
-        return [
-            'name'     => '',
-            'address1' => '',
-            'address2' => '',
-            'phone'    => '',
-            'email'    => '',
-            'website'  => '',
-            'logo'     => '',
-            'country'  => 'US',
-            'currency' => 'USD',
-            'units'    => 'imperial',
-        ];
-    }
-
-    function paintops_default_job_categories() : array {
-        // Neutral starter placeholder. Ships generic so a new install isn't
-        // pre-loaded with one shop's hand-picked video list; the owner adds
-        // their own crew references under PaintClarity > Business > Job Categories.
-        // Generic color-confirmation note (no region-specific wording).
-        $paint_quote_note = "All paint colors must be selected and confirmed by the homeowner. We recommend applying a sample to an inconspicuous area first to confirm the color looks right in the space's lighting before the full application.";
-        return [
-            1 => [
-                'name'                => 'Residential Painting',
-                'email_phrase'        => 'painting quote for your home',
-                'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly. Any leftover paint or related materials will be left with the customer or removed, based on prior agreement.",
-                'calculators'         => [
-                    'paint_sqft',
-                    'paint_materials',
-                    'cabinet_trim',
-                    'labor_days'
-                ],
-                'resource_title'      => '',
-                'resource_links'      => '',
-                'quote_note'          => $paint_quote_note,
-                'default_quote_title' => '',
-                'supply_hints'        => [
-                    'i.e. 3 painters on-site',
-                    'i.e. 3 Gallons SW Exterior Primer',
-                    'i.e. Stucco Patch',
-                    'i.e. 12 Tubes Caulking',
-                    'i.e. 7 Gallons SW Emerald Interior Paint'
-                ],
-                'scope_components'    => [
-                    1  => [
-                        'label'      => 'Walls',
-                        'text'       => 'Repaint all specified interior walls with primer as needed and two finish coats.',
-                        'applies_to' => 'interior',
-                    ],
-                    2  => [
-                        'label'      => 'Ceilings',
-                        'text'       => 'Repaint ceilings in specified areas with a flat finish, one coat over existing color or two coats for a color change.',
-                        'applies_to' => 'interior',
-                    ],
-                    3  => [
-                        'label'      => 'Doors',
-                        'text'       => 'Repaint interior doors, both sides, including door edges.',
-                        'applies_to' => 'interior',
-                    ],
-                    4  => [
-                        'label'      => 'Trim',
-                        'text'       => 'Repaint trim throughout the specified areas, caulked and sanded as needed.',
-                        'applies_to' => 'interior',
-                    ],
-                    5  => [
-                        'label'      => 'Baseboard Caulking',
-                        'text'       => 'Caulk baseboards to the wall as needed. Caulk will be applied to the top joint only, not the floor gap.',
-                        'applies_to' => 'interior',
-                    ],
-                    6  => [
-                        'label'      => 'Crown Molding',
-                        'text'       => 'Repaint crown molding throughout the specified areas.',
-                        'applies_to' => 'interior',
-                    ],
-                    7  => [
-                        'label'      => 'Cabinets',
-                        'text'       => 'Repaint cabinet doors, drawer fronts, and face frames. Cabinet interiors and hardware are not included unless listed separately.',
-                        'applies_to' => 'interior',
-                    ],
-                    8  => [
-                        'label'      => 'Stucco',
-                        'text'       => 'Repaint all accessible exterior stucco surfaces. Minor crack patching is included; larger structural cracks are billed separately.',
-                        'applies_to' => 'exterior',
-                    ],
-                    9  => [
-                        'label'      => 'Siding',
-                        'text'       => 'Repaint all accessible exterior siding, including visible seams and edges.',
-                        'applies_to' => 'exterior',
-                    ],
-                    10 => [
-                        'label'      => 'Soffits & Fascia',
-                        'text'       => 'Repaint soffits and fascia boards along the roofline.',
-                        'applies_to' => 'exterior',
-                    ],
-                    11 => [
-                        'label'      => 'Front Door',
-                        'text'       => 'Repaint front entry door, both sides, including frame and threshold trim.',
-                        'applies_to' => 'exterior',
-                    ],
-                    12 => [
-                        'label'      => 'Garage Door',
-                        'text'       => 'Repaint garage door exterior face, excluding hardware and tracks.',
-                        'applies_to' => 'exterior',
-                    ],
-                    13 => [
-                        'label'      => 'Gates & Fencing',
-                        'text'       => 'Repaint gates and attached fencing visible from the street-facing elevation.',
-                        'applies_to' => 'exterior',
-                    ],
-                ],
-            ],
-            2 => [
-                'name'                => 'Commercial Painting',
-                'email_phrase'        => '',
-                'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly. Any leftover paint or related materials will be left at the jobsite or location, based on prior agreement.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-                'resource_title'      => '',
-                'resource_links'      => '',
-                'quote_note'          => $paint_quote_note,
-                'default_quote_title' => '',
-                'supply_hints'        => [
-                    'i.e. 3 painters on-site',
-                    'i.e. 3 Gallons SW Exterior Primer',
-                    'i.e. Stucco Patch',
-                    'i.e. 12 Tubes Caulking',
-                    'i.e. 7 Gallons SW Emerald Interior Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Office Interiors',
-                        'text'       => 'Repaint office interior walls, two coats over existing color, during after-hours or scheduled off-peak times.',
-                        'applies_to' => 'interior',
-                    ],
-                    2 => [
-                        'label'      => 'Storefront',
-                        'text'       => 'Repaint storefront exterior facade, including trim and entry doors, coordinated with business hours to minimize disruption.',
-                        'applies_to' => 'exterior',
-                    ],
-                    3 => [
-                        'label'      => 'Utility Room',
-                        'text'       => 'Repaint utility/mechanical rooms with a durable, easy-clean finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    4 => [
-                        'label'      => 'Restrooms',
-                        'text'       => 'Repaint restroom walls with a moisture-resistant, scrubbable finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    5 => [
-                        'label'      => 'Common Areas / Hallways',
-                        'text'       => 'Repaint common areas and hallways, coordinated to maintain a clear path of travel during work hours.',
-                        'applies_to' => 'interior',
-                    ],
-                    6 => [
-                        'label'      => 'Ceilings',
-                        'text'       => 'Repaint drop or drywall ceilings in specified areas with a flat finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    7 => [
-                        'label'      => 'Doors & Frames',
-                        'text'       => 'Repaint interior doors and frames throughout the specified suite(s).',
-                        'applies_to' => 'interior',
-                    ],
-                ],
-            ],
-        ];
-    }
-
-    /**
-     * Optional job-category templates.
-     *
-     * These are NOT loaded into new installs by default, they used to be
-     * (as categories 3-7: Fence, Handyman, Home Watch, Storm Prep, Home
-     * Maintenance), left over from Coastal Standard FL's original painting +
-     * home-services business. A dedicated painting shop never sees them
-     * unless they choose to. A small painter who also does other work can
-     * add any of these from Business Settings with one click, fully
-     * pre-filled with standards/resource tips/supply hints, instead of
-     * typing a category from scratch.
-     *
-     * Keyed by a stable slug rather than a numeric ID, a numeric category
-     * ID is only assigned once a template is actually added to a business's
-     * live category list (see the "Add from Template" handler below).
-     */
-    function paintops_category_template_library() : array {
-        return [
-            'fence'                     => [
-                'name'                => 'Fence',
-                'email_phrase'        => '',
-                'standards'           => "Areas will be maintained and managed professionally while conducting fence work (considering the work environment). All waste, including excess fence materials and packaging will be removed or recycled, and the areas cleaned of this material. Excess eligible materials such as hardware or paint will either be left with the customer or removed depending on the prior agreement.",
-                'calculators'         => ['deck_fence_stain', 'labor_days'],
-                'resource_title'      => '',
-                'resource_links'      => '',
-                'quote_note'          => '',
-                'default_quote_title' => 'Full privacy fence installation',
-                'supply_hints'        => [
-                    'i.e. 3 workers on-site',
-                    'i.e. 300 fence panels',
-                    'i.e. 24 4X4s and post caps',
-                    'i.e. 48 bags of 50lb concrete',
-                    'i.e. PT approved screws'
-                ],
-            ],
-            'handyman'                  => [
-                'name'         => 'Handyman Services',
-                'email_phrase' => '',
-                'standards'    => "Work areas will be kept clean, organized, and safe throughout the project. All debris, packaging, and excess materials will be removed or recycled responsibly. Usable leftover materials such as hardware or parts will be left with the customer or disposed of, depending on prior agreement.",
-                'calculators'  => ['labor_days'],
-                'supply_hints' => [
-                    'i.e. 2 workers on-site',
-                    'i.e. Drywall patch compound',
-                    'i.e. Misc hardware (screws, anchors, brackets)',
-                    'i.e. Lumber/trim replacement',
-                    'i.e. Hardware store run (fasteners, adhesive)'
-                ],
-            ],
-            'repaint_interior'          => [
-                'name'                => 'Interior Repaint',
-                'email_phrase'        => 'interior repaint quote for your home',
-                'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Furniture and flooring in active work areas will be covered or protected. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => [
-                    'paint_sqft',
-                    'paint_materials',
-                    'cabinet_trim',
-                    'labor_days'
-                ],
-                'default_quote_title' => 'Interior Repaint',
-                'supply_hints'        => [
-                    'i.e. 2 painters on-site',
-                    'i.e. 5 Gallons SW Interior Primer',
-                    'i.e. Drywall patch compound',
-                    'i.e. 10 Tubes Caulking',
-                    'i.e. 8 Gallons SW Emerald Interior Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Walls',
-                        'text'       => 'Repaint all specified interior walls with primer as needed and two finish coats.',
-                        'applies_to' => 'interior',
-                    ],
-                    2 => [
-                        'label'      => 'Ceilings',
-                        'text'       => 'Repaint ceilings in specified areas with a flat finish, one coat over existing color or two coats for a color change.',
-                        'applies_to' => 'interior',
-                    ],
-                    3 => [
-                        'label'      => 'Doors',
-                        'text'       => 'Repaint interior doors, both sides, including door edges.',
-                        'applies_to' => 'interior',
-                    ],
-                    4 => [
-                        'label'      => 'Trim',
-                        'text'       => 'Repaint trim throughout the specified areas, caulked and sanded as needed.',
-                        'applies_to' => 'interior',
-                    ],
-                    5 => [
-                        'label'      => 'Baseboards',
-                        'text'       => 'Repaint baseboards throughout the specified areas, caulked to the wall as needed. Caulk will be applied to the top joint only, not the floor gap.',
-                        'applies_to' => 'interior',
-                    ],
-                    6 => [
-                        'label'      => 'Crown Molding',
-                        'text'       => 'Repaint crown molding throughout the specified areas.',
-                        'applies_to' => 'interior',
-                    ],
-                    7 => [
-                        'label'      => 'Cabinets',
-                        'text'       => 'Repaint cabinet doors, drawer fronts, and face frames. Cabinet interiors and hardware are not included unless listed separately.',
-                        'applies_to' => 'interior',
-                    ],
-                    8 => [
-                        'label'      => 'Staining',
-                        'text'       => 'Apply stain and topcoat to specified wood surfaces, matching the sample approved by the customer.',
-                        'applies_to' => 'interior',
-                    ],
-                ],
-            ],
-            'repaint_exterior'          => [
-                'name'                => 'Exterior Repaint',
-                'email_phrase'        => 'exterior repaint quote for your home',
-                'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Landscaping and walkways near work areas will be protected during prep and painting. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => [
-                    'paint_sqft',
-                    'paint_materials',
-                    'deck_fence_stain',
-                    'labor_days'
-                ],
-                'default_quote_title' => 'Exterior Repaint',
-                'supply_hints'        => [
-                    'i.e. 2 painters on-site',
-                    'i.e. 5 Gallons SW Exterior Primer',
-                    'i.e. Stucco Patch',
-                    'i.e. 10 Tubes Caulking',
-                    'i.e. 8 Gallons SW Exterior Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Stucco',
-                        'text'       => 'Repaint all accessible exterior stucco surfaces. Minor crack patching is included; larger structural cracks are billed separately.',
-                        'applies_to' => 'exterior',
-                    ],
-                    2 => [
-                        'label'      => 'Siding',
-                        'text'       => 'Repaint all accessible exterior siding, including visible seams and edges.',
-                        'applies_to' => 'exterior',
-                    ],
-                    3 => [
-                        'label'      => 'Brick',
-                        'text'       => 'Paint or seal exterior brick surfaces as specified, using a breathable masonry-grade coating.',
-                        'applies_to' => 'exterior',
-                    ],
-                    4 => [
-                        'label'      => 'Gates & Fencing',
-                        'text'       => "Repaint gates and attached fencing visible from the street-facing elevation.",
-                        'applies_to' => 'exterior',
-                    ],
-                    5 => [
-                        'label'      => 'Soffits & Fascia',
-                        'text'       => 'Repaint soffits and fascia boards along the roofline.',
-                        'applies_to' => 'exterior',
-                    ],
-                    6 => [
-                        'label'      => 'Shutters & Trim',
-                        'text'       => 'Repaint shutters and exterior trim, removed and re-hung if needed for full coverage.',
-                        'applies_to' => 'exterior',
-                    ],
-                    7 => [
-                        'label'      => 'Front Door',
-                        'text'       => 'Repaint front entry door, both sides, including frame and threshold trim.',
-                        'applies_to' => 'exterior',
-                    ],
-                    8 => [
-                        'label'      => 'Garage Door',
-                        'text'       => 'Repaint garage door exterior face, excluding hardware and tracks.',
-                        'applies_to' => 'exterior',
-                    ],
-                ],
-            ],
-            'new_construction_interior' => [
-                'name'                => 'New Construction - Interior',
-                'email_phrase'        => 'new construction interior painting quote',
-                'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-                'default_quote_title' => 'New Construction Interior Painting',
-                'supply_hints'        => [
-                    'i.e. 3 painters on-site',
-                    'i.e. 10 Gallons PVA Primer',
-                    'i.e. Drywall patch compound',
-                    'i.e. 20 Tubes Caulking',
-                    'i.e. 12 Gallons Interior Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Caulk',
-                        'text'       => 'Caulk all interior joints, gaps, and nail holes prior to priming as needed for a finish-ready surface.',
-                        'applies_to' => 'interior',
-                    ],
-                    2 => [
-                        'label'      => 'PVA Primer',
-                        'text'       => 'Apply one coat of PVA primer to all new drywall surfaces prior to finish coats.',
-                        'applies_to' => 'interior',
-                    ],
-                    3 => [
-                        'label'      => 'Ceilings',
-                        'text'       => 'Apply flat finish paint to all ceilings, one coat over primer.',
-                        'applies_to' => 'interior',
-                    ],
-                    4 => [
-                        'label'      => 'Baseboards',
-                        'text'       => 'Prime and paint baseboards throughout, caulked to the wall prior to the finish coat.',
-                        'applies_to' => 'interior',
-                    ],
-                    5 => [
-                        'label'      => 'Trim',
-                        'text'       => 'Prime and paint door/window casing and trim throughout.',
-                        'applies_to' => 'interior',
-                    ],
-                    6 => [
-                        'label'      => 'Doors',
-                        'text'       => 'Prime and paint all interior doors, both sides and edges, prior to hardware installation.',
-                        'applies_to' => 'interior',
-                    ],
-                    7 => [
-                        'label'      => 'Walls',
-                        'text'       => 'Apply two finish coats of paint to all interior walls per the approved color schedule.',
-                        'applies_to' => 'interior',
-                    ],
-                ],
-            ],
-            'new_construction_exterior' => [
-                'name'                => 'New Construction - Exterior',
-                'email_phrase'        => 'new construction exterior painting quote',
-                'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline and is weather-dependent. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-                'default_quote_title' => 'New Construction Exterior Painting',
-                'supply_hints'        => [
-                    'i.e. 3 painters on-site',
-                    'i.e. 10 Gallons Exterior Primer',
-                    'i.e. Stucco Patch',
-                    'i.e. 20 Tubes Caulking',
-                    'i.e. 12 Gallons Exterior Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Caulk Windows & Doors',
-                        'text'       => 'Caulk windows and doors as needed. Caulk will be applied to inner joints only.',
-                        'applies_to' => 'exterior',
-                    ],
-                    2 => [
-                        'label'      => 'Primer',
-                        'text'       => 'Apply one coat of exterior-grade primer to all bare/new exterior surfaces.',
-                        'applies_to' => 'exterior',
-                    ],
-                    3 => [
-                        'label'      => 'Paint',
-                        'text'       => 'Apply two finish coats of exterior paint per the approved color schedule.',
-                        'applies_to' => 'exterior',
-                    ],
-                    4 => [
-                        'label'      => 'Soffits & Fascia',
-                        'text'       => 'Prime and paint soffits and fascia boards along the full roofline.',
-                        'applies_to' => 'exterior',
-                    ],
-                    5 => [
-                        'label'      => 'Roof Eaves',
-                        'text'       => 'Prime and paint exposed roof eaves and rafter tails as accessible.',
-                        'applies_to' => 'exterior',
-                    ],
-                    6 => [
-                        'label'      => 'Garage Door',
-                        'text'       => 'Prime and paint garage door exterior face prior to final walkthrough.',
-                        'applies_to' => 'exterior',
-                    ],
-                    7 => [
-                        'label'      => 'Exterior Doors',
-                        'text'       => 'Prime and paint all exterior doors, both sides, including frames and thresholds.',
-                        'applies_to' => 'exterior',
-                    ],
-                ],
-            ],
-            'commercial'                => [
-                'name'                => 'Commercial Repaint',
-                'email_phrase'        => 'commercial painting quote',
-                'standards'           => "Work is scheduled around business hours to minimize disruption to operations, tenants, or customers, per prior agreement. Work areas will be professionally maintained and managed throughout the project. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-                'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-                'default_quote_title' => 'Commercial Repaint',
-                'supply_hints'        => [
-                    'i.e. 3 painters on-site',
-                    'i.e. 5 Gallons Commercial-Grade Primer',
-                    'i.e. Drywall patch compound',
-                    'i.e. 10 Tubes Caulking',
-                    'i.e. 10 Gallons Commercial-Grade Paint'
-                ],
-                'scope_components'    => [
-                    1 => [
-                        'label'      => 'Office Interiors',
-                        'text'       => 'Repaint office interior walls, two coats over existing color, during after-hours or scheduled off-peak times.',
-                        'applies_to' => 'interior',
-                    ],
-                    2 => [
-                        'label'      => 'Storefront',
-                        'text'       => 'Repaint storefront exterior facade, including trim and entry doors, coordinated with business hours to minimize disruption.',
-                        'applies_to' => 'exterior',
-                    ],
-                    3 => [
-                        'label'      => 'Utility Room',
-                        'text'       => 'Repaint utility/mechanical rooms with a durable, easy-clean finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    4 => [
-                        'label'      => 'Restrooms',
-                        'text'       => 'Repaint restroom walls with a moisture-resistant, scrubbable finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    5 => [
-                        'label'      => 'Common Areas / Hallways',
-                        'text'       => 'Repaint common areas and hallways, coordinated to maintain a clear path of travel during work hours.',
-                        'applies_to' => 'interior',
-                    ],
-                    6 => [
-                        'label'      => 'Ceilings',
-                        'text'       => 'Repaint drop or drywall ceilings in specified areas with a flat finish.',
-                        'applies_to' => 'interior',
-                    ],
-                    7 => [
-                        'label'      => 'Doors & Frames',
-                        'text'       => 'Repaint interior doors and frames throughout the specified suite(s).',
-                        'applies_to' => 'interior',
-                    ],
-                ],
-            ],
-        ];
-    }
-
-    /**
-     * Fill in the trade-agnostic-layer fields (calculator, resource tips,
-     * quote note, supply hints, default quote title) with safe empty
-     * defaults for any category that doesn't define them, keeps every
-     * caller safe against undefined-index notices whether the category
-     * came from defaults, a saved option, or a category a user just added
-     * by hand in the Business Settings screen.
-     */
-    function paintops_normalize_job_category(  array $category  ) : array {
-        // Back-compat: categories saved before a category could have more
-        // than one calculator have a single 'calculator' string instead of
-        // a 'calculators' array. Upgrade in place here (not a separate DB
-        // migration script) so every caller only ever has to deal with
-        // 'calculators' as an array, whether the data underneath is old or
-        // new, same normalize-on-read pattern already used elsewhere in
-        // this function (supply_hints, scope_components, etc.).
-        if ( empty( $category['calculators'] ) && !empty( $category['calculator'] ) ) {
-            $category['calculators'] = [(string) $category['calculator']];
-        }
-        unset($category['calculator']);
-        $category = array_merge( [
-            'name'                => '',
-            'email_phrase'        => '',
-            'standards'           => '',
-            'calculators'         => [],
-            'production_rate'     => 0,
-            'resource_title'      => '',
-            'resource_links'      => '',
-            'quote_note'          => '',
-            'default_quote_title' => '',
-            'desc_template'       => '',
-            'supply_hints'        => [
-                '',
-                '',
-                '',
-                '',
-                ''
-            ],
-            'scope_components'    => [],
-        ], $category );
-        // Each component is a checklist item offered on the New/Edit Quote
-        // screen for this category: a short 'label' for the checkbox itself,
-        // and a separately-editable 'text' snippet inserted into the
-        // Description of Work when checked. Split into two fields (rather
-        // than reusing the label as the inserted text) because a painter
-        // wants the checklist to read like a punch list ("Caulk windows &
-        // doors") while the text that actually lands in the customer-facing
-        // quote needs to be a fuller, specific sentence ("Caulk windows and
-        // doors as needed. Caulk will be applied to inner joints only.").
-        // Normalized here (not just at read time in Business Settings) so
-        // every caller, the settings page, the quote form, an import, a
-        // hand-added category, gets the same safe shape regardless of
-        // where the array came from.
-        $normalized_components = [];
-        foreach ( (array) $category['scope_components'] as $comp_id => $comp ) {
-            if ( !is_array( $comp ) ) {
-                continue;
-            }
-            // 'applies_to' lets a component be scoped to interior or exterior
-            // work (see the Interior/Exterior checkboxes on the job form and
-            // the filtering in estimates.php), e.g. "Baseboards" should only
-            // turn up on an interior job, "Stucco" only on an exterior one.
-            // Defaults to 'both' so components created before this field
-            // existed (or entered without touching the selector) keep showing
-            // up exactly as they always have, rather than quietly vanishing.
-            $applies_to = (string) ($comp['applies_to'] ?? 'both');
-            if ( !in_array( $applies_to, ['interior', 'exterior', 'both'], true ) ) {
-                $applies_to = 'both';
-            }
-            $normalized_components[$comp_id] = [
-                'label'      => (string) ($comp['label'] ?? ''),
-                'text'       => (string) ($comp['text'] ?? ''),
-                'applies_to' => $applies_to,
-            ];
-        }
-        $category['scope_components'] = $normalized_components;
-        return $category;
-    }
-
-    /**
-     * Starter library of "scope creep" terms, words that, in plain English,
-     * feel obvious to the person who wrote the quote but are genuinely
-     * ambiguous to the customer reading it (e.g. "caulk baseboards" reads to
-     * a homeowner as "caulk everywhere a baseboard touches something," which
-     * can include the floor gap, work Mike never intended to include).
-     * Each entry pairs a term to watch for with suggested disclaimer wording
-     * a user can insert into a quote's Exclusions field with one click.
-     * Purely a starting point, fully editable from Business Settings.
-     */
-    function paintops_default_scope_terms() : array {
-        return [
-            1  => [
-                'term'       => 'caulk',
-                'disclaimer' => "Caulking includes wall-to-trim and trim-to-trim joints only. Does not include baseboard-to-floor gaps, tub/tile caulking, or exterior siding joints unless listed separately.",
-            ],
-            2  => [
-                'term'       => 'patch',
-                'disclaimer' => "Patching covers minor surface imperfections and nail holes up to 2 inches. Larger repairs, water damage, or structural drywall work are billed separately.",
-            ],
-            3  => [
-                'term'       => 'pressure wash',
-                'disclaimer' => "Pressure washing covers accessible exterior surfaces at ground level. Does not include second-story reach, roof, or gutters unless listed separately.",
-            ],
-            4  => [
-                'term'       => 'trim',
-                'disclaimer' => "Trim work refers to painting existing trim as-is. Does not include repairing or replacing damaged or rotted trim.",
-            ],
-            5  => [
-                'term'       => 'ceiling',
-                'disclaimer' => "Ceiling painting does not include popcorn texture removal, repair, or smoothing unless listed separately.",
-            ],
-            6  => [
-                'term'       => 'wallpaper',
-                'disclaimer' => "Wallpaper removal is billed per the condition found on-site. Wall repair after removal (skim coat, sanding) is billed separately if needed.",
-            ],
-            7  => [
-                'term'       => 'cabinet',
-                'disclaimer' => "Cabinet painting covers doors, drawer fronts, and face frames only. Does not include cabinet interiors, shelving, or hardware replacement unless listed separately.",
-            ],
-            8  => [
-                'term'       => 'stain',
-                'disclaimer' => "Staining does not include wood repair, replacement of damaged boards, or pressure washing unless listed separately.",
-            ],
-            9  => [
-                'term'       => 'color change',
-                'disclaimer' => "One color per area as specified. Additional color changes requested after work begins may incur an added charge.",
-            ],
-            10 => [
-                'term'       => 'touch-up',
-                'disclaimer' => "Touch-ups are included for 7 days after project completion, limited to issues from our workmanship, not new damage.",
-            ],
-            11 => [
-                'term'       => 'move furniture',
-                'disclaimer' => "We move light furniture away from walls. Heavy furniture, electronics, and wall art removal/rehanging are the customer's responsibility unless listed separately.",
-            ],
-            12 => [
-                'term'       => 'mildew',
-                'disclaimer' => "Treatment covers surface mildew only. Active mold growth requires remediation by a licensed specialist before painting begins.",
-            ],
-            13 => [
-                'term'       => 'stucco',
-                'disclaimer' => "Stucco patch repair covers minor cracks and small areas only; texture and color match may vary slightly from surrounding stucco. Large cracks, structural repair, or full re-stucco sections are billed separately.",
-            ],
-            14 => [
-                'term'       => 'crack',
-                'disclaimer' => "Crack repair covers hairline surface cracks only. Cracks indicating structural movement or foundation settling are excluded and may require a specialist referral.",
-            ],
-            15 => [
-                'term'       => 'peeling',
-                'disclaimer' => "Removal of peeling paint is limited to loose material found during prep. Heavy peeling caused by moisture intrusion or substrate failure may require additional repair not included in this scope.",
-            ],
-            16 => [
-                'term'       => 'lead',
-                'disclaimer' => "Homes built before 1978 may contain lead-based paint. Per EPA RRP rules, lead-safe work practices apply and may involve additional containment, testing, and disposal costs not included unless listed separately.",
-            ],
-            17 => [
-                'term'       => 'sheen',
-                'disclaimer' => "Sheen will be matched as closely as possible to the product line specified. Slight variation may occur due to surface texture, lighting, or differences in the previous coating, and is not treated as a defect.",
-            ],
-        ];
-    }
-
-    /**
-     * Starter library of "situational" clauses, unlike the scope terms
-     * above, these aren't triggered by matching specific wording in the Job
-     * Description. They apply (or don't) based on the situation of the job
-     * itself, so they're offered as an always-available checklist instead of
-     * a text scan. Any clause with default_on = true is pre-filled into the
-     * Exclusions field automatically on every new job, for
-     * businesses that always want a given clause included, so staff don't
-     * have to remember to check it every time.
-     */
-    function paintops_default_scope_situational() : array {
-        return [
-            1 => [
-                'label'      => 'Pets',
-                'disclaimer' => "Customer is responsible for securing pets during work hours. We are not liable for pets that escape, are stressed, or ingest paint/materials if left unsecured in work areas.",
-                'default_on' => true,
-            ],
-            2 => [
-                'label'      => 'Other trades on site',
-                'disclaimer' => "If other trades are working in the same area during our scheduled time, delays or added costs may result from scheduling conflicts or protecting completed work. Damage caused by other trades to our completed work is not covered.",
-                'default_on' => true,
-            ],
-            3 => [
-                'label'      => 'Children/others present',
-                'disclaimer' => "For safety, we ask that children and non-essential household members stay out of active work areas during painting hours.",
-                'default_on' => false,
-            ],
-            4 => [
-                'label'      => 'Weather (exterior work)',
-                'disclaimer' => "Exterior work is weather-dependent. Rain, high wind, or temperatures outside the paint manufacturer's application range may delay the schedule at no additional cost.",
-                'default_on' => false,
-            ],
-            5 => [
-                'label'      => 'Property access',
-                'disclaimer' => "Customer will provide clear access to all work areas (gate codes, keys, alarm instructions) by the scheduled start time. Delays caused by lack of access may push back the completion date.",
-                'default_on' => false,
-            ],
-            6 => [
-                'label'      => 'HOA approval',
-                'disclaimer' => "Customer is responsible for obtaining any required HOA or community approval for color/work prior to the scheduled start date. Delays or rework caused by pending or denied HOA approval are not covered.",
-                'default_on' => false,
-            ],
-            7 => [
-                'label'      => 'Parking on site',
-                'disclaimer' => "Customer will provide reasonably close parking for crew vehicles and equipment during work hours. Paid parking, permits, or citations resulting from lack of available parking are the customer's responsibility.",
-                'default_on' => false,
-            ],
-        ];
-    }
-
-    /**
      * Read the scope-terms library (falls back to the starter list above if
      * nothing has been saved/edited yet).
      */
@@ -2832,88 +2110,6 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_scope_situational_clauses() : array {
         $saved = get_option( 'paintops_scope_situational', null );
         return ( !is_array( $saved ) || empty( $saved ) ? paintops_default_scope_situational() : $saved );
-    }
-
-    /**
-     * One-time migration: Job Categories used to carry their own "Quote note"
-     * (a fixed reminder auto-injected into every quote/email for that
-     * category, e.g. "paint colors must be confirmed"). That's now redundant
-     * with Situational Clauses, same idea (a reusable reminder, optionally
-     * on by default) but editable per quote instead of silently baked in.
-     *
-     * Runs once per site (guarded by the paintops_quote_notes_migrated
-     * option, set at the end) as part of paintops_install() so it fires
-     * automatically the first time a site upgrades to the version that
-     * removed the old field, any category quote_note still holding text
-     * gets carried forward as a new default-on situational clause instead of
-     * just silently vanishing.
-     */
-    function paintops_migrate_category_quote_notes_to_situational() : void {
-        if ( get_option( 'paintops_quote_notes_migrated', false ) ) {
-            return;
-        }
-        $categories = paintops_job_categories();
-        $clauses = paintops_scope_situational_clauses();
-        $next_id = ( empty( $clauses ) ? 1 : max( array_keys( $clauses ) ) + 1 );
-        $migrated_any = false;
-        foreach ( $categories as $cat_id => $cat ) {
-            $note = trim( (string) ($cat['quote_note'] ?? '') );
-            if ( $note === '' ) {
-                continue;
-            }
-            // Both starter categories shipped the same note so migrating each one made two identical clauses that then printed the same paragraph twice on every quote.
-            $note_already_exists = false;
-            foreach ( $clauses as $existing_clause ) {
-                if ( trim( (string) ($existing_clause['disclaimer'] ?? '') ) === $note ) {
-                    $note_already_exists = true;
-                    break;
-                }
-            }
-            if ( $note_already_exists ) {
-                $categories[$cat_id]['quote_note'] = '';
-                $migrated_any = true;
-                continue;
-            }
-            $clauses[$next_id] = [
-                'label'      => ($cat['name'] ?? 'Category') . ' Note',
-                'disclaimer' => $note,
-                'default_on' => true,
-            ];
-            $next_id++;
-            $categories[$cat_id]['quote_note'] = '';
-            $migrated_any = true;
-        }
-        if ( $migrated_any ) {
-            update_option( 'paintops_scope_situational', $clauses );
-            update_option( 'paintops_job_categories', $categories );
-        }
-        update_option( 'paintops_quote_notes_migrated', 1 );
-    }
-
-    // One-time cleanup for sites that already ran the migration above before it skipped duplicate texts and so carry two identical clauses that print the same paragraph twice on every new quote.
-    function paintops_dedupe_situational_clauses() : void {
-        if ( get_option( 'paintops_situational_deduped', false ) ) {
-            return;
-        }
-        $saved = get_option( 'paintops_scope_situational', null );
-        if ( is_array( $saved ) && !empty( $saved ) ) {
-            $seen_texts = [];
-            $removed_any = false;
-            foreach ( $saved as $clause_key => $clause ) {
-                $clause_text = trim( (string) ($clause['disclaimer'] ?? '') );
-                if ( $clause_text !== '' && isset( $seen_texts[$clause_text] ) ) {
-                    unset($saved[$clause_key]);
-                    $removed_any = true;
-                    continue;
-                }
-                $seen_texts[$clause_text] = true;
-            }
-            if ( $removed_any ) {
-                update_option( 'paintops_scope_situational', $saved );
-            }
-        }
-        paintops_scrub_repeated_scope_paragraphs();
-        update_option( 'paintops_situational_deduped', 1 );
     }
 
     // Collapses back-to-back identical paragraphs in saved scope notes since records created while the duplicate clause existed have the doubled text baked into the row itself.
@@ -2972,148 +2168,6 @@ if ( function_exists( 'paintops_fs' ) ) {
                 }
             }
         }
-    }
-
-    /**
-     * One-time seed: Scope Components used to not exist at all, so any site
-     * that installed PaintClarity before this shipped already has its own
-     * "Residential Painting"/"Commercial Painting" categories saved to the
-     * paintops_job_categories option with an empty scope_components list,
-     * paintops_seed_default_options() only ever writes that option once, on
-     * a brand-new install, so those sites would never pick up the new
-     * starter checklist on their own. This runs once (guarded by the
-     * paintops_scope_components_seeded option) and copies the starter
-     * checklist from paintops_default_job_categories() into any *existing*
-     * category that shares the same numeric ID and doesn't already have
-     * components of its own, so a business's first category (usually the
-     * old #1/#2) gets a real starting checklist instead of staying empty
-     * forever, while anything already customized here is left untouched.
-     */
-    function paintops_migrate_default_category_scope_components() : void {
-        if ( get_option( 'paintops_scope_components_seeded', false ) ) {
-            return;
-        }
-        $categories = get_option( 'paintops_job_categories', null );
-        if ( is_array( $categories ) ) {
-            $defaults = paintops_default_job_categories();
-            $changed = false;
-            foreach ( $categories as $cat_id => $cat ) {
-                $existing_components = ( is_array( $cat ) ? $cat['scope_components'] ?? [] : [] );
-                if ( !empty( $existing_components ) ) {
-                    continue;
-                    // already has its own checklist, don't touch it
-                }
-                if ( !empty( $defaults[$cat_id]['scope_components'] ) ) {
-                    $categories[$cat_id]['scope_components'] = $defaults[$cat_id]['scope_components'];
-                    $changed = true;
-                }
-            }
-            if ( $changed ) {
-                update_option( 'paintops_job_categories', $categories );
-            }
-        }
-        update_option( 'paintops_scope_components_seeded', 1 );
-    }
-
-    /**
-     * Starter Price List, a plain reference sheet (NOT another calculator;
-     * Mike specifically wants to stay lightweight here), seeded from US
-     * national-average painting cost research (mid-2026, various contractor
-     * cost-guide sources) so there's something useful on day one. These are
-     * deliberately rough, single numbers picked from the middle of a wide
-     * published range, actual cost of living/labor rates vary a lot by
-     * region, so every entry is meant to be recalibrated to a business's own
-     * market from Business Settings, not treated as gospel. Each entry notes
-     * the published range it was drawn from, so a user can judge for
-     * themselves whether their market runs high or low against it.
-     */
-    function paintops_default_price_list() : array {
-        return [
-            1  => [
-                'label' => 'Baseboards',
-                'unit'  => 'linear_ft',
-                'price' => 2.5,
-                'note'  => 'US avg range ~$1-$5/linear ft',
-            ],
-            2  => [
-                'label' => 'Crown Molding',
-                'unit'  => 'linear_ft',
-                'price' => 2.5,
-                'note'  => 'US avg range ~$1-$5/linear ft',
-            ],
-            3  => [
-                'label' => 'Fence (Picket/Standard)',
-                'unit'  => 'linear_ft',
-                'price' => 3.5,
-                'note'  => 'US avg range ~$2-$5/linear ft',
-            ],
-            4  => [
-                'label' => 'Fence (Privacy)',
-                'unit'  => 'linear_ft',
-                'price' => 7.0,
-                'note'  => 'US avg range ~$4-$10/linear ft',
-            ],
-            5  => [
-                'label' => 'Kitchen Cabinets',
-                'unit'  => 'linear_ft',
-                'price' => 50.0,
-                'note'  => 'US avg range ~$30-$70/linear ft',
-            ],
-            6  => [
-                'label' => 'Exterior House Painting',
-                'unit'  => 'sqft',
-                'price' => 3.0,
-                'note'  => 'US avg range ~$1.50-$4.50/sqft of wall area',
-            ],
-            7  => [
-                'label' => 'Interior Walls',
-                'unit'  => 'sqft',
-                'price' => 3.5,
-                'note'  => 'US avg range ~$2-$6/sqft',
-            ],
-            8  => [
-                'label' => 'Ceiling',
-                'unit'  => 'sqft',
-                'price' => 2.0,
-                'note'  => 'US avg range ~$0.50-$5/sqft',
-            ],
-            9  => [
-                'label' => 'Interior Door (incl. frame)',
-                'unit'  => 'flat',
-                'price' => 110,
-                'note'  => 'US avg range ~$75-$150 each',
-            ],
-            10 => [
-                'label' => 'Exterior/Entry Door',
-                'unit'  => 'flat',
-                'price' => 200,
-                'note'  => 'US avg range ~$125-$225 each',
-            ],
-            11 => [
-                'label' => 'Bedroom, 10x12 (walls only)',
-                'unit'  => 'flat',
-                'price' => 500,
-                'note'  => 'US avg range ~$300-$750',
-            ],
-            12 => [
-                'label' => 'Bathroom, Half Bath',
-                'unit'  => 'flat',
-                'price' => 275,
-                'note'  => 'US avg range ~$150-$400',
-            ],
-            13 => [
-                'label' => 'Bathroom, Primary/Full',
-                'unit'  => 'flat',
-                'price' => 700,
-                'note'  => 'US avg range ~$350-$1,500',
-            ],
-            14 => [
-                'label' => 'Living Room (avg size, w/ trim)',
-                'unit'  => 'flat',
-                'price' => 700,
-                'note'  => 'US avg range ~$600-$800',
-            ],
-        ];
     }
 
     /**
@@ -3336,6 +2390,10 @@ if ( function_exists( 'paintops_fs' ) ) {
             'manual_email'   => 'Email',
             'manual_person'  => 'In person',
             'manual_other'   => 'Other contact',
+            'quote_viewed'   => 'Quote opened by customer',
+            'quote_accepted' => 'Quote accepted and signed by customer',
+            'quote_declined' => 'Quote declined by customer',
+            'quote_deposit'  => 'Deposit paid online',
         ];
         return $labels[$type] ?? ucwords( str_replace( '_', ' ', $type ) );
     }
@@ -3394,7 +2452,8 @@ if ( function_exists( 'paintops_fs' ) ) {
             'call_click',
             'text_click',
             'email_click',
-            'quote_text'
+            'quote_text',
+            'quote_viewed'
         ], true ) ) {
             return [
                 'key'       => 'opened',
@@ -3663,26 +2722,6 @@ if ( function_exists( 'paintops_fs' ) ) {
         return ( in_array( $value, $allowed, true ) ? $value : paintops_default_payment_plan() );
     }
 
-    function paintops_default_pricing_rules() : array {
-        return [
-            'labor_rate_per_day'     => 500,
-            'markup_percent'         => 20,
-            'deposit_high_threshold' => 4000,
-            'deposit_high_percent'   => 30,
-            'deposit_mid_threshold'  => 1000,
-            'deposit_mid_percent'    => 35,
-            'card_fee_percent'       => 3.0,
-            'card_fee_charge'        => 0,
-            'hourly_earnings_goal'   => 50,
-            'workday_hours'          => 8,
-            'production_rate'        => 300,
-            'tax_label'              => 'Tax',
-            'tax_percent'            => 0,
-            'tax_rates'              => [],
-            'tax_default_on'         => 0,
-        ];
-    }
-
     /**
      * Business-level Quote Terms & Conditions (2026-07-19, v1.0.105). Empty
      * string (or never saved) = no terms render anywhere. Edited under
@@ -3893,101 +2932,6 @@ if ( function_exists( 'paintops_fs' ) ) {
      * ever blocks an address that doesn't fit the pattern.
      */
     if ( !function_exists( 'paintops_address_format_options' ) ) {
-        function paintops_address_format_options() : array {
-            return [
-                'US'    => [
-                    'label'           => 'United States',
-                    'state_label'     => 'State',
-                    'state_maxlength' => 2,
-                    'state_uppercase' => true,
-                    'zip_label'       => 'Zip Code',
-                    'example_city'    => 'Columbus',
-                    'example_state'   => 'OH',
-                    'example_zip'     => '43215',
-                ],
-                'CA'    => [
-                    'label'           => 'Canada',
-                    'state_label'     => 'Province',
-                    'state_maxlength' => 2,
-                    'state_uppercase' => true,
-                    'zip_label'       => 'Postal Code',
-                    'example_city'    => 'Toronto',
-                    'example_state'   => 'ON',
-                    'example_zip'     => 'M5V 2T6',
-                ],
-                'GB'    => [
-                    'label'           => 'United Kingdom',
-                    'state_label'     => 'County (Optional)',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Postcode',
-                    'example_city'    => 'London',
-                    'example_state'   => '',
-                    'example_zip'     => 'SW1A 1AA',
-                ],
-                'AU'    => [
-                    'label'           => 'Australia',
-                    'state_label'     => 'State',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => true,
-                    'zip_label'       => 'Postcode',
-                    'example_city'    => 'Sydney',
-                    'example_state'   => 'NSW',
-                    'example_zip'     => '2000',
-                ],
-                'NZ'    => [
-                    'label'           => 'New Zealand',
-                    'state_label'     => 'Region (Optional)',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Postcode',
-                    'example_city'    => 'Auckland',
-                    'example_state'   => '',
-                    'example_zip'     => '1010',
-                ],
-                'IE'    => [
-                    'label'           => 'Ireland',
-                    'state_label'     => 'County (Optional)',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Eircode',
-                    'example_city'    => 'Dublin',
-                    'example_state'   => '',
-                    'example_zip'     => 'D02 AF30',
-                ],
-                'ZA'    => [
-                    'label'           => 'South Africa',
-                    'state_label'     => 'Province (Optional)',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Postal Code',
-                    'example_city'    => 'Cape Town',
-                    'example_state'   => 'Western Cape',
-                    'example_zip'     => '8001',
-                ],
-                'DE'    => [
-                    'label'           => 'Germany',
-                    'state_label'     => 'State / Bundesland (Optional)',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Postal Code (PLZ)',
-                    'example_city'    => 'Berlin',
-                    'example_state'   => '',
-                    'example_zip'     => '10115',
-                ],
-                'OTHER' => [
-                    'label'           => 'Other / International',
-                    'state_label'     => 'State / Province / Region',
-                    'state_maxlength' => 0,
-                    'state_uppercase' => false,
-                    'zip_label'       => 'Zip / Postal Code',
-                    'example_city'    => 'City',
-                    'example_state'   => 'State/Province',
-                    'example_zip'     => 'Postal Code',
-                ],
-            ];
-        }
-
     }
     /**
      * The address format for this business's own country (Company Profile >
@@ -4122,41 +3066,6 @@ if ( function_exists( 'paintops_fs' ) ) {
             'Thursday',
             'Friday',
             'Saturday'
-        ];
-    }
-
-    /**
-     * The popular holidays seeded into the Calendar Holidays list until an
-     * admin first customizes it. All fixed dates; labels go through
-     * paintops_spelling() so they track the business's country (Company Profile
-     * > Country), these four read the same in US and UK English.
-     */
-    function paintops_default_calendar_holidays() : array {
-        return [
-            [
-                'type'  => 'fixed',
-                'month' => 12,
-                'day'   => 24,
-                'label' => paintops_spelling( 'Christmas Eve', 'Christmas Eve' ),
-            ],
-            [
-                'type'  => 'fixed',
-                'month' => 12,
-                'day'   => 25,
-                'label' => paintops_spelling( 'Christmas Day', 'Christmas Day' ),
-            ],
-            [
-                'type'  => 'fixed',
-                'month' => 12,
-                'day'   => 31,
-                'label' => paintops_spelling( "New Year's Eve", "New Year's Eve" ),
-            ],
-            [
-                'type'  => 'fixed',
-                'month' => 1,
-                'day'   => 1,
-                'label' => paintops_spelling( "New Year's Day", "New Year's Day" ),
-            ]
         ];
     }
 
@@ -4707,8 +3616,9 @@ if ( function_exists( 'paintops_fs' ) ) {
             foreach ( $accepted as $row ) {
                 if ( (float) $row['cost'] > 0 ) {
                     $lines[] = [
-                        'desc' => (string) $row['title'],
-                        'cost' => (int) $row['cost'],
+                        'desc'   => (string) $row['title'],
+                        'cost'   => (int) $row['cost'],
+                        'upsell' => 1,
                     ];
                 }
             }
@@ -5118,9 +4028,14 @@ if ( function_exists( 'paintops_fs' ) ) {
                 if ( $desc === '' && $cost === 0 ) {
                     continue;
                 }
+                // 'upsell' marks a COST row that paintops_accept_estimate_upsells()
+                // appended for an accepted add-on. It belongs in the cost basis
+                // (itemize card, Pulse) and NEVER on a customer document, which
+                // prints the add-on at its price on its own line (2026-09-29 audit).
                 $items[] = [
-                    'desc' => $desc,
-                    'cost' => $cost,
+                    'desc'   => $desc,
+                    'cost'   => $cost,
+                    'upsell' => !empty( $row['upsell'] ),
                 ];
             }
             return $items;
@@ -5381,31 +4296,6 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
-     * Starter Job Classifications, a second, independent axis from Job
-     * Category (which describes the trade/type of work). This describes
-     * the nature of how the job came about (a routine repaint vs. new
-     * construction vs. a referral channel vs. storm/insurance work), used
-     * for the profit-by-classification breakdown on the Profits page.
-     *
-     * IDs 1-5 match the values every existing job in the field already has
-     * saved in its jobClass column (this used to be a hardcoded array in
-     * paintops_get_job_class_name()), changing what those IDs mean, or their
-     * order, would silently relabel every job ever entered. New entries
-     * always get the next free ID instead.
-     */
-    function paintops_default_job_classifications() : array {
-        return [
-            1 => 'Repaint',
-            2 => 'New Construction',
-            3 => 'Realtor',
-            4 => 'Specialty or Small Project',
-            5 => 'Other',
-            6 => 'Property Management/HOA',
-            7 => 'Insurance/Storm Restoration',
-        ];
-    }
-
-    /**
      * Read Job Classifications, keyed by numeric ID (the same IDs stored in
      * the jobs table's jobClass column). Falls back to defaults if the
      * option is missing or empty.
@@ -5473,13 +4363,16 @@ if ( function_exists( 'paintops_fs' ) ) {
         $high_pct = (float) $pricing['deposit_high_percent'];
         $mid_at = (float) $pricing['deposit_mid_threshold'];
         $mid_pct = (float) $pricing['deposit_mid_percent'];
+        $nominal = 0.0;
         if ( $base > $high_at ) {
+            $nominal = $high_pct;
             $amount = ( $high_pct > 0 ? (int) round( $base * ($high_pct / 100) ) : 0 );
             // Never less than the tier below would have taken at its ceiling.
             if ( $mid_pct > 0 && $high_at > $mid_at ) {
                 $amount = max( $amount, (int) round( $high_at * ($mid_pct / 100) ) );
             }
         } elseif ( $base > $mid_at ) {
+            $nominal = $mid_pct;
             $amount = ( $mid_pct > 0 ? (int) round( $base * ($mid_pct / 100) ) : 0 );
         } else {
             $amount = 0;
@@ -5492,6 +4385,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         return [
             'requires_deposit' => $amount > 0,
             'percent'          => $percent,
+            'nominal_percent'  => $nominal,
             'amount'           => $amount,
             'remaining'        => (int) round( $est_total ) - $amount,
             'base'             => $base,
@@ -5776,314 +4670,6 @@ if ( function_exists( 'paintops_fs' ) ) {
     add_action( 'admin_init', 'paintops_maybe_export_data', 1 );
     add_action( 'template_redirect', 'paintops_maybe_export_data', 1 );
     /**
-     * Create or update the PaintClarity database tables.
-     */
-    function paintops_install() : void {
-        global $wpdb;
-        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-        $charset = $wpdb->get_charset_collate();
-        $calendar = paintops_table( 'calendar' );
-        $estimates = paintops_table( 'estimates' );
-        $estimate_upsells = paintops_table( 'estimate_upsells' );
-        $jobs = paintops_table( 'jobs' );
-        $expenses = paintops_table( 'job_expenses' );
-        $financials = paintops_table( 'job_financials' );
-        $hours = paintops_table( 'job_worker_hours' );
-        $payments = paintops_table( 'job_payments' );
-        $timeoff = paintops_table( 'timeoff' );
-        $customers = paintops_table( 'customers' );
-        $paint_colors = paintops_table( 'job_paint_colors' );
-        $photos = paintops_table( 'job_photos' );
-        $checkins = paintops_table( 'job_checkins' );
-        $vehicle_log = paintops_table( 'vehicle_log' );
-        $job_invoices = paintops_table( 'job_invoices' );
-        $comm_log = paintops_table( 'comm_log' );
-        $business_expenses = paintops_table( 'business_expenses' );
-        $vendor_meta = paintops_table( 'vendor_meta' );
-        dbDelta( "CREATE TABLE {$calendar} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        description TEXT NOT NULL,\n        name TEXT NOT NULL,\n        year INT(11) NOT NULL,\n        month INT(11) NOT NULL,\n        day INT(11) NOT NULL,\n        PRIMARY KEY (id)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$estimates} (\n        estID INT(11) NOT NULL AUTO_INCREMENT,\n        jobID INT(11) NOT NULL DEFAULT 0,\n        createdOn DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        createdBy INT(11) NOT NULL DEFAULT 0,\n        quoteTitle TEXT NOT NULL,\n        supplyDesc1 TEXT NOT NULL,\n        supplyDesc2 TEXT NOT NULL,\n        supplyDesc3 TEXT NOT NULL,\n        supplyDesc4 TEXT NOT NULL,\n        supplyDesc5 TEXT NOT NULL,\n        supplyCost1 INT(11) NOT NULL DEFAULT 0,\n        supplyCost2 INT(11) NOT NULL DEFAULT 0,\n        supplyCost3 INT(11) NOT NULL DEFAULT 0,\n        supplyCost4 INT(11) NOT NULL DEFAULT 0,\n        supplyCost5 INT(11) NOT NULL DEFAULT 0,\n        supplyExtra LONGTEXT NULL,\n        estDetails LONGTEXT NOT NULL,\n        estTotal INT(11) NOT NULL DEFAULT 0,\n        estTax INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        show_itemized TINYINT(1) NOT NULL DEFAULT 0,\n        status VARCHAR(30) NOT NULL DEFAULT 'draft',\n        accepted_date DATE NULL,\n        declined_date DATE NULL,\n        converted_to_job TINYINT(1) NOT NULL DEFAULT 0,\n        public_token VARCHAR(64) NULL,\n        deposit_paid TINYINT(1) NOT NULL DEFAULT 0,\n        deposit_paid_at DATETIME NULL,\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        upsell_accepted_total INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (estID),\n        KEY jobID (jobID),\n        KEY status (status),\n        KEY company_id (company_id),\n        KEY public_token (public_token)\n    ) {$charset};" );
-        // Optional add-ons offered ON a quote (2026-09-16). The homeowner who
-        // wants the living room and kitchen now, and is undecided about the
-        // bedrooms, gets the decided work as the quote and the rest as options
-        // they tick when they sign. One row per option, belonging to ONE
-        // estimate revision; a new revision copies them forward.
-        //
-        // price and cost are BOTH tax-exclusive whole currency units, the same
-        // convention as supplyCost1-5: price is what the customer pays for the
-        // add-on, cost is what it costs to do. Keeping cost here is what lets
-        // an accepted add-on land in the quote's cost basis as well as its
-        // revenue, so expected profit does not jump by the whole add-on price.
-        dbDelta( "CREATE TABLE {$estimate_upsells} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        estID INT(11) NOT NULL DEFAULT 0,\n        sort_order INT(11) NOT NULL DEFAULT 0,\n        title VARCHAR(190) NOT NULL DEFAULT '',\n        description TEXT NULL,\n        price INT(11) NOT NULL DEFAULT 0,\n        cost INT(11) NOT NULL DEFAULT 0,\n        accepted TINYINT(1) NOT NULL DEFAULT 0,\n        accepted_at DATETIME NULL,\n        accepted_amount INT(11) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estID (estID)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$jobs} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        custId INT(11) NOT NULL DEFAULT 0,\n        custFirst TEXT NOT NULL,\n        custLast TEXT NOT NULL,\n        custServiceAddress TEXT NOT NULL,\n        custServiceCity TEXT NOT NULL,\n        custServiceState VARCHAR(60) NOT NULL DEFAULT '',\n        custServiceZip VARCHAR(20) NOT NULL DEFAULT '',\n        paintable_sqft DECIMAL(12,2) NULL,\n        rate_review TINYINT(1) NOT NULL DEFAULT 0,\n        custPhone TEXT NOT NULL,\n        custEmail TEXT NOT NULL,\n        reqWorkers TEXT NOT NULL,\n        reqDays INT(11) NOT NULL DEFAULT 0,\n        jobCat TINYINT(4) NOT NULL DEFAULT 0,\n        jobTitle TEXT NOT NULL,\n        jobDesc LONGTEXT NOT NULL,\n        estimateID INT(11) NOT NULL DEFAULT 0,\n        invoiceID INT(11) NOT NULL DEFAULT 0,\n        startTime TEXT NOT NULL,\n        startDay TINYINT(4) NOT NULL DEFAULT 0,\n        startMonth TINYINT(4) NOT NULL DEFAULT 0,\n        startYear SMALLINT(4) NOT NULL DEFAULT 0,\n        completed TINYINT(4) NOT NULL DEFAULT 0,\n        addedBy INT(11) NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        notifsSent TINYINT(1) NOT NULL DEFAULT 0,\n        jobType TINYINT(4) NOT NULL DEFAULT 0,\n        isBid TINYINT(1) NOT NULL DEFAULT 0,\n        quote_label VARCHAR(20) NOT NULL DEFAULT 'quote',\n        jobClass TINYINT(1) NOT NULL DEFAULT 5,\n        record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate',\n        job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded',\n        awarded_date DATE NULL,\n        completed_date DATE NULL,\n        payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online',\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        visit_type VARCHAR(20) NOT NULL DEFAULT 'original',\n        is_billable TINYINT(1) NOT NULL DEFAULT 1,\n        not_won TINYINT(1) NOT NULL DEFAULT 0,\n        no_materials_needed TINYINT(1) NOT NULL DEFAULT 0,\n        review_dismissed TINYINT(1) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY estimateID (estimateID),\n        KEY job_status (job_status),\n        KEY record_stage (record_stage),\n        KEY company_id (company_id),\n        KEY parent_job_id (parent_job_id)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$financials} (\n        job_id BIGINT UNSIGNED NOT NULL,\n        gross_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        other_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        updated_by BIGINT UNSIGNED NULL,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        PRIMARY KEY (job_id)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_date DATE NULL,\n        vendor VARCHAR(150) NOT NULL DEFAULT '',\n        category VARCHAR(80) NOT NULL DEFAULT 'Materials',\n        description TEXT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_date (expense_date)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$hours} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        user_id BIGINT UNSIGNED NOT NULL,\n        work_date DATE NOT NULL,\n        hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,\n        hourly_rate DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n        notes TEXT NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY user_id (user_id),\n        KEY work_date (work_date)\n    ) {$charset};" );
-        // Payments log for Job Financials' Gross / Payout section (see
-        // paintops_render_job_financial_box() in job-financials-addon.php), one
-        // row per payment (a deposit, a milestone, cash/check, the final
-        // payment, etc.) rather than a single editable total, so a job with
-        // several milestone payments keeps a full record of when and how each
-        // one came in. stripe_checkout_session_id is set only for rows Stripe
-        // logged automatically (see paintops_mark_deposit_paid() in
-        // customer-payments.php), letting a webhook retry recognize a payment
-        // it already logged instead of double-counting it.
-        dbDelta( "CREATE TABLE {$payments} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        payment_date DATE NOT NULL,\n        amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,\n        method VARCHAR(20) NOT NULL DEFAULT 'Cash',\n        note VARCHAR(190) NULL,\n        stripe_checkout_session_id VARCHAR(120) NULL,\n        created_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY payment_date (payment_date)\n    ) {$charset};" );
-        dbDelta( "CREATE TABLE {$timeoff} (\n        id INT(11) NOT NULL AUTO_INCREMENT,\n        user_id TEXT NOT NULL,\n        day INT(11) NOT NULL,\n        month INT(11) NOT NULL,\n        year INT(11) NOT NULL,\n        daysOff INT(11) NOT NULL DEFAULT 1,\n        isRepeat TINYINT(4) NOT NULL DEFAULT 0,\n        PRIMARY KEY (id)\n    ) {$charset};" );
-        // Customers are stored here as data records only, never as WP user
-        // accounts. Earlier code (create_customer_user_if_needed(), now
-        // removed) silently created a real WordPress account with login
-        // credentials for anyone whose email showed up on a job, with no
-        // notice or consent. This table replaces that: matching by email on
-        // a new job just links or creates a plain record here, the same as
-        // adding someone to a paper customer list.
-        dbDelta( "CREATE TABLE {$customers} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        first_name VARCHAR(100) NOT NULL DEFAULT '',\n        last_name VARCHAR(100) NOT NULL DEFAULT '',\n        email VARCHAR(190) NOT NULL DEFAULT '',\n        phone VARCHAR(30) NOT NULL DEFAULT '',\n        service_address TEXT NULL,\n        service_city VARCHAR(100) NOT NULL DEFAULT '',\n        service_state VARCHAR(60) NOT NULL DEFAULT '',\n        service_zip VARCHAR(20) NOT NULL DEFAULT '',\n        notes TEXT NULL,\n        phone_digits VARCHAR(20) NOT NULL DEFAULT '',\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY email (email),\n        KEY phone_digits (phone_digits),\n        KEY company_id (company_id)\n    ) {$charset};" );
-        // Paint colors needed for a job, name/code, where it goes (e.g.
-        // "Trim and doors" or "Baby's room"), how much, and sheen/finish.
-        // Its own table (rather than cramming this into jobs.jobDesc) so it
-        // can be edited on its own small form, the same "own form, own save
-        // button" pattern used for Job Financials.
-        dbDelta( "CREATE TABLE {$paint_colors} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        color_name VARCHAR(150) NOT NULL DEFAULT '',\n        product VARCHAR(150) NOT NULL DEFAULT '',\n        area VARCHAR(150) NOT NULL DEFAULT '',\n        quantity VARCHAR(60) NOT NULL DEFAULT '',\n        sheen VARCHAR(60) NOT NULL DEFAULT '',\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY job_id (job_id)\n    ) {$charset};" );
-        // Job photos and expense receipts, both are just images attached to
-        // a job, stored as real WordPress media attachments (so they show up
-        // in the Media Library, survive backups, and work with any offload-
-        // to-S3 plugin) with this table only tracking which job/expense each
-        // one belongs to and which of the two buckets it's in. "context"
-        // separates general job photos (before/after, progress shots, an
-        // operational feature, not gated behind Pro, same reasoning as Paint
-        // Colors above) from expense receipts (tied to a specific row in
-        // cs_job_expenses, which is itself a Pro-only feature, see
-        // job-financials-addon.php, so a receipt can only ever exist
-        // alongside an expense a Pro site already created).
-        dbDelta( "CREATE TABLE {$photos} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        expense_id BIGINT UNSIGNED NULL,\n        context VARCHAR(20) NOT NULL DEFAULT 'photo',\n        attachment_id BIGINT UNSIGNED NULL,\n        -- THE RECEIPT'S FILE IN PRIVATE STORAGE (2026-09-24). A row has\n        -- this OR attachment_id, never both once migrated: see\n        -- includes/receipt-storage.php. Job PHOTOS keep using\n        -- attachment_id, only context='receipt' rows move.\n        private_file VARCHAR(190) NULL,\n        uploaded_by BIGINT UNSIGNED NULL,\n        uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        notes TEXT NULL,\n        taken_at DATETIME NULL,\n        gps_lat DECIMAL(10,7) NULL,\n        gps_lng DECIMAL(10,7) NULL,\n        photo_role VARCHAR(10) NULL,\n        paired_photo_id BIGINT UNSIGNED NULL,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY expense_id (expense_id),\n        KEY context (context)\n    ) {$charset};" );
-        // Check-in/check-out sessions (see includes/job-checkin.php), the
-        // punch-clock record with exact arrival/departure times. Deliberately
-        // separate from cs_job_worker_hours: on checkout the computed hours
-        // are INSERTed there (that table is what all the profit math reads),
-        // while this table keeps the raw in/out audit trail. hours here is
-        // the LOGGED (possibly capped) figure matching the hours row;
-        // was_capped marks sessions that ran past the forgotten-checkout cap.
-        dbDelta( "CREATE TABLE {$checkins} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        user_id BIGINT UNSIGNED NOT NULL,\n        checkin_at DATETIME NOT NULL,\n        checkout_at DATETIME NULL,\n        hours DECIMAL(8,2) NULL,\n        was_capped TINYINT(1) NOT NULL DEFAULT 0,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY user_id (user_id),\n        KEY checkout_at (checkout_at)\n    ) {$charset};" );
-        // Vehicle Log (Pro), one row per mileage trip OR vehicle expense, per
-        // driver. entry_type mirrors the business's chosen deduction method at
-        // the time of entry; miles/from/to are used for 'mileage', amount_cents/
-        // category for 'expense'. See includes/vehicle-log.php.
-        dbDelta( "CREATE TABLE {$vehicle_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        user_id BIGINT UNSIGNED NOT NULL,\n        entry_date DATE NOT NULL,\n        entry_type VARCHAR(10) NOT NULL DEFAULT 'mileage',\n        miles DECIMAL(9,1) NULL,\n        amount_cents BIGINT NULL,\n        category VARCHAR(24) NULL,\n        from_text VARCHAR(191) NULL,\n        to_text VARCHAR(191) NULL,\n        job_id BIGINT UNSIGNED NULL,\n        recurring_id BIGINT UNSIGNED NULL,\n        vehicle_id BIGINT UNSIGNED NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        -- The receipt's file in private storage; see job_photos above.\n        receipt_file VARCHAR(190) NULL,\n        notes TEXT NULL,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        PRIMARY KEY (id),\n        KEY user_id (user_id),\n        KEY entry_date (entry_date),\n        KEY entry_type (entry_type),\n        KEY recurring_id (recurring_id),\n        KEY vehicle_id (vehicle_id)\n    ) {$charset};" );
-        // Invoices (Pro), a stored, numbered invoice for a job's remaining
-        // balance (see includes/job-invoices.php). amount_cents is the balance due
-        // snapshot at issue time; photo_ids/note_ids are the cs_job_photos rows the
-        // owner chose to include; public_token backs the no-login customer pay page
-        // (pass 2); status is draft/sent/paid.
-        dbDelta( "CREATE TABLE {$job_invoices} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        invoice_number VARCHAR(191) NOT NULL,\n        customer_name VARCHAR(191) NULL,\n        amount_cents BIGINT NOT NULL DEFAULT 0,\n        status VARCHAR(20) NOT NULL DEFAULT 'draft',\n        public_token VARCHAR(64) NULL,\n        photo_ids TEXT NULL,\n        note_ids TEXT NULL,\n        message TEXT NULL,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        sent_at DATETIME NULL,\n        paid_at DATETIME NULL,\n        stripe_checkout_session_id VARCHAR(191) NULL,\n        PRIMARY KEY (id),\n        KEY job_id (job_id),\n        KEY public_token (public_token),\n        KEY status (status)\n    ) {$charset};" );
-        // Communications log (FREE feature, Mike's request 2026-07-21): one
-        // append-only row per outbound customer email (quote sent, follow-up
-        // sent, invoice sent) so the job page can answer "did we already
-        // follow up, and when?". Written by paintops_log_communication();
-        // read by paintops_get_job_communications() (staff-only box on the
-        // job view). Deliberately plain, no statuses, no editing.
-        dbDelta( "CREATE TABLE {$comm_log} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        job_id BIGINT UNSIGNED NOT NULL,\n        estimate_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        invoice_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        comm_type VARCHAR(40) NOT NULL DEFAULT '',\n        recipient VARCHAR(191) NOT NULL DEFAULT '',\n        subject VARCHAR(255) NOT NULL DEFAULT '',\n        sent_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        sent_at DATETIME NOT NULL,\n        direction VARCHAR(3) NOT NULL DEFAULT 'out',\n        note TEXT NULL,\n        occurred_at DATETIME NULL,\n        entry_source VARCHAR(10) NOT NULL DEFAULT 'system',\n        edited_at DATETIME NULL,\n        edited_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        PRIMARY KEY  (id),\n        KEY job_id (job_id),\n        KEY occurred_at (occurred_at)\n    ) {$charset};" );
-        // Business / overhead expenses (Pro), general operating costs that
-        // aren't a job cost or a vehicle cost (marketing, supplies, software,
-        // meals, events) plus capital assets (is_asset=1) for the accountant's
-        // depreciation. Not job-costed; owner/admin only. Receipt image is a WP
-        // attachment id (same pattern as the vehicle log).
-        dbDelta( "CREATE TABLE {$business_expenses} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        expense_date DATE NULL,\n        category VARCHAR(80) NOT NULL DEFAULT 'Other',\n        vendor VARCHAR(191) NOT NULL DEFAULT '',\n        amount_cents BIGINT NOT NULL DEFAULT 0,\n        is_asset TINYINT(1) NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NULL,\n        notes TEXT NULL,\n        receipt_attachment_id BIGINT UNSIGNED NULL,\n        -- The receipt's file in private storage; see cs_job_photos.\n        receipt_file VARCHAR(190) NULL,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY expense_date (expense_date),\n        KEY is_asset (is_asset)\n    ) {$charset};" );
-        // SUPPORTING DOCUMENTS ON A RECEIPT (2026-09-24). Extra files that go
-        // with an expense: the itemized order page behind a reference-number
-        // receipt, a statement line, a warranty. See
-        // includes/receipt-evidence.php, which also explains why these files
-        // are NOT in the media library.
-        //
-        // ONE TABLE FOR ALL THREE EXPENSE SURFACES, keyed by 'scope' ('job',
-        // 'business', 'vehicle') plus the id within that surface. Three tables
-        // would have meant three copies of the upload handler, the serving
-        // route and the delete sweep, and three chances for one of them to
-        // drift. The scope column costs one index.
-        //
-        // stored_file is a generated name in the private directory; the
-        // uploader never chooses it. original_name is the user's own file
-        // name, kept only for display and for the download header, where it
-        // is escaped rather than trusted.
-        $expense_files = paintops_table( 'expense_files' );
-        dbDelta( "CREATE TABLE {$expense_files} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        scope VARCHAR(16) NOT NULL DEFAULT 'job',\n        expense_id BIGINT UNSIGNED NOT NULL,\n        stored_file VARCHAR(190) NOT NULL,\n        original_name VARCHAR(190) NULL,\n        label VARCHAR(150) NULL,\n        uploaded_by BIGINT UNSIGNED NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY scope_expense (scope, expense_id)\n    ) {$charset};" );
-        // Vendor settings for the 1099 / vendor spend rollup (Pro, 2026-09-17).
-        // The vendor NAME is free text on job receipts and on overhead
-        // expenses, and it stays that way, this table holds only what the
-        // owner has DECIDED about a vendor, keyed by the normalized name
-        // (paintops_vendor_key(): lowercased, whitespace collapsed), so
-        // "Sherwin Williams" and "sherwin  williams" are one row without
-        // anyone touching the receipts.
-        //
-        //   display_name  how to print it, the best-cased spelling seen
-        //   merged_into   another vendor_key this folds into ('' = itself).
-        //                 This is the MANUAL merge, for the cases casing
-        //                 cannot catch ("Sherwin-Williams" vs "Sherwin
-        //                 Williams"). Chains are resolved with a cycle guard.
-        //   tax_status    0 undecided, 1 track for 1099, 2 do not track.
-        //                 Undecided is a real state on purpose: a vendor over
-        //                 the threshold that nobody has ruled on is exactly
-        //                 what the report needs to surface, and defaulting it
-        //                 either way would hide it.
-        dbDelta( "CREATE TABLE {$vendor_meta} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        vendor_key VARCHAR(191) NOT NULL DEFAULT '',\n        display_name VARCHAR(191) NOT NULL DEFAULT '',\n        merged_into VARCHAR(191) NOT NULL DEFAULT '',\n        tax_status TINYINT(1) NOT NULL DEFAULT 0,\n        updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        UNIQUE KEY vendor_key (vendor_key),\n        KEY merged_into (merged_into)\n    ) {$charset};" );
-        // Crews (2026-07-19, v1.0.105, "lightweight crews", Mike's pick):
-        // a crew is a named, colored GROUP of workers used to bulk-fill the
-        // job form's worker checkboxes and to filter/report. member_ids uses
-        // the same '#id#' convention as jobs.reqWorkers (parse with
-        // paintops_parse_worker_ids), one convention everywhere. Workers on a
-        // job remain the source of truth (jobs.reqWorkers, unchanged); the
-        // job's crew_id column (see $job_columns) only records WHICH crew was
-        // used, for the calendar filter and the per-crew profit rollup.
-        $crews = paintops_table( 'crews' );
-        dbDelta( "CREATE TABLE {$crews} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        name VARCHAR(100) NOT NULL DEFAULT '',\n        color VARCHAR(7) NOT NULL DEFAULT '#4682B4',\n        member_ids TEXT NULL,\n        active TINYINT(1) NOT NULL DEFAULT 1,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        PRIMARY KEY (id),\n        KEY active (active)\n    ) {$charset};" );
-        // Business Notes (2026-09-10, Mike): a simple business notebook,
-        // reminders, vendor account numbers, renewal dates. Free + Pro.
-        $business_notes = paintops_table( 'business_notes' );
-        dbDelta( "CREATE TABLE {$business_notes} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        title VARCHAR(191) NOT NULL DEFAULT '',\n        body TEXT NULL,\n        pinned TINYINT(1) NOT NULL DEFAULT 0,\n        created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        created_on DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        updated_on DATETIME NULL,\n        PRIMARY KEY (id),\n        KEY pinned (pinned),\n        KEY updated_on (updated_on)\n    ) {$charset};" );
-        // Quote-request leads (2026-09-24, Mike). A homeowner fills the
-        // [paintops_quote_form] shortcode on the painter's own site and lands
-        // here as a LEAD, not as a job.
-        //
-        // WHY A SEPARATE TABLE AND NOT A ROW IN cs_jobs. Two reasons, and the
-        // first one is the deciding one. Business Checkup counts open work
-        // with "WHERE jobType != 2 AND completed != 1 AND not_won != 1"
-        // (includes/business-checkup.php), in two places. A lead parked in
-        // cs_jobs would be counted by both the moment it arrived, so the
-        // owner's "Requests going cold" list would fill up with spam that no
-        // human has looked at yet. Every other rollup that walks cs_jobs has
-        // the same exposure. Second: a lead is UNVERIFIED public input. It
-        // has no customer, no address anyone has confirmed, and it may be a
-        // bot. Keeping it out of the jobs table means nothing downstream has
-        // to learn a new state to stay correct.
-        //
-        // status is the whole lifecycle: 'new' (nobody has looked),
-        // 'spam' (flagged, KEPT ON PURPOSE so a false positive is
-        // recoverable, never deleted on the spot), 'converted' (became a
-        // request, job_id says which) and 'dismissed' (a real person, not
-        // work worth chasing).
-        //
-        // phone_digits is the phone reduced to digits at write time, so
-        // matching an existing customer can work on the NUMBER rather than on
-        // the punctuation the homeowner happened to type. See
-        // paintops_phone_digits().
-        //
-        // custom_fields is JSON, and it holds only the extra questions the
-        // owner added in settings. The named columns above it are the fixed
-        // fields every form has, because those are the ones the convert step
-        // and the customer match read, and reading those out of JSON would be
-        // slower and easier to get wrong.
-        //
-        // submitted_ip backs the per-IP flood cap and nothing else. It is a
-        // personal identifier, so it is in the privacy export and the privacy
-        // section's IP-forgetting window clears it (includes/privacy.php).
-        $leads = paintops_table( 'leads' );
-        dbDelta( "CREATE TABLE {$leads} (\n        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,\n        status VARCHAR(20) NOT NULL DEFAULT 'new',\n        first_name VARCHAR(100) NOT NULL DEFAULT '',\n        last_name VARCHAR(100) NOT NULL DEFAULT '',\n        email VARCHAR(190) NOT NULL DEFAULT '',\n        phone VARCHAR(30) NOT NULL DEFAULT '',\n        phone_digits VARCHAR(20) NOT NULL DEFAULT '',\n        address VARCHAR(191) NOT NULL DEFAULT '',\n        city VARCHAR(100) NOT NULL DEFAULT '',\n        state VARCHAR(60) NOT NULL DEFAULT '',\n        zip VARCHAR(20) NOT NULL DEFAULT '',\n        category_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        preferred_contact VARCHAR(20) NOT NULL DEFAULT '',\n        remarks TEXT NULL,\n        custom_fields LONGTEXT NULL,\n        source VARCHAR(40) NOT NULL DEFAULT 'form',\n        source_url VARCHAR(255) NOT NULL DEFAULT '',\n        submitted_ip VARCHAR(45) NOT NULL DEFAULT '',\n        spam_reason VARCHAR(40) NOT NULL DEFAULT '',\n        customer_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        job_id BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        handled_by BIGINT UNSIGNED NOT NULL DEFAULT 0,\n        handled_at DATETIME NULL,\n        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,\n        PRIMARY KEY (id),\n        KEY status_created (status, created_at),\n        KEY email (email),\n        KEY phone_digits (phone_digits),\n        KEY created_at (created_at),\n        KEY submitted_ip_created (submitted_ip, created_at)\n    ) {$charset};" );
-        paintops_migrate_missing_columns();
-        paintops_migrate_resource_post_type();
-        paintops_migrate_category_quote_notes_to_situational();
-        paintops_dedupe_situational_clauses();
-        paintops_migrate_default_category_scope_components();
-        paintops_migrate_job_photos_nullable_attachment();
-        paintops_seed_default_options();
-        paintops_get_app_page_id();
-        paintops_schedule_notifications_cron();
-        if ( function_exists( 'paintops_register_worker_role' ) ) {
-            paintops_register_worker_role();
-        }
-        if ( function_exists( 'paintops_seed_default_resources' ) ) {
-            paintops_seed_default_resources();
-        }
-        if ( function_exists( 'paintops_rebrand_resource_titles' ) ) {
-            paintops_rebrand_resource_titles();
-        }
-        if ( function_exists( 'paintops_fix_resource_title_typo' ) ) {
-            paintops_fix_resource_title_typo();
-        }
-        if ( function_exists( 'paintops_fix_resource_stale_urls' ) ) {
-            paintops_fix_resource_stale_urls();
-        }
-        if ( function_exists( 'paintops_migrate_retired_themes' ) ) {
-            paintops_migrate_retired_themes();
-        }
-        paintops_migrate_1099_threshold();
-        update_option( 'paintops_db_version', PAINTOPS_VERSION );
-    }
-
-    /**
-     * Seed default option values on install/upgrade.
-     *
-     * The Maps API key used to be hardcoded directly in includes/estimates.php
-     * and includes/manage-jobs.php, and lives in the paintops_maps_api_key
-     * option now instead. This function intentionally does NOT seed a
-     * default key, doing so would mean every new install (or every other
-     * business this plugin is ever distributed to) silently shares one
-     * developer's API key, which can be scraped out of the plugin source and
-     * used to run up that key's quota/bill on unrelated sites. Each site is
-     * expected to add its own key under PaintClarity > Settings; the "Not set"
-     * label there makes it obvious when one is missing.
-     */
-    function paintops_seed_default_options() : void {
-        // Seed company profile, job categories, and pricing rules once, from
-        // the values that used to be hardcoded, so an upgrade doesn't change
-        // anything about how the site already looks and behaves. After this,
-        // they're editable under PaintClarity > Business.
-        if ( get_option( 'paintops_company_profile', null ) === null ) {
-            update_option( 'paintops_company_profile', paintops_default_company_profile() );
-        }
-        if ( get_option( 'paintops_job_categories', null ) === null ) {
-            update_option( 'paintops_job_categories', paintops_default_job_categories() );
-        }
-        if ( get_option( 'paintops_pricing_rules', null ) === null ) {
-            update_option( 'paintops_pricing_rules', paintops_default_pricing_rules() );
-        }
-        // App-page chrome (the theme's own header/footer around the app page).
-        // Brand-new installs default to "mobile" (header/footer hidden on phones)
-        // so field crews get the whole screen; existing sites updating into this
-        // version stay "off" (unchanged) so a live layout never shifts without the
-        // owner opting in. A true first install is the only time paintops_db_version
-        // is still unset here (paintops_install sets it at its very end), so that
-        // absence is what distinguishes a new install from an upgrade.
-        if ( get_option( 'paintops_app_chrome_mode', null ) === null ) {
-            $paintops_is_new_install = get_option( 'paintops_db_version', false ) === false;
-            update_option( 'paintops_app_chrome_mode', ( $paintops_is_new_install ? 'mobile' : 'off' ) );
-        }
-        if ( get_option( 'paintops_app_chrome_desktop', null ) === null ) {
-            update_option( 'paintops_app_chrome_desktop', 'show' );
-        }
-        // Jobs list default view. Brand-new installs open in ROWS view
-        // (Mike 2026-09-14, reversing the 2026-09-12 decision to seed 'board':
-        // with the 1.1.000 visual pass the rows layout reads as the more
-        // authoritative default). Existing sites are left untouched either way,
-        // because the seed only runs on a true first install: anyone already on
-        // this plugin has either toggled and saved their own choice, or has the
-        // option unset and keeps whatever paintops_jobs_view() falls back to.
-        // Same new-vs-upgrade test as the app-chrome block above, on a first
-        // install paintops_db_version is still unset at this point.
-        //
-        // Kept as an explicit seed rather than deleted (the fallback in
-        // paintops_jobs_view() is already 'rows', so the two now agree and this
-        // block is a no-op in effect). It stays because this default has flipped
-        // twice and this is the one documented place to flip it again, guard and
-        // reasoning intact, instead of re-deriving the new-vs-upgrade test.
-        if ( get_option( 'paintops_jobs_view', null ) === null && get_option( 'paintops_db_version', false ) === false ) {
-            update_option( 'paintops_jobs_view', 'rows' );
-        }
-        // Sidebar app-shell layout is ON by default (Mike 2026-09-10). New
-        // installs start with it enabled.
-        if ( get_option( 'paintops_app_shell', null ) === null ) {
-            update_option( 'paintops_app_shell', '1' );
-        }
-        // One-time migration (1.0.281): turn the sidebar layout ON for EXISTING
-        // installs too, exactly once. The flag makes sure we only ever flip it a
-        // single time, so a site that later turns it back off stays off through
-        // future updates.
-        if ( get_option( 'paintops_app_shell_defaulted', null ) === null ) {
-            update_option( 'paintops_app_shell', '1' );
-            update_option( 'paintops_app_shell_defaulted', '1' );
-        }
-        // Ensure a notification trigger token exists.
-        paintops_notif_token();
-    }
-
-    /**
      * Schedule the daily job-notification cron event if it isn't already
      * scheduled. This replaces relying solely on an open, unauthenticated
      * URL (?sendNotif=1) as the only way notifications ever get sent.
@@ -6107,385 +4693,6 @@ if ( function_exists( 'paintops_fs' ) ) {
     /**
      * Add missing columns for installs created before this consolidated plugin.
      */
-    /**
-     * Make cs_job_photos.attachment_id NULLable so the Job Notes feed can hold a
-     * text-only note (a row with no image). Original schema had it NOT NULL, since
-     * every row was a photo/receipt. Idempotent: only ALTERs when the column is
-     * still NOT NULL, so it's a no-op on fresh installs (already NULL) and on
-     * upgrades after the first run.
-     */
-    function paintops_migrate_job_photos_nullable_attachment() : void {
-        global $wpdb;
-        $table = paintops_table( 'job_photos' );
-        $col = $wpdb->get_row( $wpdb->prepare( "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = 'attachment_id'", DB_NAME, $table ) );
-        if ( $col && strtoupper( (string) $col->IS_NULLABLE ) === 'NO' ) {
-            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i MODIFY attachment_id BIGINT UNSIGNED NULL", $table ) );
-        }
-    }
-
-    // One-time version-gated rename of the legacy rl_resource CPT and its meta key to paintops-prefixed names; no-op when no old rows exist.
-    function paintops_migrate_resource_post_type() : void {
-        global $wpdb;
-        $wpdb->update(
-            $wpdb->posts,
-            [
-                'post_type' => 'paintops_resource',
-            ],
-            [
-                'post_type' => 'rl_resource',
-            ],
-            ['%s'],
-            ['%s']
-        );
-        // phpcs:disable WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one-time key rename during the version-gated upgrade
-        $wpdb->update(
-            $wpdb->postmeta,
-            [
-                'meta_key' => '_paintops_resource_url',
-            ],
-            [
-                'meta_key' => '_rl_url',
-            ],
-            ['%s'],
-            ['%s']
-        );
-        // phpcs:enable WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-    }
-
-    function paintops_migrate_missing_columns() : void {
-        global $wpdb;
-        $column_exists = static function ( string $table, string $column ) use($wpdb) : bool {
-            $found = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM %i LIKE %s", $table, $column ) );
-            return !empty( $found );
-        };
-        $jobs = paintops_table( 'jobs' );
-        $job_columns = [
-            'isBid'                => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN isBid TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'quote_label'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN quote_label VARCHAR(20) NOT NULL DEFAULT 'quote'", $jobs ),
-            'record_stage'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN record_stage VARCHAR(30) NOT NULL DEFAULT 'estimate'", $jobs ),
-            'quote_type'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN quote_type VARCHAR(30) NOT NULL DEFAULT 'estimate'", $jobs ),
-            'job_status'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN job_status VARCHAR(30) NOT NULL DEFAULT 'not_awarded'", $jobs ),
-            'awarded_date'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN awarded_date DATE NULL", $jobs ),
-            'completed_date'       => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN completed_date DATE NULL", $jobs ),
-            'payment_plan'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN payment_plan VARCHAR(20) NOT NULL DEFAULT 'deposit_online'", $jobs ),
-            'company_id'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN company_id BIGINT UNSIGNED NOT NULL DEFAULT 1", $jobs ),
-            'customer_id'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN customer_id BIGINT UNSIGNED NOT NULL DEFAULT 0", $jobs ),
-            'parent_job_id'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN parent_job_id BIGINT UNSIGNED NOT NULL DEFAULT 0", $jobs ),
-            'visit_type'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN visit_type VARCHAR(20) NOT NULL DEFAULT 'original'", $jobs ),
-            'is_billable'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN is_billable TINYINT(1) NOT NULL DEFAULT 1", $jobs ),
-            'scope_notes'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scope_notes TEXT NULL", $jobs ),
-            'scopeInterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeInterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'scopeExterior'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scopeExterior TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'custServiceState'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN custServiceState VARCHAR(60) NOT NULL DEFAULT ''", $jobs ),
-            'paintable_sqft'       => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paintable_sqft DECIMAL(12,2) NULL", $jobs ),
-            'rate_review'          => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN rate_review TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'master_notes'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN master_notes LONGTEXT NULL", $jobs ),
-            'exclude_from_reports' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN exclude_from_reports TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'not_won'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN not_won TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'no_materials_needed'  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN no_materials_needed TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'review_dismissed'     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN review_dismissed TINYINT(1) NOT NULL DEFAULT 0", $jobs ),
-            'notified_worker_ids'  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN notified_worker_ids TEXT NULL", $jobs ),
-            'crew_id'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN crew_id BIGINT UNSIGNED NOT NULL DEFAULT 0", $jobs ),
-            'tax_rate'             => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN tax_rate DECIMAL(7,4) NOT NULL DEFAULT 0.0000", $jobs ),
-            'tax_label'            => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN tax_label VARCHAR(60) NOT NULL DEFAULT ''", $jobs ),
-        ];
-        // A refund is a NEGATIVE row in the payments log (see the Payments
-        // section of paintops_render_job_financial_box()), which is what makes
-        // every existing consumer correct for free: they all SUM(amount), so a
-        // refund reduces what was collected, re-opens the remaining balance,
-        // clears Paid in Full, puts the job back on the receivables list, and
-        // reduces the year's income and the tax inside it, with no separate
-        // ledger to keep in step. The one thing the table could not carry was
-        // WHY, so this column does. It doubles as a memo on an ordinary
-        // payment ("check #4021"). Nullable, so it is a no-op for every row
-        // already logged.
-        $upsell_columns = [
-            'accepted_amount' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_amount INT(11) NOT NULL DEFAULT 0", paintops_table( 'estimate_upsells' ) ),
-        ];
-        foreach ( $upsell_columns as $column => $sql ) {
-            if ( !$column_exists( paintops_table( 'estimate_upsells' ), $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built with $wpdb->prepare() and a %i identifier above
-                $wpdb->query( $sql );
-            }
-        }
-        $payment_columns = [
-            'note' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN note VARCHAR(190) NULL", paintops_table( 'job_payments' ) ),
-        ];
-        foreach ( $payment_columns as $column => $sql ) {
-            if ( !$column_exists( paintops_table( 'job_payments' ), $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- built with $wpdb->prepare() and a %i identifier above
-                $wpdb->query( $sql );
-            }
-        }
-        // One-time casing repair (2026-09-16). Rows written before the method
-        // allowlist existed could hold "check" or "cash", which the Financials
-        // dropdown could not match, so re-saving the form rewrote them to the
-        // first option. The renderer and the save handler now compare
-        // case-insensitively (paintops_normalize_payment_method), and this
-        // brings the stored data up to the same canonical casing so the log
-        // reads consistently. Values that are not ours at all, such as the
-        // dashboard's "Marked as paid", are left exactly as they are.
-        if ( !get_option( 'paintops_payment_methods_normalized' ) ) {
-            // No "AND method <> 'Check'" guard here, deliberately. MySQL's
-            // default collation is case-INSENSITIVE, so that comparison reads
-            // 'check' as equal to 'Check' and excludes exactly the rows this
-            // is meant to fix. (The harness's SQLite layer emulates the same
-            // collation and showed the same zero-row result.) Rewriting a row
-            // that is already canonical is a harmless no-op, so the repair
-            // just writes the canonical value to every case-variant match.
-            foreach ( paintops_payment_methods() as $paintops_pm ) {
-                $wpdb->query( $wpdb->prepare(
-                    "UPDATE %i SET method = %s WHERE LOWER(method) = %s",
-                    paintops_table( 'job_payments' ),
-                    $paintops_pm,
-                    strtolower( $paintops_pm )
-                ) );
-            }
-            update_option( 'paintops_payment_methods_normalized', 1 );
-        }
-        foreach ( $job_columns as $column => $sql ) {
-            if ( !$column_exists( $jobs, $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
-                $wpdb->query( $sql );
-            }
-        }
-        paintops_migrate_job_tax_tags();
-        if ( $column_exists( $jobs, 'customer_id' ) ) {
-            $customer_id_index_exists = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $jobs, 'customer_id' ) );
-            if ( !$customer_id_index_exists ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY customer_id (customer_id)", $jobs ) );
-            }
-        }
-        if ( $column_exists( $jobs, 'parent_job_id' ) ) {
-            $parent_job_id_index_exists = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $jobs, 'parent_job_id' ) );
-            if ( !$parent_job_id_index_exists ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY parent_job_id (parent_job_id)", $jobs ) );
-            }
-        }
-        $estimates = paintops_table( 'estimates' );
-        $estimate_columns = [
-            'status'                     => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN status VARCHAR(30) NOT NULL DEFAULT 'draft'", $estimates ),
-            'accepted_date'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_date DATE NULL", $estimates ),
-            'declined_date'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN declined_date DATE NULL", $estimates ),
-            'converted_to_job'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN converted_to_job TINYINT(1) NOT NULL DEFAULT 0", $estimates ),
-            'public_token'               => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN public_token VARCHAR(64) NULL", $estimates ),
-            'deposit_paid'               => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN deposit_paid TINYINT(1) NOT NULL DEFAULT 0", $estimates ),
-            'deposit_paid_at'            => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN deposit_paid_at DATETIME NULL", $estimates ),
-            'stripe_checkout_session_id' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN stripe_checkout_session_id VARCHAR(120) NULL", $estimates ),
-            'company_id'                 => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN company_id BIGINT UNSIGNED NOT NULL DEFAULT 1", $estimates ),
-            'show_itemized'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN show_itemized TINYINT(1) NOT NULL DEFAULT 0", $estimates ),
-            'upsell_accepted_total'      => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN upsell_accepted_total INT(11) NOT NULL DEFAULT 0", $estimates ),
-            'scope_notes'                => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN scope_notes TEXT NULL", $estimates ),
-            'viewed_at'                  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN viewed_at DATETIME NULL", $estimates ),
-            'view_count'                 => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN view_count INT(11) NOT NULL DEFAULT 0", $estimates ),
-            'accepted_name'              => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_name VARCHAR(190) NULL", $estimates ),
-            'accepted_at'                => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_at DATETIME NULL", $estimates ),
-            'accepted_ip'                => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN accepted_ip VARCHAR(45) NULL", $estimates ),
-            'declined_reason'            => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN declined_reason TEXT NULL", $estimates ),
-        ];
-        foreach ( $estimate_columns as $column => $sql ) {
-            if ( !$column_exists( $estimates, $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
-                $wpdb->query( $sql );
-            }
-        }
-        // Customer's service-address state, see the matching custServiceState
-        // column on the jobs table above. Kept in sync here too so an existing
-        // customer record picked on the job form (or matched by email/phone in
-        // paintops_find_or_create_customer()) actually has somewhere to store
-        // it, instead of the value only ever surviving on whichever one job it
-        // was typed into.
-        // WIDEN A COLUMN THAT IS TOO NARROW, ON WHICHEVER TABLE.
-        //
-        // THE WIDENING USED TO STOP AT THE BOUNDARY, and the case it was
-        // undertaken for is the case that broke. cs_leads.state is VARCHAR(60)
-        // and cs_customers.service_state was widened to match, but
-        // cs_jobs.custServiceState stayed VARCHAR(2). So a UK site could take a
-        // quote request saying "Greater London", store it perfectly, and then
-        // fail the whole job insert on strict-mode MySQL the moment the painter
-        // converted it, AFTER the customer record had already been created. On
-        // a non-strict host it silently became "Gr" on every quote and invoice
-        // while the customer record still read correctly.
-        //
-        // Same shape for the postal code: the lead holds 20 characters and both
-        // downstream columns held 10, with no maxlength or server-side cap
-        // anywhere. "34224-1234 (rear unit)" and most non-US postcodes with a
-        // suffix are over 10; ZIP+4 is exactly 10 and squeaked through, which is
-        // why nobody had hit it.
-        //
-        // Widening a VARCHAR is metadata-only and preserves every existing
-        // value byte for byte, so this is safe on a live table.
-        $po_widen = static function ( string $table, string $column, int $to ) use($wpdb, $column_exists) {
-            if ( !$column_exists( $table, $column ) ) {
-                return;
-            }
-            $len = (int) $wpdb->get_var( $wpdb->prepare( "SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND COLUMN_NAME = %s", $table, $column ) );
-            // A zero or NULL answer means INFORMATION_SCHEMA told us nothing.
-            // Widen anyway: MODIFY to the same width is a no-op, and silently
-            // leaving a column narrow is the failure this exists to prevent.
-            if ( $len === 0 || $len < $to ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i MODIFY COLUMN %i VARCHAR(" . (int) $to . ") NOT NULL DEFAULT ''", $table, $column ) );
-            }
-        };
-        $po_widen( $jobs, 'custServiceState', 60 );
-        $po_widen( $jobs, 'custServiceZip', 20 );
-        $customers = paintops_table( 'customers' );
-        if ( !$column_exists( $customers, 'service_state' ) ) {
-            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN service_state VARCHAR(60) NOT NULL DEFAULT ''", $customers ) );
-        }
-        $po_widen( $customers, 'service_state', 60 );
-        $po_widen( $customers, 'service_zip', 20 );
-        // THE PHONE, REDUCED TO THE DIGITS THAT IDENTIFY IT (2026-09-24).
-        //
-        // paintops_find_or_create_customer() matched phones as EXACT STRINGS,
-        // so "941-555-1234" and "(941) 555-1234" were two different people as
-        // far as it was concerned, and a customer who once gave their number
-        // one way and later the other got a second record. The quote request
-        // form made that worse: a homeowner types their number however they
-        // like and nobody is there to normalize it.
-        //
-        // Stored rather than computed per query on purpose. MySQL before 8.0
-        // has no REGEXP_REPLACE, so there is no portable way to strip
-        // punctuation in SQL, and doing it in PHP would mean reading every
-        // customer row to answer one match.
-        if ( !$column_exists( $customers, 'phone_digits' ) ) {
-            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN phone_digits VARCHAR(20) NOT NULL DEFAULT ''", $customers ) );
-        }
-        // THE FLOOD CAP'S INDEX. paintops_lead_count_recent_by_ip() filters on
-        // submitted_ip and created_at together, and during a flood the rows in
-        // range ARE the flood, so request N scanned about N rows. Composite
-        // rather than two keys because both columns are in the same WHERE.
-        // dbDelta adds it on a fresh install; this is for the one that already
-        // has the table.
-        $po_leads = paintops_table( 'leads' );
-        if ( $po_leads !== '' && function_exists( 'paintops_table_exists' ) && paintops_table_exists( $po_leads ) ) {
-            $po_ip_index = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $po_leads, 'submitted_ip_created' ) );
-            if ( !$po_ip_index ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY submitted_ip_created (submitted_ip, created_at)", $po_leads ) );
-            }
-        }
-        if ( $column_exists( $customers, 'phone_digits' ) ) {
-            $po_pd_index = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $customers, 'phone_digits' ) );
-            if ( !$po_pd_index ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY phone_digits (phone_digits)", $customers ) );
-            }
-            // BACKFILL, BOUNDED AND SELF-HEALING. Only rows that have a phone
-            // and no digits yet, capped so a shop with a long customer list
-            // cannot turn an upgrade into a timeout. The WHERE clause means a
-            // later run picks up exactly where this one stopped, and a shop
-            // whose list is longer than the cap simply keeps the old
-            // exact-string match on the remainder until it catches up, which
-            // is what they have today. (A phone with fewer than seven digits
-            // normalizes to '' and so is re-read on every later run. Harmless:
-            // it would take two thousand unreachable phone numbers on one site
-            // to stall this, and such a row has nothing to match on anyway.)
-            if ( function_exists( 'paintops_phone_digits' ) ) {
-                $po_todo = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, phone FROM %i WHERE phone <> '' AND phone_digits = '' LIMIT 2000", $customers ) );
-                foreach ( $po_todo as $po_row ) {
-                    $po_digits = paintops_phone_digits( (string) $po_row->phone );
-                    if ( $po_digits !== '' ) {
-                        $wpdb->update(
-                            $customers,
-                            [
-                                'phone_digits' => $po_digits,
-                            ],
-                            [
-                                'id' => (int) $po_row->id,
-                            ],
-                            ['%s'],
-                            ['%d']
-                        );
-                    }
-                }
-            }
-        }
-        // Job Photos: a free-text caption ("notes") plus whatever metadata
-        // the photo itself already carried at capture time, see
-        // paintops_extract_photo_exif() in job-photos.php. taken_at/gps_lat/
-        // gps_lng only ever get populated when the phone/camera actually
-        // embedded that EXIF data (many phones strip GPS by default for
-        // privacy), so all three stay NULL, and simply don't render, on
-        // any photo that didn't have it. Existing photos uploaded before
-        // this shipped keep all four columns NULL/empty, which is exactly
-        // how they already looked (no notes, no captured metadata).
-        $photos = paintops_table( 'job_photos' );
-        $photo_columns = [
-            'notes'           => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN notes TEXT NULL", $photos ),
-            'taken_at'        => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN taken_at DATETIME NULL", $photos ),
-            'gps_lat'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN gps_lat DECIMAL(10,7) NULL", $photos ),
-            'gps_lng'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN gps_lng DECIMAL(10,7) NULL", $photos ),
-            'photo_role'      => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN photo_role VARCHAR(10) NULL", $photos ),
-            'paired_photo_id' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN paired_photo_id BIGINT UNSIGNED NULL", $photos ),
-            'private_file'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN private_file VARCHAR(190) NULL", $photos ),
-        ];
-        foreach ( $photo_columns as $column => $sql ) {
-            if ( !$column_exists( $photos, $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
-                $wpdb->query( $sql );
-            }
-        }
-        // The same private-storage column on the other two receipt surfaces.
-        // These are listed here as well as in their CREATE TABLE statements
-        // because dbDelta is not reliable at adding a column on every host,
-        // and a missing column here means an upload that reports success and
-        // stores nothing.
-        foreach ( [
-            'business_expenses' => 'receipt_file',
-            'vehicle_log'       => 'receipt_file',
-        ] as $slug => $column ) {
-            $t = paintops_table( $slug );
-            if ( $t !== '' && !$column_exists( $t, $column ) ) {
-                $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD COLUMN receipt_file VARCHAR(190) NULL", $t ) );
-            }
-        }
-        // Communications log, opened up from "what the platform emailed" to
-        // "every way this business talked to this customer" (Mike
-        // 2026-09-17). Every column is additive and every default keeps an
-        // existing row reading exactly as it always has:
-        //
-        //   direction     'out' by default, because every row written before
-        //                 this was something the business sent. 'in' is only
-        //                 ever set by a hand-written entry.
-        //   entry_source  'system' by default for the same reason. This is
-        //                 the column that decides whether a row can be
-        //                 edited, so it is stored rather than inferred from
-        //                 the comm_type prefix: a record whose editability
-        //                 depends on string matching is a record waiting to
-        //                 be wrong.
-        //   occurred_at   WHEN THE CONTACT HAPPENED, which is not sent_at.
-        //                 sent_at is when the row was written, and for a
-        //                 phone call remembered on Friday afternoon those
-        //                 are different days. NULL on every existing row and
-        //                 read with a COALESCE back to sent_at, so nothing
-        //                 already logged moves.
-        //   edited_at /   Stamped when a hand-written entry is corrected, so
-        //   edited_by     the page can say a row was edited and by whom
-        //                 rather than quietly presenting the new version.
-        $comm_log = paintops_table( 'comm_log' );
-        $comm_columns = [
-            'direction'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN direction VARCHAR(3) NOT NULL DEFAULT 'out'", $comm_log ),
-            'note'         => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN note TEXT NULL", $comm_log ),
-            'occurred_at'  => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN occurred_at DATETIME NULL", $comm_log ),
-            'entry_source' => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN entry_source VARCHAR(10) NOT NULL DEFAULT 'system'", $comm_log ),
-            'edited_at'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN edited_at DATETIME NULL", $comm_log ),
-            'edited_by'    => $wpdb->prepare( "ALTER TABLE %i ADD COLUMN edited_by BIGINT UNSIGNED NOT NULL DEFAULT 0", $comm_log ),
-        ];
-        foreach ( $comm_columns as $column => $sql ) {
-            if ( !$column_exists( $comm_log, $column ) ) {
-                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- every value in the array above is built with $wpdb->prepare() and a %i identifier
-                $wpdb->query( $sql );
-            }
-        }
-        if ( !$column_exists( $estimates, 'public_token' ) ) {
-            return;
-            // ALTER above failed silently somehow; index add below would too.
-        }
-        $index_exists = (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name = %s", $estimates, 'public_token' ) );
-        if ( !$index_exists ) {
-            $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD KEY public_token (public_token)", $estimates ) );
-        }
-    }
-
     /**
      * Locate an existing PaintClarity app page.
      */
@@ -6720,6 +4927,68 @@ if ( function_exists( 'paintops_fs' ) ) {
             paintops_run_job_notifications();
         }
     } );
+    /* =====================================================================
+     * PUBLIC LINK NAMING
+     *
+     * The links a painter SENDS OUT carry their query parameter's name in front
+     * of the customer: a texted quote reads
+     *
+     *     https://theirsite.com/?paintops_view_quote=45&token=...
+     *
+     * That was fine when the product was called PaintOps. It is not fine now:
+     * the name went to PaintClarity after squatters took the old one, so every
+     * quote a painter sends is putting somebody else's brand in their customer's
+     * phone (Mike, 2026-09-28: "that is free advertising for another company").
+     *
+     * FOUR PARAMETERS ARE PUBLIC IN THAT SENSE: view_quote, view_quote_full,
+     * invoice, calendar_feed. They now generate as paintclarity_*.
+     *
+     * NOTHING ELSE MOVES, AND TWO THINGS MUST NOT:
+     *
+     *   - paintops_stripe_webhook is REGISTERED AT STRIPE'S END. Renaming it
+     *     silently stops deposit notifications on every existing Pro site, with
+     *     no error anywhere in this plugin. It stays, forever, whatever it is
+     *     called.
+     *   - the plugin folder, main file, wp.org slug, text domain, Freemius slug,
+     *     every paintops_* PHP identifier and the cs_ tables. None of those are
+     *     ever seen by a customer, and all of them break things.
+     * ===================================================================== */
+    /**
+     * Read a public route parameter, new name first, old name second.
+     *
+     * THE OLD NAME KEEPS WORKING FOREVER AND THAT IS THE WHOLE POINT. A quote
+     * link lives in a customer's text messages and a painter's sent mail for
+     * months; an invoice link sits in somebody's inbox until they get round to
+     * paying it. Renaming the parameter WITHOUT this fallback would turn every
+     * quote and invoice already sent into a dead link, which is a far worse
+     * outcome than the branding problem it was meant to fix. There is no
+     * migration and no expiry date on the fallback: old links are simply read
+     * for as long as anyone still has one.
+     *
+     * @param  string $suffix e.g. 'view_quote' for paintclarity_view_quote.
+     * @return string|null    The raw value, or null when neither name is present.
+     */
+    function paintops_public_param(  string $suffix  ) : ?string {
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- these are token-gated public pages with no session; the token is checked by the caller
+        foreach ( ['paintclarity_' . $suffix, 'paintops_' . $suffix] as $key ) {
+            if ( isset( $_GET[$key] ) ) {
+                return sanitize_text_field( wp_unslash( $_GET[$key] ) );
+            }
+        }
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+        return null;
+    }
+
+    /**
+     * Build a public route parameter's name for a link being generated now.
+     *
+     * Always the new name. Generators call this so a future rename is one edit
+     * rather than a hunt through four files.
+     */
+    function paintops_public_param_key(  string $suffix  ) : string {
+        return 'paintclarity_' . $suffix;
+    }
+
     /**
      * Return the front-end app URL.
      */
@@ -8694,6 +6963,20 @@ if ( function_exists( 'paintops_fs' ) ) {
         // Lead to Request. Loads after the screens it adds an action to.
         require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-convert.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customers.php';
+        // Customer import. FREE, and deliberately NOT inside any
+        // is__premium_only() block, so it survives the Freemius strip into the
+        // free build. This is the tool that removes the reason not to try
+        // PaintClarity, and a painter evaluating the plugin cannot evaluate it
+        // with an empty customer list. Loads after customers.php because it
+        // writes through paintops_create_customer(). The engine and the screens
+        // are separate files so the record layer can be tested without a
+        // browser. See claude/IMPORT-SPEC-CUSTOMERS.md.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/import.php';
+        // After import.php, which holds the shared CSV reader, the header
+        // normalizer and the name splitter that this one reuses.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/import-requests.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/import-screen.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/import-requests-screen.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/calendar-feed.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-paint-colors.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-communications.php';
@@ -8712,6 +6995,8 @@ if ( function_exists( 'paintops_fs' ) ) {
         // in ai-features.php reads its surface-type table on an AJAX request,
         // where the router never runs.
         require_once PAINTOPS_PLUGIN_DIR . 'includes/color-visualizer.php';
+        // The AI tab of the Visualizer (Pro). Free-shipped file with the teaser outside its premium block; its JS is in the delete list above.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/ai-visualizer.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/ai-features.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/pwa.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/pwa-timeclock.php';

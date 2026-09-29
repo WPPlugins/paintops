@@ -51,8 +51,111 @@ function paintops_invoice_status_label(  string $status  ) : string {
             return 'Sent';
         case 'paid':
             return 'Paid';
+        case 'void':
+            return 'Voided';
     }
     return ucwords( str_replace( '_', ' ', $status ) );
+}
+
+/**
+ * Invoice numbers that appear on more than one invoice.
+ *
+ * Reports, never repairs. Renumbering an invoice that has already been sent
+ * is the same mistake as editing one: the customer is holding a document with
+ * the old number on it. The owner is told which ones clash so they can void
+ * and reissue the one that should not have existed.
+ *
+ * @return array<string, int[]> invoice_number => the ids carrying it
+ */
+function paintops_invoice_number_collisions() : array {
+    global $wpdb;
+    $table = paintops_table( 'job_invoices' );
+    if ( $table === '' || !paintops_table_exists( $table ) ) {
+        return [];
+    }
+    $rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, invoice_number FROM %i WHERE invoice_number != '' ORDER BY id ASC", $table ) );
+    $seen = [];
+    foreach ( $rows as $row ) {
+        $seen[(string) $row->invoice_number][] = (int) $row->id;
+    }
+    return array_filter( $seen, static function ( $ids ) {
+        return count( $ids ) > 1;
+    } );
+}
+
+/**
+ * Void an invoice: keep the row, stop it counting as money owed, and record
+ * who did it, when, and why.
+ *
+ * A PAID INVOICE IS NEVER VOIDED. Money actually changed hands against that
+ * document; erasing it from the receivables picture would make the books
+ * disagree with the bank. Refund the payment instead, which re-opens the
+ * balance through the existing reconcile path.
+ *
+ * Every receivables scan filters status = 'sent', so nothing else has to
+ * learn about this state for the money totals to come out right.
+ *
+ * @return true|WP_Error
+ */
+function paintops_void_invoice(  int $invoice_id, string $reason = ''  ) {
+    global $wpdb;
+    $invoice = paintops_get_invoice( $invoice_id );
+    if ( !$invoice ) {
+        return new WP_Error('paintops_invoice_missing', 'That invoice could not be found.');
+    }
+    if ( (string) $invoice->status === 'paid' ) {
+        return new WP_Error('paintops_invoice_paid', 'This invoice has been paid, so it can\'t be voided. Record a refund on the job instead, which re-opens the balance and keeps the payment history straight.');
+    }
+    if ( (string) $invoice->status === 'void' ) {
+        return new WP_Error('paintops_invoice_void', 'That invoice is already voided.');
+    }
+    $ok = $wpdb->update(
+        paintops_table( 'job_invoices' ),
+        [
+            'status'      => 'void',
+            'voided_at'   => current_time( 'mysql' ),
+            'voided_by'   => get_current_user_id(),
+            'void_reason' => mb_strcut( $reason, 0, 190 ),
+        ],
+        [
+            'id' => (int) $invoice->id,
+        ],
+        [
+            '%s',
+            '%s',
+            '%d',
+            '%s'
+        ],
+        ['%d']
+    );
+    if ( $ok === false ) {
+        return new WP_Error('paintops_invoice_void_failed', 'That invoice could not be voided.');
+    }
+    return true;
+}
+
+/**
+ * A job's invoices that are sent and still owed: not drafts, not paid, not
+ * voided. FREE, because the Financials page that asks is Pro but the answer
+ * is also wanted by anything on the free side that has to reason about what
+ * a customer is holding.
+ */
+function paintops_unpaid_invoices_for_job(  int $job_id  ) : array {
+    global $wpdb;
+    $table = paintops_table( 'job_invoices' );
+    if ( $job_id <= 0 || $table === '' || !paintops_table_exists( $table ) ) {
+        return [];
+    }
+    return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d AND status = 'sent' ORDER BY id ASC", $table, $job_id ) );
+}
+
+/** All invoices for a job, newest first. */
+function paintops_get_job_invoices(  int $job_id  ) : array {
+    global $wpdb;
+    if ( $job_id <= 0 ) {
+        return [];
+    }
+    return ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d ORDER BY id DESC", paintops_table( 'job_invoices' ), $job_id ) ) ?: [] );
 }
 
 // end paintops_fs()->is__premium_only()
@@ -160,7 +263,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             ?>
             <button type="button" class="pv-more-toggle" data-po-toggle="<?php 
             echo esc_attr( $inv_more_id );
-            ?>" data-open-label="Hide More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php 
+            ?>" data-open-label="More Actions" data-closed-label="More Actions" aria-expanded="false" aria-controls="<?php 
             echo esc_attr( $inv_more_id );
             ?>"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span><span class="po-toggle-label">More Actions</span> <span class="pv-more-chevron">&#9662;</span></button>
             <?php 
@@ -377,6 +480,35 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
                 <?php 
     }
     ?>
+                <?php 
+    // TAX, STATED (2026-09-29 audit, P2). The quote says "Includes
+    // Sales Tax of $X" and the invoice said nothing, so the two
+    // documents did not match and a VAT/GST customer had no tax
+    // figure at all. The stamp is the job's own; the portion is
+    // backed out of the tax-inclusive face the same way the quote
+    // and Financials do, so all three agree to the cent.
+    $po_inv_tax_rate = ( function_exists( 'paintops_job_tax_rate' ) ? (float) paintops_job_tax_rate( (int) $invoice->job_id ) : 0.0 );
+    $po_inv_tax_label = ( function_exists( 'paintops_job_tax_label' ) ? (string) paintops_job_tax_label( (int) $invoice->job_id ) : 'Tax' );
+    $po_inv_tax_amt = ( $po_inv_tax_rate > 0 && function_exists( 'paintops_tax_from_inclusive' ) ? (float) paintops_tax_from_inclusive( $invoice_amount, $po_inv_tax_rate ) : 0.0 );
+    ?>
+                <?php 
+    if ( $po_inv_tax_amt > 0.005 ) {
+        ?>
+                <tr>
+                    <td style="color:#666;font-size:12px;">Includes <?php 
+        echo esc_html( ( $po_inv_tax_label !== '' ? $po_inv_tax_label : 'Tax' ) );
+        ?> (<?php 
+        echo esc_html( ( function_exists( 'paintops_format_tax_percent' ) ? paintops_format_tax_percent( $po_inv_tax_rate ) : (string) $po_inv_tax_rate ) );
+        ?>%) of <?php 
+        echo esc_html( $currency . number_format( $po_inv_tax_amt, 2 ) );
+        ?>; amount before tax <?php 
+        echo esc_html( $currency . number_format( $invoice_amount - $po_inv_tax_amt, 2 ) );
+        ?></td>
+                    <td class="amt"></td>
+                </tr>
+                <?php 
+    }
+    ?>
                 <tr>
                     <td class="po-inv-balance">Balance Due</td>
                     <td class="amt po-inv-balance"><?php 
@@ -454,8 +586,8 @@ function paintops_invoice_public_url(  object $invoice  ) : string {
         return '';
     }
     return add_query_arg( [
-        'paintops_invoice' => (int) $invoice->id,
-        'token'            => (string) $invoice->public_token,
+        paintops_public_param_key( 'invoice' ) => (int) $invoice->id,
+        'token'                                => (string) $invoice->public_token,
     ], home_url( '/' ) );
 }
 
@@ -571,24 +703,47 @@ function paintops_invoice_balance_due(  $invoice  ) : float {
     if ( $job_id <= 0 || !function_exists( 'paintops_job_amount_paid' ) ) {
         return $face;
     }
-    $rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, amount_cents, COALESCE(sent_at, created_on) AS owed_since\n           FROM %i\n          WHERE job_id = %d AND status = 'sent'\n       ORDER BY owed_since ASC, id ASC", paintops_table( 'job_invoices' ), $job_id ) );
-    if ( empty( $rows ) ) {
-        return $face;
+    // THE RULE (2026-09-29 audit, P1, found by three personas on three jobs).
+    //
+    // An invoice is raised for what is left to collect, so the job's
+    // payments at that moment are already inside its face. Only money that
+    // arrived AFTER it was raised can reduce it. The old version summed the
+    // job's sent invoices and subtracted EVERY payment the job had ever
+    // seen, so a $1,000 deposit logged before a $2,493 invoice made the
+    // public page say "Balance Due $1,493.00" and the Stripe button charged
+    // that; and once a first invoice was marked paid, its payment was
+    // subtracted from the second one too ("Balance Due $200.00" on a $3,200
+    // invoice).
+    //
+    // paid_before_cents is stamped at creation. -1 means the invoice predates
+    // the column; for those, payments dated on or before the creation date
+    // count as prior (same day counts as prior, so a legacy invoice can
+    // never be under-billed; the worst case is that a same-day payment
+    // shows on the job before it shows on the invoice, and the job-level
+    // reconcile still marks it paid when the job is settled).
+    $snapshot = (int) ($invoice->paid_before_cents ?? -1);
+    if ( $snapshot < 0 ) {
+        $created = substr( (string) $invoice->created_on, 0, 10 );
+        $snapshot = (int) round( (float) $wpdb->get_var( $wpdb->prepare(
+            "SELECT COALESCE(SUM(amount), 0) FROM %i WHERE job_id = %d AND payment_date <= %s",
+            paintops_table( 'job_payments' ),
+            $job_id,
+            $created
+        ) ) * 100 );
     }
-    $invoiced = 0.0;
-    foreach ( $rows as $r ) {
-        $invoiced += (int) $r->amount_cents / 100;
-    }
-    $owed = round( max( 0.0, $invoiced - (float) paintops_job_amount_paid( $job_id ) ), 2 );
-    foreach ( array_reverse( $rows ) as $r ) {
-        $row_face = (int) $r->amount_cents / 100;
-        $alloc = min( $row_face, $owed );
-        $owed = round( $owed - $alloc, 2 );
-        if ( (int) $r->id === (int) $invoice->id ) {
-            return round( $alloc, 2 );
-        }
-    }
-    return 0.0;
+    // Payments that settled OTHER invoices raised alongside this one are
+    // spoken for: an invoice marked paid after this one was created consumed
+    // its own face out of the money that arrived since.
+    $consumed = (float) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COALESCE(SUM(amount_cents), 0) FROM %i\n          WHERE job_id = %d AND id <> %d AND status = 'paid' AND paid_at IS NOT NULL AND paid_at > %s",
+        paintops_table( 'job_invoices' ),
+        $job_id,
+        (int) $invoice->id,
+        (string) $invoice->created_on
+    ) ) / 100;
+    $paid_now = (float) paintops_job_amount_paid( $job_id );
+    $since = max( 0.0, $paid_now - $snapshot / 100 - $consumed );
+    return round( max( 0.0, $face - $since ), 2 );
 }
 
 /**
@@ -721,7 +876,7 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
     $amount = $currency . number_format( paintops_invoice_balance_due( $invoice ), 2 );
     $cust = trim( (string) ($job->custFirst ?? '') );
     $subject = 'Invoice ' . $invoice->invoice_number . ' from ' . $biz;
-    $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Here's your invoice from {$biz} for {$amount}.\n\n" . "You can view it and pay online here:\n{$url}\n\n" . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "Thank you!\n{$biz}";
+    $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Here's your invoice from {$biz} for {$amount}.\n\n" . (( function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() ? "You can view it and pay online here:\n{$url}\n\n" : "You can view it here:\n{$url}\n\n" )) . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "Thank you!\n{$biz}";
     // Opt-in credit at the very bottom (plain text; shown only when the
     // admin enabled it, see paintops_show_powered_by()).
     if ( function_exists( 'paintops_powered_by_footer_text' ) ) {
@@ -730,8 +885,11 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
             $body .= "\n\n" . $paintops_pb;
         }
     }
-    $headers = [];
-    if ( !empty( $company['email'] ) && is_email( $company['email'] ) ) {
+    // Same From/Reply-To as the quote email (2026-09-29 audit): this used to
+    // go out as "WordPress <wordpress@...>", which looks like spam next to
+    // the quote that came from the company.
+    $headers = ( function_exists( 'paintops_mail_headers' ) ? paintops_mail_headers() : [] );
+    if ( empty( $headers ) && !empty( $company['email'] ) && is_email( $company['email'] ) ) {
         $headers[] = 'Reply-To: ' . $company['email'];
     }
     $sent = wp_mail(
@@ -850,7 +1008,12 @@ function paintops_ajax_send_invoice_reminder() : void {
             'message' => 'Add a subject and a message before sending.',
         ] );
     }
-    $sent = wp_mail( $to, $subject, $body );
+    $sent = wp_mail(
+        $to,
+        $subject,
+        $body,
+        ( function_exists( 'paintops_mail_headers' ) ? paintops_mail_headers() : [] )
+    );
     if ( !$sent ) {
         wp_send_json_error( [
             'message' => 'The email could not be sent. Your host\'s mail function refused it, try Open in email app instead.',
@@ -877,12 +1040,16 @@ add_action( 'wp_ajax_paintops_send_invoice_reminder', 'paintops_ajax_send_invoic
  * renders a bare standalone page and exits before the theme loads.
  */
 function paintops_handle_public_invoice_request() : void {
-    if ( !isset( $_GET['paintops_invoice'] ) ) {
+    // New name first, old name second, so an invoice emailed weeks ago and
+    // paid today still opens.
+    $po_invoice_param = paintops_public_param( 'invoice' );
+    if ( $po_invoice_param === null ) {
         return;
     }
     // Before any output: an invoice names the customer and the amount owed.
     paintops_noindex_header();
-    $inv_id = (int) $_GET['paintops_invoice'];
+    $inv_id = (int) $po_invoice_param;
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended
     $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     $invoice = paintops_get_invoice( $inv_id );
     $valid = $invoice && !empty( $invoice->public_token ) && $token !== '' && hash_equals( (string) $invoice->public_token, $token );
@@ -895,6 +1062,38 @@ function paintops_handle_public_invoice_request() : void {
     // inbox indefinitely; this lets the owner give it a shelf life.
     if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $invoice->created_on ?? '' ) ) {
         paintops_render_invoice_shell( paintops_public_link_expired_html() );
+        exit;
+    }
+    // A VOIDED INVOICE'S LINK KEEPS WORKING AND SAYS WHAT HAPPENED.
+    //
+    // The customer is holding this number. They may have forwarded it to
+    // their own bookkeeper or entered it in their own system, and the one
+    // thing they need to know is whether they still owe it. Before this,
+    // cancelling an invoice meant DELETING it, so the link they had turned
+    // into "Link not found" and left them guessing (2026-09-28).
+    //
+    // Where a replacement was raised, the new invoice is offered by name and
+    // by link, so the old number leads somewhere instead of dead-ending.
+    if ( (string) $invoice->status === 'void' ) {
+        $vo_when = trim( (string) ($invoice->voided_at ?? '') );
+        $vo_date = ( $vo_when !== '' ? date_i18n( get_option( 'date_format' ), strtotime( $vo_when ) ) : '' );
+        $vo_why = trim( (string) ($invoice->void_reason ?? '') );
+        $vo = '<h1>This invoice was cancelled</h1>';
+        $vo .= '<p>Invoice ' . esc_html( (string) $invoice->invoice_number ) . (( $vo_date !== '' ? ' was cancelled on ' . esc_html( $vo_date ) : ' has been cancelled' )) . '. You do not owe anything on it.</p>';
+        if ( $vo_why !== '' ) {
+            $vo .= '<p><strong>Reason:</strong> ' . esc_html( $vo_why ) . '</p>';
+        }
+        $vo_new = (int) ($invoice->replaced_by_id ?? 0);
+        if ( $vo_new > 0 ) {
+            $vo_repl = paintops_get_invoice( $vo_new );
+            if ( $vo_repl && !empty( $vo_repl->public_token ) ) {
+                $vo .= '<p>It was replaced by invoice ' . esc_html( (string) $vo_repl->invoice_number ) . '. <a href="' . esc_url( paintops_invoice_public_url( $vo_repl ) ) . '">Open the current invoice</a>.</p>';
+            } elseif ( $vo_repl ) {
+                $vo .= '<p>It was replaced by invoice ' . esc_html( (string) $vo_repl->invoice_number ) . '.</p>';
+            }
+        }
+        $vo .= '<p>If you have any questions, please contact us.</p>';
+        paintops_render_invoice_shell( $vo );
         exit;
     }
     // (2026-07-19, audit polish) An invoice shared via "Copy customer

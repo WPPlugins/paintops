@@ -9,6 +9,10 @@ if (!defined('ABSPATH')) exit;
  * the photo's own shading, grain and texture, so a stucco elevation still
  * looks like stucco and a shadow under the eave stays a shadow.
  *
+ * THIS IS THE MANUAL TAB. The AI tab (includes/ai-visualizer.php, Pro) is a
+ * different tool that DOES send the photo to OpenAI; it is a separate file
+ * so the sentence below stays true of this one.
+ *
  * ENTIRELY FREE, AND ENTIRELY LOCAL. Every part of this page runs in the
  * browser on the painter's own machine: the three selection tools, the
  * wheel, the hex and product-code fields, hold-to-compare, the PNG
@@ -115,8 +119,22 @@ function paintops_render_color_visualizer(): void {
         return;
     }
 
+    // TWO TABS SINCE 2026-09-29 (Mike: "the main tab AI visualizer"). The AI
+    // tab lives in includes/ai-visualizer.php so this file's promise above,
+    // no network call, no pixel leaving the browser, stays true of THIS tab.
+    // ?tab=manual is the local tool below; anything else is the AI tab.
+    $tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing arg
+    if ($tab !== 'manual' && function_exists('paintops_render_ai_visualizer_tab')) {
+        paintops_render_ai_visualizer_tab();
+        return;
+    }
+
     paintops_enqueue_app_style();
     paintops_enqueue_script('color-visualizer');
+    if (function_exists('paintops_render_visualizer_tabs')) {
+        paintops_enqueue_style('ai-visualizer');
+        paintops_render_visualizer_tabs('manual');
+    }
     $company  = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
     $biz_name = trim((string) ($company['name'] ?? '')) !== ''
         ? (string) $company['name']

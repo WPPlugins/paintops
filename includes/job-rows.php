@@ -199,8 +199,12 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
 
     $dom = 'po-jrow-act-' . $job_id;
     $moves = function_exists('paintops_pipeline_move_targets') ? paintops_pipeline_move_targets($stage) : [];
-    $items = function_exists('paintops_filter_job_action_items')
-        ? paintops_filter_job_action_items($row, ['directions', 'invoices', 'pulse', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'comms', 'call', 'text'])
+    // Every action, derived from the master array rather than listed again
+    // here. This was a second copy of the same thirteen keys and it is how a
+    // new action could end up on the board and not in the rows view. See
+    // paintops_job_action_keys() in job-view.php.
+    $items = function_exists('paintops_filter_job_action_items') && function_exists('paintops_job_action_keys')
+        ? paintops_filter_job_action_items($row, paintops_job_action_keys($row))
         : [];
 
     if (empty($moves) && empty($items)) {
@@ -239,6 +243,64 @@ function paintops_render_jobs_row_actions($row, string $stage): array {
     $panel .= '</div>';
 
     return ['toggle' => $toggle, 'panel' => $panel];
+}
+
+/**
+ * The "waiting on payment" drawer for the rows view.
+ *
+ * One line when collapsed, the rows when opened, every figure straight from
+ * paintops_receivables_snapshot() so it agrees with the alerts card above it
+ * and with the board's Completed column meta.
+ *
+ * Returns '' for anyone who cannot view financials, and '' when nothing is
+ * owed, so a clean screen stays clean.
+ */
+function paintops_render_waiting_on_payment_drawer(): string {
+    if (!function_exists('paintops_receivables_snapshot')) {
+        return '';
+    }
+
+    // The gate lives inside the snapshot, which returns an empty picture to
+    // anyone without money access rather than the figures.
+    $recv = paintops_receivables_snapshot();
+    if ((int) $recv['count'] < 1) {
+        return '';
+    }
+
+    $cur = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
+    $n   = (int) $recv['count'];
+
+    $out  = '<details style="margin-top:16px;border:1px solid var(--po-card-border,#ddd);border-radius:var(--po-radius,8px);padding:10px 14px;background:var(--po-tile-bg,#fafbfc);">';
+    $out .= '<summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Waiting on payment ('
+        . (int) $n . ') - ' . esc_html($cur . number_format((float) $recv['total'], 2))
+        . ' still to collect</summary>';
+    $out .= '<div style="margin-top:10px;">';
+
+    foreach ($recv['invoices'] as $inv) {
+        $who = trim((string) ($inv->custFirst ?? '') . ' ' . (string) ($inv->custLast ?? ''));
+        $amt = (float) ((int) ($inv->outstanding_cents ?? $inv->amount_cents)) / 100;
+        $out .= '<div style="padding:6px 0;border-bottom:1px solid var(--po-card-border,#eee);">'
+            . '<a href="' . esc_url(paintops_admin_url(['jobInvoice' => (int) $inv->job_id])) . '">'
+            . esc_html('Invoice ' . (string) ($inv->invoice_number ?? '')) . '</a>'
+            . ($who !== '' ? ' <span style="color:var(--po-text-muted,#667581);">' . esc_html($who) . '</span>' : '')
+            . ' <strong>' . esc_html($cur . number_format($amt, 2)) . '</strong>'
+            . '</div>';
+    }
+
+    foreach ($recv['jobs'] as $job) {
+        $who = trim((string) ($job->custFirst ?? '') . ' ' . (string) ($job->custLast ?? ''));
+        $title = trim((string) ($job->jobTitle ?? ''));
+        $out .= '<div style="padding:6px 0;border-bottom:1px solid var(--po-card-border,#eee);">'
+            . '<a href="' . esc_url(paintops_admin_url(['viewEid' => (int) $job->id])) . '">'
+            . esc_html($title !== '' ? $title : ('Job #' . (int) $job->id)) . '</a>'
+            . ($who !== '' ? ' <span style="color:var(--po-text-muted,#667581);">' . esc_html($who) . '</span>' : '')
+            . ' <strong>' . esc_html($cur . number_format((float) ($job->po_balance ?? 0), 2)) . '</strong>'
+            . '</div>';
+    }
+
+    $out .= '</div></details>';
+
+    return $out;
 }
 
 /**
@@ -561,6 +623,35 @@ function paintops_render_job_rows(): string {
     $html .= '</div>';
 
     $html .= '</details>';
+
+    // ---- Waiting on payment -------------------------------------------
+    // THE ROWS VIEW USED TO GO QUIET ABOUT MONEY ENTIRELY (Mike,
+    // 2026-09-28: "I was missing some warnings about payments being due on
+    // the row view. Shows that everything is good"). With nothing underway,
+    // nothing scheduled and no quotes out, every heading on this screen read
+    // as all clear while work sat uncollected. The board never had that
+    // problem: its Completed column header carries "N unpaid, $X
+    // outstanding" where it cannot be missed.
+    //
+    // This is NOT the Wrapping Up section that was removed on 2026-09-19,
+    // and the two defects that removal was about are both addressed rather
+    // than inherited:
+    //
+    //   1. It gated on paintops_user_can_manage() only, while the same
+    //      figures in the alerts card gate on
+    //      paintops_user_can_view_financials(), so staff without money
+    //      access read balances here that were hidden from them above.
+    //      This drawer is financials-gated, inside the function it calls.
+    //   2. It ran the two receivable scans WITHOUT the netting the alerts
+    //      card applies, so a job already covered by an unpaid invoice was
+    //      counted twice, which is the $9,500-reads-as-$19,000 bug. This
+    //      goes through paintops_receivables_snapshot(), which IS that
+    //      netting, and which the alerts card now reads from as well.
+    //
+    // Collapsed, in the same visual language as the Not Won drawer beneath
+    // it, so the number is visible at a glance and the rows cost nothing
+    // until asked for.
+    $html .= paintops_render_waiting_on_payment_drawer();
 
     // ---- Wrapping Up: REMOVED 2026-09-19 -----------------------------
     // It called paintops_get_unpaid_completed_jobs() and

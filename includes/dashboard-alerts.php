@@ -43,6 +43,19 @@ function paintops_get_stale_quotes(): array {
     $jobs_table = paintops_table('jobs');
     $comm_table = paintops_table('comm_log');
 
+    // exclude_from_reports IS HONORED HERE. The flag means "keep this row out
+    // of my numbers", and a quote the owner flagged has no business in the
+    // panel whose whole job is to surface the three things they forgot.
+    //
+    // It is also what keeps the request importer from making this panel
+    // useless. Every imported request matches jobType 1, not completed, not
+    // lost, nothing logged, so importing a year of history would fill "Needs
+    // Your Attention" with hundreds of quiet quotes, which is the same as
+    // switching it off. The importer sets this column on past work.
+    //
+    // A plain != 1 rather than COALESCE, unlike the quote-stats card: this
+    // query selects from the jobs table itself with no join, so the column is
+    // never NULL here.
     // A follow-up counts as activity (Mike 2026-07-29): sending the
     // follow-up email logs comm_type followup_email, and tapping Text
     // Follow-Up logs text_click through the app-wide data-po-comm
@@ -54,6 +67,7 @@ function paintops_get_stale_quotes(): array {
     return $wpdb->get_results($wpdb->prepare(
         "SELECT j.* FROM %i j
          WHERE j.jobType = 1 AND j.completed != 1 AND j.not_won != 1
+           AND j.exclude_from_reports != 1
            AND j.updated_on <= DATE_SUB(NOW(), INTERVAL %d DAY)
            AND NOT EXISTS (
                SELECT 1 FROM %i c
@@ -202,6 +216,68 @@ function paintops_get_unpaid_invoices(): array {
 }
 
 /**
+ * THE RECEIVABLES PICTURE, DE-DUPLICATED, IN ONE PLACE.
+ *
+ * Returns the unpaid invoices and the unpaid completed jobs with the overlap
+ * between them already removed, plus a count and a total across both. Every
+ * surface that wants to say "you are waiting on N payments worth $X" reads
+ * this, so none of them can quietly mean something different by it.
+ *
+ * WHY IT IS A FUNCTION NOW. The netting used to live inline in the alerts
+ * card renderer. The Wrapping Up section in the rows view ran the same two
+ * scans WITHOUT it and showed one $9,500 receivable twice, reading as
+ * $19,000 with two competing "clear this" buttons; that is part of why
+ * Wrapping Up was deleted on 2026-09-19 rather than fixed. Anything that
+ * wants the figure again has to be able to get it right by default.
+ *
+ * The job-level list exists because the free build has no invoices and would
+ * otherwise show a balance forever with no way to clear it. Whether a debt
+ * already appears as an invoice is a property of the DATA, not of the
+ * licence, so there is no tier gate here: the overlap is removed per job.
+ *
+ * Invoice amounts are stored in CENTS and job balances in dollars. The
+ * conversion happens here, once, rather than at each call site, because
+ * getting it wrong is a hundredfold error in a figure about money.
+ *
+ * @return array{invoices:array,jobs:array,count:int,total:float}
+ */
+function paintops_receivables_snapshot(): array {
+    $out = ['invoices' => [], 'jobs' => [], 'count' => 0, 'total' => 0.0];
+
+    if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+        return $out;
+    }
+
+    $invoices = paintops_get_unpaid_invoices();
+    $jobs     = paintops_get_unpaid_completed_jobs();
+
+    if ($jobs && $invoices) {
+        $invoiced = [];
+        foreach ($invoices as $ui) {
+            $invoiced[(int) $ui->job_id] = true;
+        }
+        $jobs = array_values(array_filter($jobs, static function ($uj) use ($invoiced) {
+            return empty($invoiced[(int) $uj->id]);
+        }));
+    }
+
+    $total = 0.0;
+    foreach ($invoices as $inv) {
+        $total += (float) ((int) ($inv->outstanding_cents ?? $inv->amount_cents)) / 100;
+    }
+    foreach ($jobs as $j) {
+        $total += (float) ($j->po_balance ?? 0);
+    }
+
+    $out['invoices'] = $invoices;
+    $out['jobs']     = $jobs;
+    $out['count']    = count($invoices) + count($jobs);
+    $out['total']    = $total;
+
+    return $out;
+}
+
+/**
  * Completed Jobs (jobType 2, completed) that still have money outstanding,
  * per the same canonical summary the board cards and the job-view balance
  * badge use. Free tier's home for collecting: each row renders with a
@@ -320,7 +396,6 @@ function paintops_render_dashboard_alerts(): string {
     // same as Profits and a job's own Financials box.
     $can_view_financials = function_exists('paintops_user_can_view_financials') && paintops_user_can_view_financials();
     $missing_expenses = $can_view_financials ? paintops_get_jobs_missing_expenses() : [];
-    $unpaid_invoices = $can_view_financials ? paintops_get_unpaid_invoices() : [];
     // The job-level list exists because free has no invoices and would
     // otherwise show a balance forever with no way to clear it. Whether a
     // debt already appears above is a property of the DATA, not of the
@@ -330,14 +405,13 @@ function paintops_render_dashboard_alerts(): string {
     // audit). So the tier gate is gone and the overlap is removed per
     // job instead.
     $is_free = !function_exists('paintops_pro_active') || !paintops_pro_active();
-    $unpaid_jobs = $can_view_financials ? paintops_get_unpaid_completed_jobs() : [];
-    if ($unpaid_jobs && $unpaid_invoices) {
-        $po_invoiced_jobs = [];
-        foreach ($unpaid_invoices as $ui) { $po_invoiced_jobs[(int) $ui->job_id] = true; }
-        $unpaid_jobs = array_values(array_filter($unpaid_jobs, static function ($uj) use ($po_invoiced_jobs) {
-            return empty($po_invoiced_jobs[(int) $uj->id]);
-        }));
-    }
+    // Both lists, already netted against each other, from the one function
+    // that knows how. The netting used to be written out here; it moved into
+    // paintops_receivables_snapshot() so the rows view can show the same
+    // figure without a second copy of the rule drifting away from this one.
+    $po_recv         = paintops_receivables_snapshot();
+    $unpaid_invoices = $po_recv['invoices'];
+    $unpaid_jobs     = $po_recv['jobs'];
 
     if (empty($stale_quotes) && empty($missing_expenses) && empty($unpaid_invoices) && empty($unpaid_jobs) && $paid_notice === '' && $archive_notice === '') {
         return '';

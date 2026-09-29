@@ -430,6 +430,23 @@ function paintops_render_settings_page(): void {
         paintops_render_privacy_settings_section();
     }
 
+    // Import Customers (FREE). Lives in includes/import-screen.php. Under
+    // Settings rather than under Business because business.php is wholly
+    // premium-only: Freemius strips that page from the free build, and a
+    // free feature behind a Pro page is a feature nobody it was built for
+    // can reach.
+    if (function_exists('paintops_render_import_settings_section')) {
+        paintops_render_import_settings_section();
+    }
+
+    // Import Jobs and Quotes (FREE). Lives in
+    // includes/import-requests-screen.php. Directly after the customer
+    // importer, because the order on the page is the order the painter should
+    // do them in: customers first, then the jobs that attach to them.
+    if (function_exists('paintops_render_import_requests_section')) {
+        paintops_render_import_requests_section();
+    }
+
     // Quote Request Form and Leads (Pro, 1.2.059). Lives in
     // includes/lead-capture.php. The function exists in both builds and
     // returns without drawing anything when the site is not Pro, so the

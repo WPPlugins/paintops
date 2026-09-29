@@ -422,7 +422,7 @@ function paintops_echo_before_after_compare_script(): void {
         <div style="max-width:700px;margin:0 auto;padding:20px 16px;">
             <div class="pp-compare-stage" style="position:relative;width:100%;overflow:hidden;border-radius:6px;background:#111;">
                 <img class="pp-compare-before" alt="Before" style="display:block;width:100%;height:auto;">
-                <img class="pp-compare-after" alt="After" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 50% 0 0);">
+                <img class="pp-compare-after" alt="After" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);">
                 <div class="pp-compare-divider" style="position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;pointer-events:none;"></div>
             </div>
 

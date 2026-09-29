@@ -285,40 +285,22 @@ function paintops_job_action_items(object $row): array {
     // Quick row stays the few field-constant actions; Manage Financials moved
     // into More Actions to de-clutter, and Log Vehicle Expense sits above the
     // quote link.
+    // THIS ARRAY'S ORDER IS THE MENU'S ORDER, everywhere. Every renderer
+    // preserves it and none of them re-sort, so moving an entry here is how
+    // the menu is reordered on all four surfaces at once.
+    //
+    // Order set by Mike, 2026-09-29: Edit, Job Pulse, Job Financials, Hours,
+    // Add Expense, Notes & Photos, quote, Invoices, Color Visualizer,
+    // Callback/Punchlist, Directions, Message History, Call, Text.
+    //
+    // ADD EXPENSE WAS NOT IN THE LIST HE GAVE and is kept deliberately rather
+    // than dropped: it is a field action a painter reaches for at the
+    // merchant's counter. Placed with Hours because both are "log what this
+    // job cost me". Say the word and it moves.
     return [
         [
-            'key' => 'directions', 'icon' => 'dashicons-location-alt', 'label' => 'Directions',
-            'url' => $map_url, 'target_blank' => true, 'show' => true,
-            'provider' => $dir_provider, 'directions_menu' => $dir_menu,
-        ],
-        [
-            'key' => 'expense', 'icon' => 'dashicons-media-spreadsheet', 'label' => 'Add Expense',
-            'url' => paintops_admin_url(['jobAddReceipt' => $job_id]), 'show' => $can_add_expense,
-        ],
-        [
-            'key' => 'photos', 'icon' => 'dashicons-format-status', 'label' => 'Notes & Photos',
-            'url' => paintops_admin_url(['jobPhotos' => $job_id]), 'show' => $can_add_photos,
-        ],
-        [
-            // "Invoices", directly ABOVE Job Financials (Mike 2026-09-13).
-            // There is no standalone invoices route: the invoices box is
-            // rendered INSIDE the Job Financials page by
-            // paintops_render_job_invoices_box(), in a container with
-            // id="paintops-invoices", so this links to that page and anchors
-            // straight to the box. Same target the financials page's own
-            // "unpaid invoice" links already use, so there is one way in.
-            // Gated exactly like Job Financials below it and never more
-            // loosely: it lands ON that page, so it must never appear where
-            // Financials itself does not.
-            'key' => 'invoices', 'icon' => 'dashicons-media-text', 'label' => 'Invoices',
-            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
-            // fin=invoices opens the (collapsed) Invoices accordion on that
-            // page server-side; the fragment still scrolls to it.
-            'url' => paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'invoices']) . '#paintops-invoices',
-            'show' => $can_view_financials
-                && function_exists('paintops_pro_code_present')
-                && function_exists('paintops_user_can_manage_invoices')
-                && paintops_user_can_manage_invoices(),
+            'key' => 'edit', 'icon' => 'dashicons-edit', 'label' => $editLabel,
+            'url' => paintops_admin_url(['editEid' => $job_id]), 'show' => $is_staff,
         ],
         [
             // "Job Pulse", directly above Job Financials because it is the
@@ -343,8 +325,52 @@ function paintops_job_action_items(object $row): array {
             'url' => paintops_admin_url(['jobFinancials' => $job_id]), 'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
         ],
         [
+            // "Hours", directly under Job Financials, because it opens a
+            // drawer on that same page rather than a page of its own
+            // (Mike 2026-09-29). ?fin=hours opens the collapsed accordion
+            // server-side and the fragment scrolls to it, the same pattern
+            // Invoices below already uses.
+            //
+            // Gated exactly like Job Financials and never more loosely: it
+            // lands ON that page, so it must never appear where Financials
+            // itself does not.
+            'key' => 'hours', 'icon' => 'dashicons-clock', 'label' => 'Hours',
+            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
+            'url' => paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'hours']) . '#paintops-hours',
+            'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
+        ],
+        [
+            'key' => 'expense', 'icon' => 'dashicons-media-spreadsheet', 'label' => 'Add Expense',
+            'url' => paintops_admin_url(['jobAddReceipt' => $job_id]), 'show' => $can_add_expense,
+        ],
+        [
+            'key' => 'photos', 'icon' => 'dashicons-format-status', 'label' => 'Notes & Photos',
+            'url' => paintops_admin_url(['jobPhotos' => $job_id]), 'show' => $can_add_photos,
+        ],
+        [
             'key' => 'quote', 'icon' => 'dashicons-media-document', 'label' => $quoteLabel,
             'url' => $quoteUrl, 'show' => $quoteShow,
+        ],
+        [
+            // "Invoices", directly ABOVE Job Financials (Mike 2026-09-13).
+            // There is no standalone invoices route: the invoices box is
+            // rendered INSIDE the Job Financials page by
+            // paintops_render_job_invoices_box(), in a container with
+            // id="paintops-invoices", so this links to that page and anchors
+            // straight to the box. Same target the financials page's own
+            // "unpaid invoice" links already use, so there is one way in.
+            // Gated exactly like Job Financials below it and never more
+            // loosely: it lands ON that page, so it must never appear where
+            // Financials itself does not.
+            'key' => 'invoices', 'icon' => 'dashicons-media-text', 'label' => 'Invoices',
+            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
+            // fin=invoices opens the (collapsed) Invoices accordion on that
+            // page server-side; the fragment still scrolls to it.
+            'url' => paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'invoices']) . '#paintops-invoices',
+            'show' => $can_view_financials
+                && function_exists('paintops_pro_code_present')
+                && function_exists('paintops_user_can_manage_invoices')
+                && paintops_user_can_manage_invoices(),
         ],
         [
             // Under the quote on purpose: the render is a sales document that
@@ -361,12 +387,13 @@ function paintops_job_action_items(object $row): array {
             'url' => paintops_admin_url(['visualizer' => 1, 'job' => $job_id]), 'show' => $is_staff,
         ],
         [
-            'key' => 'edit', 'icon' => 'dashicons-edit', 'label' => $editLabel,
-            'url' => paintops_admin_url(['editEid' => $job_id]), 'show' => $is_staff,
-        ],
-        [
             'key' => 'callback', 'icon' => 'dashicons-calendar-alt', 'label' => 'Add Callback / Punchlist',
             'url' => paintops_admin_url(['scheduleFollowUp' => $job_id]), 'show' => $is_staff,
+        ],
+        [
+            'key' => 'directions', 'icon' => 'dashicons-location-alt', 'label' => 'Directions',
+            'url' => $map_url, 'target_blank' => true, 'show' => true,
+            'provider' => $dir_provider, 'directions_menu' => $dir_menu,
         ],
         [
             // DECLARED HERE, directly above Call and Text, because the menu
@@ -397,6 +424,59 @@ function paintops_job_action_items(object $row): array {
             'comm' => 'text', 'comm_recipient' => $customerPhoneDigits,
         ],
     ];
+}
+
+/**
+ * Every action key, in menu order, taken from the master array itself.
+ *
+ * WHY THIS EXISTS. The flat menus each carried their own hardcoded copy of
+ * the same key list: one in paintops_render_job_actions_menu() and another in
+ * paintops_render_jobs_row_actions() in job-rows.php. Adding an action meant
+ * remembering both, and forgetting one meant an action that existed on the
+ * board and not in the rows view with nothing to say so. Deriving the list
+ * means a new entry in paintops_job_action_items() shows up in every flat menu
+ * the moment it is added (Mike 2026-09-29: "so all get updated together").
+ * That is also why no count of the keys is written down here: it went stale
+ * the first time an action was added.
+ *
+ * THE THREE RENDERERS AND EVERY SURFACE THEY FEED. Adding an action means
+ * touching paintops_job_action_items() and nothing else, but when you are
+ * checking a change by eye, this is the full list of places to look:
+ *
+ *   paintops_render_jobs_row_actions()  job-rows.php
+ *       Jobs page in ROW view (Active, Upcoming, Quotes Out)
+ *       Needs Your Attention, via dashboard-alerts.php
+ *   paintops_render_job_actions_menu()  this file, the gear dropdown
+ *       Jobs page in BOARD view, via paintops_render_job_pipeline()
+ *           in job-pipeline.php, which is also ?pipeline=1
+ *       Job search, ?jobSearch=1, in manage-jobs.php
+ *       Profit per Hour rankings, ?jobRanks=1
+ *   paintops_render_job_actions_bar()   this file, the job view bar
+ *       ?viewEid=x and EVERY job sub-page: Financials, Pulse, Photos,
+ *       Add Expense, Edit, Quote, Communications, Callback
+ *
+ * NOT ONE OF THESE: leads-screen.php builds its own list. A lead is not a
+ * job and its actions are genuinely different, but it copies this markup,
+ * so a lead's menu and a job's menu look identical on screen. That has
+ * already fooled one browser test into clicking the wrong toggle.
+ *
+ * The Job View page's own bar is the one deliberate exception: it splits the
+ * same list into an always-visible quick row and a More Actions panel, so it
+ * names the few inline keys and takes everything else, which is still one
+ * decision rather than a second list to maintain.
+ *
+ * @param string[] $except Keys to leave out.
+ * @return string[]
+ */
+function paintops_job_action_keys(object $row, array $except = []): array {
+    $keys = [];
+    foreach (paintops_job_action_items($row) as $item) {
+        if (!in_array($item['key'], $except, true)) {
+            $keys[] = $item['key'];
+        }
+    }
+
+    return $keys;
 }
 
 /**
@@ -479,9 +559,13 @@ function paintops_build_job_actions_group(object $row, array $only_keys, string 
     }
 
     ob_start();
+    // The label does not change to "Hide ..." when open (Mike 2026-09-29):
+    // the longer text wrapped to two lines on the tile and every sibling
+    // tile grew to match. The open state is carried by the chevron and
+    // aria-expanded; po-toggles.js only swaps text when the two differ.
     ?>
     <?php paintops_enqueue_script('po-toggles'); ?>
-    <button type="button" class="pv-more-toggle<?php echo $active_inside ? ' po-act-active' : ''; ?>" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr('Hide ' . $menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>" aria-expanded="false" aria-controls="<?php echo esc_attr($dom_id); ?>"><?php echo wp_kses(paintops_action_icon('more'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></button>
+    <button type="button" class="pv-more-toggle<?php echo $active_inside ? ' po-act-active' : ''; ?>" data-po-toggle="<?php echo esc_attr($dom_id); ?>" data-open-label="<?php echo esc_attr($menu_label); ?>" data-closed-label="<?php echo esc_attr($menu_label); ?>" aria-expanded="false" aria-controls="<?php echo esc_attr($dom_id); ?>"><?php echo wp_kses(paintops_action_icon('more'), paintops_kses_allowed_html(), paintops_kses_protocols()); ?><span class="po-toggle-label"><?php echo esc_html($menu_label); ?></span> <span class="pv-more-chevron">&#9662;</span></button>
     <?php
     $toggle = ob_get_clean();
 
@@ -540,14 +624,16 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
         . esc_html('View ' . $record_label)
         . '</a>';
 
-    $quick = paintops_render_job_actions_inline($row, ['directions', 'expense', 'photos'], $active_key);
+    // The few actions that stay on the surface, reached for constantly.
+    $quick_keys = ['directions', 'expense', 'photos'];
+    $quick = paintops_render_job_actions_inline($row, $quick_keys, $active_key);
     $group = paintops_build_job_actions_group(
         $row,
-        // 'comms' sits directly above 'call' and 'text' on purpose (Mike
-        // 2026-09-17): reading the history and making contact are the same
-        // errand, so they belong as one group rather than with the money
-        // and scheduling items above them.
-        ['quote', 'visualizer', 'edit', 'callback', 'invoices', 'pulse', 'financials', 'comms', 'call', 'text'],
+        // EVERYTHING ELSE, derived. This used to be a second hardcoded list,
+        // so an action added to the master array appeared on the board and
+        // the rows view but not here, silently. Taking the complement means
+        // the only decision left is which few stay inline above.
+        paintops_job_action_keys($row, $quick_keys),
         'pv-actions-more-' . $job_id,
         'More Actions',
         $active_key,
@@ -585,8 +671,8 @@ function paintops_render_job_actions_bar(object $row, string $active_key = ''): 
  * rather than two separate submenus.
  */
 function paintops_render_job_actions_menu(object $row, string $dom_id): string {
-    $all_keys = ['directions', 'invoices', 'pulse', 'financials', 'expense', 'photos', 'quote', 'visualizer', 'edit', 'callback', 'comms', 'call', 'text'];
-    $group = paintops_build_job_actions_group($row, $all_keys, $dom_id, 'Actions');
+    // Everything, derived. See paintops_job_action_keys().
+    $group = paintops_build_job_actions_group($row, paintops_job_action_keys($row), $dom_id, 'Actions');
 
     if ($group['toggle'] === '') {
         return '';
@@ -1482,7 +1568,16 @@ function paintops_render_worker_home(int $user_id): string {
     foreach ((array) $rows as $row) {
         $y = (int) $row->startYear; $m = (int) $row->startMonth; $d = (int) $row->startDay;
         $key = ($y > 0 && $m > 0 && $d > 0) ? ($y * 10000 + $m * 100 + $d) : 0;
-        if ($key === $todayKey) {
+        // A JOB spans max(reqDays, 1) days (same rule as the calendar and the
+        // feed). Day 2 of a 4-day job is Today, not "Needs attention"
+        // (2026-09-29 audit, P2: the home page said something was wrong on
+        // every job past its first day).
+        $endKey = $key;
+        if ($key > 0 && (int) $row->jobType === 2) {
+            $span = max(1, (int) ($row->reqDays ?? 1));
+            $endKey = (int) date('Ymd', strtotime(sprintf('%04d-%02d-%02d', $y, $m, $d) . ' +' . ($span - 1) . ' days'));
+        }
+        if ($key === $todayKey || ($key > 0 && $key < $todayKey && $endKey >= $todayKey)) {
             $today[] = $row;
         } elseif ($key > $todayKey) {
             $upcoming[] = $row;

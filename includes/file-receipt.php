@@ -182,7 +182,7 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
                 $bx_file = $stored['file'];
             }
         }
-        $wpdb->insert( paintops_table( 'business_expenses' ), [
+        $bx_ok = $wpdb->insert( paintops_table( 'business_expenses' ), [
             'expense_date'          => $bx_date,
             'category'              => ( $bx_cat !== '' ? $bx_cat : 'Other' ),
             'vendor'                => $bx_vendor,
@@ -205,7 +205,14 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
             '%d',
             '%s'
         ] );
-        $fr_notice = '<div class="paintops-notice is-success">Business expense saved.' . (( !empty( $fr_receipt_err ) ? ' <span style="color:#b00;">Receipt not attached: ' . esc_html( $fr_receipt_err ) . '</span>' : '' )) . '</div>';
+        // A failed insert used to print success anyway (2026-09-29 audit):
+        // the table was missing on fresh installs and every entry vanished
+        // behind a green notice. Say so, with the database's own reason.
+        if ( !$bx_ok ) {
+            $fr_notice = '<div class="paintops-notice is-error">That expense could not be saved: ' . esc_html( ( $wpdb->last_error ?: 'unknown database error' ) ) . '. If this keeps happening, deactivate and reactivate PaintClarity to rebuild its tables.</div>';
+        } else {
+            $fr_notice = '<div class="paintops-notice is-success">Business expense saved.' . (( !empty( $fr_receipt_err ) ? ' <span style="color:#b00;">Receipt not attached: ' . esc_html( $fr_receipt_err ) . '</span>' : '' )) . '</div>';
+        }
     } else {
         $fr_notice = '<div class="paintops-notice is-error">Enter an amount greater than 0.</div>';
     }

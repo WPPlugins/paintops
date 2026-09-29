@@ -21,7 +21,7 @@
 if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
-if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_can_view_financials() ) {
+if ( !function_exists( 'paintops_user_can_manage' ) || !paintops_user_can_manage() || !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_can_view_financials() ) {
     echo '<div class="cs-financial-box"><p>You do not have permission to view the Business page.</p></div>';
     return;
 }

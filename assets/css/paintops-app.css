@@ -423,6 +423,15 @@
  * and read as a failure, or borrow none and read as loose bold text.
  * The amber matches the alert panels already used on the Business page. */
 .paintops-notice.is-warning { background: #fdf8ef; color: #8a6218; border-color: #e3c27e; }
+/* THE FOURTH VARIANT, added 2026-09-28 with the request importer, for the
+ * same reason the third one was added: a standing statement of fact that the
+ * reader should not skip, but which is not a success, not a failure, and not
+ * a warning either. "Everything comes in as a request, never as a won job" is
+ * reassurance; in amber it reads as a problem, in green as something that just
+ * happened, and with no variant at all it reads as loose bold text, which is
+ * exactly what the note above this line warned about. Neutral blue, taken from
+ * --po-heading so it belongs to the same palette as every screen title. */
+.paintops-notice.is-info    { background: #eef3fb; color: #2f5aae; border-color: #c4d4ee; }
 @keyframes paintops-notice-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
 
 /* Standardized screen title (2026-07-19): every app screen renders its
@@ -698,9 +707,11 @@ body .po-page-head {
  * disabled one. Emphasis is inverted by a tint and carried properly by
  * type and a rule, so: every tile is now a flat white panel with its label
  * as an eyebrow and its figure left-aligned (centered numbers cannot be
- * scanned down a row), and the primary is marked with a 2px accent rule
- * across its top. Drawn as an inset shadow rather than a border so the
- * marked tile stays exactly the same height as the others. */
+ * scanned down a row). The primary tile used to carry a 2px accent rule
+ * across its top; Mike asked for it to go (2026-09-29, "not to style
+ * contents with the shadow box"), so every tile is the same plain
+ * hairline card and the primary figure is carried by its position and
+ * its positive/negative color alone. */
 .cs-fin-stat {
   border: 1px solid var(--po-card-border, #e6e6e6);
   border-radius: var(--po-radius-xs, 4px);
@@ -729,11 +740,6 @@ body .po-page-head {
   letter-spacing: -.01em;
   color: var(--po-heading, #293241);
   font-variant-numeric: tabular-nums;
-}
-
-.cs-fin-stat.cs-fin-primary {
-  border-color: var(--po-accent-line, rgba(70,130,180,0.3));
-  box-shadow: inset 0 2px 0 var(--po-accent, #3D5A80);
 }
 
 /* Request Performance card on the Jobs home (Mike 2026-09-15: "the content
@@ -1342,6 +1348,12 @@ details.cs-fin-acc > summary .cs-fin-acc-meta {
 .cs-fin-acc-meta .pos { color: var(--po-positive, #1e7e34); font-weight: 600; }
 .cs-fin-acc-meta .neg { color: var(--po-negative, #c0392b); font-weight: 600; }
 .cs-fin-acc-meta .warn { color: #8a6d3b; font-weight: 600; }
+/* Overpaid (2026-09-28). Its own color because it is its own state: not the
+ * green of money collected and not the red of money missing, but money in
+ * hand that has not been accounted for yet. Same amber the accordion meta
+ * already uses for a warning, so the status line and the section header
+ * beside it agree. */
+.cs-fin-warn { color: #8a6d3b; }
 details.cs-fin-acc > .cs-fin-acc-body { padding: 2px 18px 18px; }
 /* Sections that render their own .cs-financial-box inside an accordion
  * (Invoices, Expenses) shed the inner card chrome so it doesn't double. */
@@ -2295,10 +2307,21 @@ input[type="checkbox"] {
  *
  * WIDE: the wrapper becomes the containing block and the menu hangs from
  * its own tile's right edge, which is the whole point of the fix. */
-.pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions.show {
+/* POSITIONED IN BOTH STATES, not only when open (Mike 2026-09-29: "the more
+ * actions menu on the view job page jumps when clicked").
+ *
+ * This geometry used to hang off .show, so a CLOSED panel was still in normal
+ * flow: .hidden-box only sets max-height:0 and overflow:hidden, which hides
+ * the CONTENT but leaves the box's own border and its 20px margin-bottom
+ * taking up room. Measured on the job view, the actions bar was 123px tall
+ * closed and 101px open, so the whole page below it jumped up 22px on the
+ * first click and back down on the second. Taking it out of flow in both
+ * states means opening the menu changes nothing but the menu. */
+.pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions {
   position: absolute;
   top: 100%;
   margin-top: 6px;
+  margin-bottom: 0;
   left: 0;
   right: auto;
   width: 300px;
@@ -2310,7 +2333,7 @@ input[type="checkbox"] {
   .pv-quick-actions-tiles > .pv-more-wrap {
     position: relative;
   }
-  .pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions.show {
+  .pv-quick-actions-tiles > .pv-more-wrap > .pv-more-actions {
     left: auto;
     right: 0;
     width: 280px;

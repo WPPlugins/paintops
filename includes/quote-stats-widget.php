@@ -43,7 +43,27 @@ function paintops_get_quote_stats(): array {
     $this_year = (int) current_time('Y');
     $last_year = $this_year - 1;
 
-    $total_quoted_jobs = (int) $wpdb->get_var( $wpdb->prepare("SELECT COUNT(DISTINCT jobID) FROM %i", $estimates_table) );
+    // exclude_from_reports IS HONORED HERE, as every money total in the app
+    // already does (see paintops_customer_lifetime_value(), fixed the same way
+    // on 2026-09-16). This card was the last place still counting a row the
+    // owner had explicitly flagged as not theirs to count.
+    //
+    // It also stops the request importer from wrecking this number. An
+    // importer bringing 300 historical quotes across adds 300 to this
+    // denominator and nothing to the numerator, and a painter with a healthy
+    // 45% rate would open PaintClarity after importing and see single digits.
+    // Nothing would be wrong with the import; the number would simply be
+    // answering a different question than the one on the label.
+    //
+    // COALESCE, not a plain comparison: with a LEFT JOIN the flag is NULL for
+    // an estimate whose job row is missing, and NULL != 1 is NULL, which would
+    // silently drop those orphans from a count that includes them today.
+    $jobs_table = paintops_table('jobs');
+    $total_quoted_jobs = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(DISTINCT e.jobID)
+           FROM %i e
+           LEFT JOIN %i j ON j.id = e.jobID
+          WHERE COALESCE(j.exclude_from_reports, 0) != 1", $estimates_table, $jobs_table) );
     // A request counts as accepted when its document was accepted online
     // OR the record was won into a real Job (jobType 2), a phone-call or
     // handshake win never touches the online Accept button but is still a
@@ -51,11 +71,11 @@ function paintops_get_quote_stats(): array {
     // 0% acceptance). The win actions now also stamp the estimate row
     // (paintops_mark_estimate_accepted_on_win), the join keeps history
     // from before that stamping honest.
-    $jobs_table = paintops_table('jobs');
     $accepted_jobs = (int) $wpdb->get_var( $wpdb->prepare("SELECT COUNT(DISTINCT e.jobID)
          FROM %i e
          LEFT JOIN %i j ON j.id = e.jobID
-         WHERE e.accepted = 1 OR j.jobType = 2", $estimates_table, $jobs_table) );
+         WHERE (e.accepted = 1 OR j.jobType = 2)
+           AND COALESCE(j.exclude_from_reports, 0) != 1", $estimates_table, $jobs_table) );
     $acceptance_rate = $total_quoted_jobs > 0 ? round(($accepted_jobs / $total_quoted_jobs) * 100, 1) : null;
 
     // Full per-year breakdown (one row per year the business has quoted in),
@@ -89,6 +109,7 @@ function paintops_get_quote_stats(): array {
                     MAX(CASE WHEN e.accepted = 1 OR j.jobType = 2 THEN 1 ELSE 0 END) AS won
                FROM %i e
                LEFT JOIN %i j ON j.id = e.jobID
+              WHERE COALESCE(j.exclude_from_reports, 0) != 1
               GROUP BY e.jobID, j.startYear
          ) per_job
          WHERE per_job.yr > 0

@@ -1,0 +1,100 @@
+/* PaintClarity AI Visualizer and the shared Visualizer tab strip. Free
+ * stylesheet: the tab strip and the teaser render on free sites too. Every
+ * color reads a --po-* variable with the Classic fallback, same as the app. */
+
+.po-vis-tabs { display: flex; gap: 6px; margin: 0 0 14px; border-bottom: 1px solid var(--po-border, #d9dde2); }
+.po-vis-tab { padding: 9px 16px; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; color: var(--po-text-muted, #666); text-decoration: none; font-weight: 600; margin-bottom: -1px; }
+.po-vis-tab:hover { color: var(--po-text, #222); }
+.po-vis-tab.is-active { color: var(--po-text, #222); background: var(--po-card-bg, #fff); border-color: var(--po-border, #d9dde2); border-bottom-color: var(--po-card-bg, #fff); }
+.po-vis-pro-sup { font-size: 10px; color: var(--po-accent, #4682B4); vertical-align: super; }
+.po-vis-teaser-note { color: var(--po-text-muted, #666); }
+
+.po-aiv-setup { border: 1px solid var(--po-border, #d9dde2); background: var(--po-card-bg, #fff); border-radius: 10px; padding: 18px 20px; max-width: 760px; }
+.po-aiv-setup h3 { margin-top: 0; }
+.po-aiv-setup ol { padding-left: 20px; }
+
+.po-aiv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+@media (max-width: 900px) { .po-aiv-grid { grid-template-columns: minmax(0, 1fr); } }
+.po-aiv-col { min-width: 0; }
+.po-aiv-lab { display: block; font-size: 12px; color: var(--po-text-muted, #666); margin: 6px 0; }
+
+.po-aiv-drop { position: relative; min-height: 220px; border: 2px dashed var(--po-border, #c9ced4); border-radius: 10px; background: var(--po-panel-bg, #f7f8fa); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+.po-aiv-drop:not(.is-empty) { cursor: default; border-style: solid; }
+.po-aiv-drop.is-over { border-color: var(--po-accent, #4682B4); }
+.po-aiv-drop img { display: block; max-width: 100%; max-height: 520px; margin: 0 auto; }
+.po-aiv-drop-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px; text-align: center; color: var(--po-text-muted, #666); }
+.po-aiv-drop:not(.is-empty) .po-aiv-drop-empty { display: none; }
+.po-aiv-drop-empty .dashicons { font-size: 34px; width: 34px; height: 34px; }
+.po-aiv-drop-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.po-aiv-drop-hint { font-size: 12px; }
+@media (hover: hover) and (pointer: fine) { .po-aiv-camera { display: none; } }
+.po-aiv-photo-bar { margin: 8px 0 0; }
+.po-aiv-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.po-aiv-thumb { width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; cursor: pointer; }
+.po-aiv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.po-aiv-thumb.is-on { border-color: var(--po-accent, #4682B4); }
+
+.po-aiv-slots { display: flex; flex-direction: column; gap: 8px; }
+.po-aiv-slot { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px; gap: 10px; align-items: center; border: 1px solid var(--po-border, #d9dde2); border-radius: 8px; padding: 8px; background: var(--po-card-bg, #fff); }
+.po-aiv-swatch { width: 44px; height: 44px; border-radius: 6px; border: 1px solid var(--po-border, #c9ced4); cursor: pointer; background-image: linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%), linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%); background-size: 12px 12px; background-position: 0 0, 6px 6px; }
+.po-aiv-slot-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.po-aiv-slot-label-text { font-weight: 600; font-size: 13px; }
+.po-aiv-slot-label { font-weight: 600; font-size: 13px; padding: 4px 6px; }
+.po-aiv-slot-pick { text-align: left; background: none; border: none; padding: 0; cursor: pointer; color: var(--po-text-muted, #666); font-size: 13px; }
+.po-aiv-slot-pick strong { display: block; color: var(--po-text, #222); }
+.po-aiv-slot-rm { background: none; border: none; font-size: 20px; line-height: 1; color: var(--po-text-muted, #999); cursor: pointer; width: 36px; height: 36px; padding: 0; margin-right: 4px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; }
+.po-aiv-slot-rm:focus-visible { outline: 2px solid var(--po-accent, #3D5A80); outline-offset: 1px; }
+.po-aiv-slot-rm:hover { color: var(--po-danger, #b00); }
+.po-aiv-addslot { margin-top: 8px; }
+
+#poAivNotes { width: 100%; box-sizing: border-box; resize: vertical; }
+.po-aiv-hint { margin-top: 6px; font-size: 12px; }
+.po-aiv-hint-chip { display: inline-flex; align-items: center; gap: 5px; margin: 2px 6px 2px 0; }
+.po-aiv-hint-chip i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--po-border, #c9ced4); display: inline-block; }
+.po-aiv-hint-chip b { font-weight: 500; }
+
+.po-aiv-actions { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+.po-aiv-render { min-width: 140px; }
+.po-aiv-usage { font-size: 12px; color: var(--po-text-muted, #666); }
+.po-aiv-status { margin-top: 8px; min-height: 1.4em; font-size: 13px; }
+.po-aiv-status.is-err { color: var(--po-danger, #b00); }
+.po-aiv-status.is-ok { color: var(--po-success, #2a6f2a); }
+.po-aiv-status.is-busy::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid var(--po-accent, #4682B4); border-right-color: transparent; border-radius: 50%; animation: po-aiv-spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes po-aiv-spin { to { transform: rotate(360deg); } }
+.po-aiv-link { margin-left: 6px; }
+
+.po-aiv-result { min-height: 220px; border: 1px solid var(--po-border, #d9dde2); border-radius: 10px; background: var(--po-panel-bg, #f7f8fa); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.po-aiv-result img { display: block; max-width: 100%; max-height: 640px; }
+.po-aiv-result-empty { padding: 26px; text-align: center; color: var(--po-text-muted, #666); }
+.po-aiv-result:not(.is-empty) .po-aiv-result-empty { display: none; }
+.po-aiv-result-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.po-aiv-disclaimer { font-size: 11px; color: var(--po-text-muted, #777); margin-top: 12px; }
+.is-busy .po-aiv-result { opacity: 0.6; }
+
+.po-aiv-picker { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.po-aiv-picker-panel { background: var(--po-card-bg, #fff); color: var(--po-text, #222); border-radius: 12px; width: min(960px, 100%); max-height: 90vh; display: flex; flex-direction: column; padding: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+.po-aiv-picker-head { display: flex; align-items: center; justify-content: space-between; }
+.po-aiv-picker-head h3 { margin: 0; }
+.po-aiv-picker-close { background: none; border: none; font-size: 26px; line-height: 1; cursor: pointer; color: var(--po-text-muted, #666); }
+.po-aiv-picker-brands { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.po-aiv-chip { border: 1px solid var(--po-border, #c9ced4); background: none; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13px; color: inherit; }
+.po-aiv-chip.is-on { background: var(--po-accent, #4682B4); border-color: var(--po-accent, #4682B4); color: #fff; }
+#poAivSearch { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+.po-aiv-picker-grid { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; min-height: 160px; flex: 1; }
+.po-aiv-cell { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border: 1px solid var(--po-border, #e3e6ea); border-radius: 8px; background: var(--po-card-bg, #fff); cursor: pointer; text-align: left; color: inherit; }
+.po-aiv-cell:hover { border-color: var(--po-accent, #4682B4); }
+.po-aiv-cell-sw { height: 56px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.08); }
+.po-aiv-cell-n { font-weight: 600; font-size: 13px; }
+.po-aiv-cell-c { font-size: 11px; color: var(--po-text-muted, #666); }
+.po-aiv-grid-note { grid-column: 1 / -1; color: var(--po-text-muted, #666); padding: 20px; text-align: center; }
+.po-aiv-picker-custom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--po-border, #e3e6ea); }
+.po-aiv-picker-custom .po-aiv-lab { margin: 0; }
+body.po-aiv-modal-open { overflow: hidden; }
+
+@media print { .po-vis-tabs, .po-aiv-picker { display: none !important; } }
+
+/* hidden= must win over the display rules above. An author display:flex on
+ * the picker or the result bar beats the UA sheet's [hidden], which left an
+ * invisible full-screen overlay eating every click (caught by the browser
+ * suite on the first run, 2026-09-29). */
+.po-aiv [hidden], .po-aiv-picker[hidden], .po-aiv-result-bar[hidden] { display: none !important; }

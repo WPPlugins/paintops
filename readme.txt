@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.059
+Stable tag: 1.2.063
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,7 +32,8 @@ It was built by a painter, for painters. The quote builder understands painting 
 * **A real app for your painters**: install-to-home-screen (PWA), a "My Jobs" home, one-tap directions (Google/Apple/Waze), per-job check-in/out that works offline and syncs, photo/receipt/note logging, a "My Hours" view of their own time and pay, and a "Mark Job Complete" button that notifies the office. Workers see only what their permissions allow, never your numbers.
 * **Customers**: a directory with contact details, lifetime value, job history, and **multiple service addresses per customer**, built for landlords, realtors, property managers, and GCs whose one account means a dozen properties.
 * **Before/After photos** with camera alignment overlay and a compare slider.
-* **Color Visualizer**: load a photo of the house or the room, select the surface, and turn a color wheel until it is the color you are proposing. The wall changes color and keeps its own shading, grain and texture. Select by fill, by matching color, or by dragging a box over a big flat wall. Handles stucco, siding, brick, concrete block and interior drywall, takes the Sherwin-Williams or Benjamin Moore number alongside it, and prints or saves the render for the customer. Runs entirely in your browser: no photo is uploaded anywhere.
+* **Color Visualizer**: load a photo of the house or the room, select the surface, and turn a color wheel until it is the color you are proposing. The wall changes color and keeps its own shading, grain and texture. Select by fill, by matching color, or by dragging a box over a big flat wall. Handles stucco, siding, brick, concrete block and interior drywall, takes the Sherwin-Williams or Benjamin Moore number alongside it, and prints or saves the render for the customer. The Manual tab runs entirely in your browser: no photo is uploaded anywhere.
+* **AI Visualizer** (Pro): the other tab. Upload or take a photo, pick colors by brand and name from the Sherwin-Williams and Benjamin Moore books, add a note like "paint the stone wall too, in Alabaster", and get back a realistic repainted photo to show the customer. This tab sends the photo to OpenAI under your own API key (Settings > AI), billed to your OpenAI account at a few cents per render. Renders can be saved to the job's photos. Colors on screen are approximate; brand and color names are trademarks of their owners and PaintClarity is not affiliated with any paint manufacturer.
 * **Trade calculators, paint-color tracking, and resource links.**
 * **A choice of visual themes** (light, dark, industrial, and more) with a modern app-style navigation bar on desktop and phone.
 
@@ -128,6 +129,50 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.063 =
+* Fixed: on a site that installed PaintClarity fresh from 1.2.059 on, business expenses and vehicle trips were reported as saved and were not. Two of the plugin's tables were never created because a note inside their definition contained a semicolon. The tables are created on upgrade, and a save that fails now says so instead of showing a green notice.
+* Fixed: an invoice raised for the remaining balance was shown to the customer with the job's earlier payments subtracted a second time, so a $2,493 invoice after a $1,000 deposit read "Balance Due $1,493.00" and the online payment charged that. An invoice now remembers what had been paid when it was raised, and only money received after that reduces it. A second invoice on a job keeps its own amount after the first one is paid.
+* Fixed: editing a job and saving without touching the tax box could quietly move it to today's default rate when the rate it was stamped with had been changed or retired, which restated a quote that was already out. A stamped job keeps its rate unless you pick a different one; the form now shows a rate that is no longer offered and says so.
+* Fixed: a painter given "view financials" could open the Business page, the Checkup, the Expenses page, the year-end reports and any job's profit coversheet, including the hourly rates of the whole crew. That permission now covers the painter's own jobs only; the office pages and reports are for staff.
+* Fixed: a check-in or check-out saved on the phone while out of signal could be dropped without a word if the app had been open more than a day. Saved punches are now kept until they send, the app fetches a fresh key before sending, and it tells the painter when something is still waiting.
+* Fixed: when a customer signed a quote and the online deposit could not start, they were shown a technical error and the same form again while their signature and any add-on they ticked were already recorded. The acceptance is now completed the same way an offline acceptance is, the customer is thanked and told you will arrange the deposit, and your email says what went wrong on the Stripe side.
+* Fixed: the itemized quote a customer signs listed an accepted add-on twice, once at its price and once at your internal cost. The cost line stays in your own costing and never prints for the customer.
+* Invoices now state the tax included, the rate, and the amount before tax, matching the quote to the cent.
+* The public quote says how the deposit is paid when it is not collected online, and the deposit percentage prints as the tier you set (35%) rather than a recomputed 34.98%.
+* The invoice email only promises "pay online" when the page will have a Pay button, and it goes out from your company address like the quote does.
+* A customer opening, signing, or declining a quote, and a deposit paid online, now appear in the job's Message History.
+* Every customer-facing dead end (an expired quote, a link that no longer works, a decline) now shows your company name, phone and email.
+* Checkup's "Create invoice" link opens the job's Financials invoices, not "Invoice not found".
+* Creating a request no longer leaves the form filled in under the success message, which made a second click create a duplicate.
+* A painter's home screen lists a multi-day job under Today for every day it runs, not under Needs attention from day two.
+* Checking in on a job while still checked in on another now checks you out of the first one at that moment and says so, instead of paying both.
+* The before/after comparison slider had its labels the wrong way round; Before is on the left.
+* The mileage rate accepts half cents (the IRS rate for 2026 is 72.5 cents) and the settings text says which year is which.
+* Imported quotes that carry a tax figure now stamp the job with the rate that figure implies, so Financials and the quote agree.
+* New (Pro): AI Visualizer, a second tab on the Visualizer. Upload or take a photo, pick colors by brand and name from the Sherwin-Williams and Benjamin Moore books, add notes like "paint the stone wall too, in Alabaster", and get back a repainted photo to show the customer. Uses your own OpenAI key (Settings > AI, with a new image model, quality and monthly cap). Renders can be saved to the job's photos. The Manual tab is unchanged and still runs entirely in your browser.
+* The AI Visualizer answers the browser as soon as the render is handed to OpenAI and then checks back for the result, so a web host or proxy that cuts off long requests no longer ends a render with "did not come back". Settings > AI shows a record of the last render, including one the host stopped.
+* The primary figure on stat tiles (Profit, Request Acceptance Rate) no longer carries a blue rule across its top; every tile is the same plain card.
+* The More Actions tile on a job keeps its name while open (the chevron shows the state); the longer "Hide" label used to wrap and stretch every tile beside it. Same on the quote and invoice views.
+* The remove button on an AI Visualizer color row has a proper touch target and breathing room from the card edge.
+* AI Visualizer renders ask OpenAI for its less restrictive image filter and describe the photo as a building for a painting estimate, after the default filter rejected an ordinary house front as unsafe. A rejection that still happens explains itself and says what to try.
+* Housekeeping: the database schema and the default content data moved out of the main plugin file into includes, keeping it well inside the size limit that produced a broken Pro update in 1.2.019. No behavior change.
+
+= 1.2.060 =
+* New: bring your customers in from a spreadsheet. Settings > Import takes a CSV out of your old system, a phone's contact export or a list you typed yourself. It shows you exactly what it read before anything is saved, and tells you which rows it would skip and why. Nothing is written until you press the button on the second screen.
+* The import matches on email first, then on phone number, then on an exact name. A row that could be two different customers you already have is skipped and listed for you, never merged on a guess. If the result is not what you wanted, Undo removes only the records that import created and leaves everything else alone.
+* New: bring in past jobs and quotes as well, on the same screen. Old records and a new system rarely line up, so you say what you are loading: finished history, which lands as completed work, or open work you are still chasing. A job whose customer is not on file yet gets that customer created along with it.
+* A fresh install can start over. "Delete all data and import" clears what PaintClarity holds and loads the file cleanly, which is what you want the second time you try an export you have since fixed. "Merge with existing records" is the default and never deletes anything.
+* Fixed: a customer who paid you more than the billable amount looked exactly like a customer who had paid to the penny. A $400 job settled with $480 now says "Overpaid by $80.00" on the job and on the Financials screen, with a one-click "Set Billable to $480.00" for when the extra work was real and the number simply never got updated.
+* Fixed: the Jobs page in row view showed a job as settled up while the same job in board view showed money still outstanding. Both now read one rule, and so does the Financials screen, which could say nobody owed you anything while an invoice was open.
+* Jobs you have marked to leave out of reports are now left out of the Checkup warnings and the quote statistics too, not just the money totals. A practice job should not be chasing you.
+* New: invoice history. An invoice is no longer something that quietly changes under the customer. You can cancel one with a short note saying why, and a customer who opens an older link is told it was cancelled and shown the replacement instead of a dead page.
+* Changing a job's billable amount now looks for invoices already out and asks what you want to do about them, rather than leaving the customer holding a number you no longer agree with. Reissue at the new amount, leave it as it is, or put the billable amount back the way it was.
+* Fixed: invoice numbers on a job could repeat after a deletion, so two different invoices could go out carrying the same number.
+* Fixed: the web address on a quote you text or email carried an old name. New quote links read paintclarity. Every link you have already sent still works.
+* Hours and Invoices are now in the More Actions menu on a job, and each one opens straight to that section instead of dropping you at the top of the Financials screen.
+* The job actions menu is now in the same order everywhere: the Jobs page in either view, the job search, and the job itself. It used to be three menus that almost agreed.
+* Fixed: the More Actions menu on a job pushed the page down as it opened, so whatever you were aiming at moved out from under you.
 
 = 1.2.059 =
 * New: a quote request form for your own website. Paste one shortcode onto your contact page and a homeowner asking for a quote becomes a record you can work, instead of an email you have to remember to answer. Stacked or side by side, so it fits a contact page or a narrow strip off a menu.

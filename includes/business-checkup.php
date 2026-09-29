@@ -46,7 +46,8 @@ function paintops_render_business_checkup_screen() {
 global $wpdb;
 
 
-if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
+if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage() // office only (2026-09-29 audit): the worker opt-in covers their own jobs, not the books
+    || !function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
     echo '<p>You do not have permission to view this page.</p>';
     return;
 }
@@ -132,7 +133,11 @@ if (function_exists('paintops_get_unpaid_completed_jobs')) {
         // that only fired once a site actually had a completed job with
         // a balance due (surfaced by the 1.0.249 upgrade test data).
         $ck_balance_items[] = [
-            'action_url'   => paintops_admin_url(['jobInvoice' => (int) $bj->id]),
+            // jobInvoice= takes an INVOICE id, not a job id (2026-09-29 audit:
+            // "Invoice not found", or another customer's invoice when the ids
+            // collided). The Financials page's Invoices drawer is where a new
+            // invoice is created.
+            'action_url'   => paintops_admin_url(['jobFinancials' => (int) $bj->id, 'fin' => 'invoices']) . '#paintops-invoices',
             'action_label' => 'Create invoice',
             'url'    => paintops_admin_url(['viewEid' => (int) $bj->id]),
             'label'  => '#' . (int) $bj->id . ' ' . trim(((string) ($bj->custFirst ?? '')) . ' ' . ((string) ($bj->custLast ?? ''))) . ' - ' . (string) ($bj->jobTitle ?? ''),

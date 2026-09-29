@@ -58,8 +58,8 @@ function paintops_regenerate_calendar_feed_token(): string {
  */
 function paintops_calendar_feed_url(): string {
     return add_query_arg([
-        'paintops_calendar_feed' => 1,
-        'token'                  => paintops_calendar_feed_token(),
+        paintops_public_param_key('calendar_feed') => 1,
+        'token'                                    => paintops_calendar_feed_token(),
     ], home_url('/'));
 }
 
@@ -227,7 +227,10 @@ function paintops_build_calendar_ics(): string {
  * the response.
  */
 function paintops_handle_calendar_feed_request(): void {
-    if (!isset($_GET['paintops_calendar_feed'])) {
+    // The old name keeps working because a calendar app has this URL saved
+    // as a subscription and re-polls it forever; changing it out from under
+    // one silently stops the painter's calendar updating, with no error.
+    if (paintops_public_param('calendar_feed') === null) {
         return;
     }
 

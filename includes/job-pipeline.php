@@ -648,6 +648,11 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
                     if (!$is_upcoming) {
                         $tag_html = '<span class="paintops-pipeline-tag po-tag-due">' . esc_html($card_cur . number_format($card_balance, 2)) . ' Balance Due</span>';
                     }
+                } elseif (!empty($card_fin['overpaid'])) {
+                    // Checked before the paid pill, which would otherwise
+                    // claim this job is settled while the owner is holding
+                    // money that is not theirs.
+                    $tag_html = '<span class="paintops-pipeline-tag po-tag-due">Overpaid ' . esc_html($card_cur . number_format((float) $card_fin['overpaid_amount'], 2)) . '</span>';
                 } else {
                     $tag_html = '<span class="paintops-pipeline-tag po-tag-paid">Paid in full</span>';
                 }
@@ -830,10 +835,15 @@ function paintops_render_job_pipeline(): string {
                             // Outstanding = started jobs only, matching the
                             // card pill's "nothing is due before work
                             // starts" rule from 1.0.197.
-                            $ac_fin = paintops_job_financial_summary((int) $ac_row->id);
-                            if ((float) ($ac_fin['gross'] ?? 0) > 0 && (float) ($ac_fin['remaining_balance'] ?? 0) > 0.005) {
-                                $ac_outstanding += (float) $ac_fin['remaining_balance'];
-                            }
+                            //
+                            // Through paintops_job_balance_owed(), which is the
+                            // one rule the Outstanding Balances panel and the
+                            // Needs Your Attention scan follow as well. This
+                            // loop used to ask the summary directly and so
+                            // counted rows those two skip; see that function
+                            // for the two kinds and why they do not belong in
+                            // a total.
+                            $ac_outstanding += paintops_job_balance_owed((int) $ac_row->id, $ac_row);
                         }
                     }
                     if ($ac_upcoming > 0) {
@@ -848,10 +858,19 @@ function paintops_render_job_pipeline(): string {
                     $cp_unpaid = 0;
                     $cp_outstanding = 0.0;
                     foreach ($rows as $cp_row) {
-                        $cp_fin = paintops_job_financial_summary((int) $cp_row->id);
-                        if ((float) ($cp_fin['gross'] ?? 0) > 0 && (float) ($cp_fin['remaining_balance'] ?? 0) > 0.005) {
+                        // Same one rule as the money panels. This column's
+                        // WHERE is `completed = 1 AND not_won != 1`, with no
+                        // jobType and no exclude_from_reports filter, so
+                        // asking the summary directly counted a request that
+                        // had been marked completed and a job flagged out of
+                        // reports, neither of which the panels count. That is
+                        // how the board could say "1 unpaid, $400.00
+                        // outstanding" while Outstanding Balances said nobody
+                        // owed anything.
+                        $cp_owed = paintops_job_balance_owed((int) $cp_row->id, $cp_row);
+                        if ($cp_owed > 0) {
                             $cp_unpaid++;
-                            $cp_outstanding += (float) $cp_fin['remaining_balance'];
+                            $cp_outstanding += $cp_owed;
                         }
                     }
                     if ($cp_unpaid > 0) {

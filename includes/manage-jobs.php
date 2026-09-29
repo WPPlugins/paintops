@@ -1466,7 +1466,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates', 'leads'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates', 'leads', 'business', 'expenses', 'checkup', 'visualizer', 'notes', 'requestPerf', 'jobInvoice'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }
@@ -2107,7 +2107,12 @@ else{
         // (editjobId) stays paintops_user_can_manage()-only regardless of
         // that permission, same scoping used by the routing gate in
         // paintops_fetch_csjobs() above that let this request reach here at all.
-        && (paintops_user_can_manage() || (isset($_POST['newjob']) && !isset($_POST['editjobId']) && function_exists('paintops_user_can_create_job') && paintops_user_can_create_job()))) {
+        && (paintops_user_can_manage() || (isset($_POST['newjob']) && !isset($_POST['editjobId']) && function_exists('paintops_user_can_create_job') && paintops_user_can_create_job()))
+        // ONE RENDER, ONE SAVE (2026-09-29 audit, P2). After "Request #15 was
+        // added" the form re-rendered still filled in, and a second Create made
+        // #16. The once token is minted per render, so the same form cannot
+        // be submitted twice; a fresh render gets a fresh token.
+        && (!function_exists('paintops_once_check') || paintops_once_check())) {
 		if (isset($_POST['editjobId'])){
 		$editJobId = intval($_POST['editjobId']);
 		}
@@ -2231,16 +2236,42 @@ else{
 		$tax_label = '';
 		if (!empty($_POST['has_job_tax']) && function_exists('paintops_tax_rates')) {
 			$po_rates    = paintops_tax_rates();
-			$po_rate_in  = (float) sanitize_text_field(wp_unslash((string) ($_POST['job_tax_rate'] ?? '')));
+			$po_rate_in  = isset($_POST['job_tax_rate']) ? (float) sanitize_text_field(wp_unslash((string) $_POST['job_tax_rate'])) : null;
 			$po_picked   = null;
-			foreach ($po_rates as $po_rate) {
-				if (abs((float) $po_rate['percent'] - $po_rate_in) < 0.00005) {
-					$po_picked = $po_rate;
-					break;
+			// THE EXISTING STAMP, read from the database and never off the
+			// form. The contract above ("never rewrites a job that was
+			// already tagged") was broken in practice (2026-09-29 audit, P1):
+			// an untouched edit re-saved the DEFAULT rate whenever the
+			// stamped one had been retired or the default had changed,
+			// because the select only lists today's rates and the fallback
+			// below was the first of them. A sent quote's tax line moved and
+			// the year's tax collected moved with it.
+			$po_stamp_rate  = 0.0;
+			$po_stamp_label = '';
+			if (isset($_POST['editjobId']) && function_exists('paintops_job_tax')) {
+				$po_stamp       = paintops_job_tax((int) $_POST['editjobId']);
+				$po_stamp_rate  = (float) ($po_stamp['rate'] ?? 0);
+				$po_stamp_label = (string) ($po_stamp['label'] ?? '');
+			}
+			if ($po_rate_in !== null) {
+				foreach ($po_rates as $po_rate) {
+					if (abs((float) $po_rate['percent'] - $po_rate_in) < 0.00005) {
+						$po_picked = $po_rate;
+						break;
+					}
 				}
 			}
-			// No rate posted (the single-rate checkbox case) or a rate
-			// that is no longer configured: fall back to the default.
+			// The form posted the job's own stamp back (the select carries a
+			// retired rate as an extra option), or nothing was posted at all
+			// (single-rate checkbox): a job that already carries a stamp
+			// keeps it, exactly as stored.
+			if ($po_picked === null && $po_stamp_rate > 0
+				&& ($po_rate_in === null || abs($po_rate_in - $po_stamp_rate) < 0.00005)) {
+				$po_picked = ['percent' => $po_stamp_rate, 'label' => $po_stamp_label];
+			}
+			// A new job, or a stamped job whose select was deliberately moved
+			// to a rate that has since vanished: the default is the only
+			// sensible answer.
 			if ($po_picked === null && !empty($po_rates)) {
 				$po_picked = $po_rates[0];
 			}
@@ -2639,6 +2670,16 @@ else{
 				// banner off-screen at the top (reads as "nothing happened").
 				// Scroll it into view and focus it on load, mirroring the error
 				// banner's behavior above.
+				// A NEW record was just created: render the form EMPTY under the
+				// banner (2026-09-29 audit, P2). It used to come back still
+				// filled in, and a second Create made a duplicate. An EDIT keeps
+				// its values, since the owner is usually still on that job.
+				if (!isset($editJobId) || (int) $editJobId <= 0) {
+					foreach (array_merge(array_keys($clean_input), ['custEmail', 'custServiceState', 'reqWorkersArr', 'startDay', 'startMonth', 'startYear', 'startTime', 'estimateID', 'invoiceID', 'crew_id', 'jobDesc', 'jobTitle', 'jobCat', 'jobClass', 'tax_rate', 'tax_label', 'payment_plan', 'scopeInterior', 'scopeExterior', 'customer_id', 'quote_label', 'isBid', 'jobType', 'reqDays', 'paintable_sqft', 'master_notes']) as $paintops_clear_key) {
+						unset(${$paintops_clear_key}); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- same fixed field list as the loop above
+					}
+					unset($_POST['newjob'], $_POST['from_lead'], $_POST['force_new_customer'], $_POST['recordStatus']);
+				}
 				paintops_add_inline_script('(function(){function go(){var e=document.querySelector(".paintops-save-banner");if(!e){return;}try{e.scrollIntoView({behavior:"smooth",block:"center"});}catch(x){e.scrollIntoView();}if(typeof e.focus==="function"){try{e.focus({preventScroll:true});}catch(y){e.focus();}}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){setTimeout(go,60);});}else{setTimeout(go,60);}})();');
             }
         }
@@ -2824,6 +2865,7 @@ if (isset($_GET['newJob']) || isset($_GET['editEid'])){
 			<input type=\"hidden\" name=\"estimateID\" value=\"$estimateID\">
 			<input type=\"hidden\" name=\"invoiceID\" value=\"$invoiceID\">
 			" . paintops_nonce_field('paintops_save_job', 'paintops_job_nonce', true, false) . "
+			" . (function_exists('paintops_once_field') ? paintops_once_field() : '') . "
 			";
 		}
 	}
@@ -3585,6 +3627,18 @@ foreach (($past_jobs ?: []) as $pj) {
     // mechanic is sales tax in South Dakota, gross receipts tax in New
     // Mexico, and 19% VAT in Germany.
     $po_tax_rates = function_exists('paintops_tax_rates') ? paintops_tax_rates() : [];
+    // A job stamped with a rate that is no longer in the list (retired
+    // jurisdiction, or the default changed) shows and posts ITS OWN rate,
+    // so an untouched save keeps it (2026-09-29 audit). The stamp is what
+    // the sent quote says; only a deliberate change should move it.
+    $po_tax_stamped   = (float) $tax_rate > 0;
+    $po_tax_in_list   = false;
+    foreach ($po_tax_rates as $po_rate_chk) {
+        if (abs((float) $po_rate_chk['percent'] - (float) $tax_rate) < 0.00005) { $po_tax_in_list = true; break; }
+    }
+    if ($po_tax_stamped && !$po_tax_in_list) {
+        $po_tax_rates[] = ['label' => (string) ($tax_label ?? 'Tax') . ' (no longer offered)', 'percent' => (float) $tax_rate, 'stamped' => true];
+    }
     if (!empty($po_tax_rates)) :
         $po_tax_on   = ((float) $tax_rate > 0);
         $po_tax_multi    = count($po_tax_rates) > 1;
@@ -3597,6 +3651,9 @@ foreach (($past_jobs ?: []) as $pj) {
             Has <?php echo esc_html(paintops_format_tax_percent((float) $po_tax_rates[0]['percent'])); ?>% <?php echo esc_html(strtolower((string) $po_tax_rates[0]['label'])); ?>
         <?php endif; ?>
     </label>
+    <?php if ($po_tax_stamped && !$po_tax_in_list && !$po_tax_multi) : ?>
+        <input type="hidden" name="job_tax_rate" value="<?php echo esc_attr(paintops_format_tax_percent((float) $tax_rate)); ?>">
+    <?php endif; ?>
     <?php if ($po_tax_multi) : ?>
     <p style="margin:6px 0 0 24px;">
         <label for="job_tax_rate" style="font-weight:normal;">Rate</label>
@@ -3609,7 +3666,10 @@ foreach (($past_jobs ?: []) as $pj) {
         </select>
     </p>
     <?php endif; ?>
-    <p class="description">This is charged on top of the quote total and passed through to the taxing authority, so it is <strong>not</strong> income: profit, margin, and every report that measures what the business earned read this job net of it. What the customer owes, the deposit, the invoice, and the balance due all still include it. Rates and what to call them are set under Business Settings &gt; Pricing Rules.</p>
+    <?php if ($po_tax_stamped && !$po_tax_in_list) : ?>
+        <p class="description" style="margin-left:24px;">This job is stamped at <?php echo esc_html(paintops_format_tax_percent((float) $tax_rate)); ?>% <?php echo esc_html((string) $tax_label); ?>, which is not one of today's rates. Saving keeps that stamp unless you pick a different rate above.</p>
+    <?php endif; ?>
+    <p class="description">The quote total includes this; it is passed through to the taxing authority, so it is <strong>not</strong> income: profit, margin, and every report that measures what the business earned read this job net of it. What the customer owes, the deposit, the invoice, and the balance due all still include it. Rates and what to call them are set under Business Settings &gt; Pricing Rules.</p>
 <?php endif; ?>
 
 <?php ob_start(); ?>

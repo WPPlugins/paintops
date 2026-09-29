@@ -226,6 +226,70 @@ function paintops_job_amount_paid(  int $job_id  ) : float {
     return (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount),0) FROM %i WHERE job_id = %d", paintops_table( 'job_payments' ), $job_id ) );
 }
 
+/**
+ * THE ONE RULE FOR "DOES THIS JOB OWE ME MONEY, FOR COUNTING PURPOSES".
+ *
+ * Returns the amount owed, or 0.0 when this job must not be counted at all.
+ * Every total, count and list that claims to say what is outstanding goes
+ * through here, so they cannot tell the owner different things.
+ *
+ * WHY THIS EXISTS. Three surfaces used to answer the question three ways.
+ * The Outstanding Balances panel and the Needs Your Attention scan both
+ * filtered `jobType = 2 AND exclude_from_reports = 0`; the job board's column
+ * meta ("1 unpaid, $400.00 outstanding") filtered neither, because it just
+ * walked the rows its column had already fetched (`completed = 1 AND
+ * not_won != 1`) and asked each one for its balance. So two kinds of row
+ * showed as money owed on the board and nowhere else, and the owner was told
+ * both that somebody owed them $400 and that nobody owed them anything, on
+ * two screens one click apart (Mike, 2026-09-28):
+ *
+ *   1. A REQUEST MARKED COMPLETED. jobType 1 with completed = 1. Its quote
+ *      total is not a receivable: nobody agreed to pay it, there is no job.
+ *   2. A JOB FLAGGED exclude_from_reports. The flag means "keep this out of
+ *      my numbers", and the 2026-09-16 audit already decided a receivable is
+ *      one of those numbers.
+ *
+ * THE LINE THIS DRAWS, and it is worth keeping: this governs AGGREGATES and
+ * any list that presents itself as complete. It does NOT govern the balance
+ * pill on a single job card, which is about the one job the owner is looking
+ * at rather than a claim about all of them, so a flagged job still shows its
+ * own balance on its own card.
+ *
+ * @param int         $job_id
+ * @param object|null $row Optional job row the caller already has, to save a
+ *                         query. Must carry jobType and exclude_from_reports.
+ */
+function paintops_job_balance_owed(  int $job_id, $row = null  ) : float {
+    global $wpdb;
+    if ( $job_id <= 0 ) {
+        return 0.0;
+    }
+    if ( !is_object( $row ) || !isset( $row->jobType ) || !property_exists( $row, 'exclude_from_reports' ) ) {
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT jobType, exclude_from_reports FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), $job_id ) );
+    }
+    if ( !$row ) {
+        return 0.0;
+    }
+    if ( (int) $row->jobType !== 2 ) {
+        return 0.0;
+    }
+    if ( (int) ($row->exclude_from_reports ?? 0) === 1 ) {
+        return 0.0;
+    }
+    $summary = paintops_job_financial_summary( $job_id );
+    // A job with no payout and no quote has no agreed amount, so it cannot
+    // be owing anything yet. Same guard the two SQL scans apply.
+    if ( (float) ($summary['gross'] ?? 0) <= 0 ) {
+        return 0.0;
+    }
+    $balance = (float) ($summary['remaining_balance'] ?? 0);
+    // Half a cent, the same threshold every other consumer uses, so a job
+    // settled to the penny never lingers as a rounding artifact. A NEGATIVE
+    // balance is an overpayment, not a receivable, and returns 0 here; see
+    // the overpaid flag on the summary for how that is surfaced.
+    return ( $balance > 0.005 ? $balance : 0.0 );
+}
+
 function paintops_job_financial_summary(  int $job_id, bool $with_followups = false  ) : array {
     global $wpdb;
     $gross = (float) $wpdb->get_var( $wpdb->prepare( "SELECT gross_amount FROM %i WHERE job_id = %d", paintops_table( 'job_financials' ), $job_id ) );
@@ -294,6 +358,22 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
     // another row to the same log.
     $remaining_balance = $gross - $amount_paid;
     $paid_in_full = $gross > 0 && $remaining_balance <= 0.005;
+    // OVERPAID IS ITS OWN STATE, NOT A FLAVOR OF PAID IN FULL (Mike,
+    // 2026-09-28: billable $400, customer paid $480, and every screen said
+    // "Paid in Full" while $80 that was not his sat in the till).
+    //
+    // paid_in_full stays true when overpaid, because everything that asks
+    // "is there anything left to collect" still wants a no. But a consumer
+    // that PRINTS a status has to be able to tell the two apart, and until
+    // now it could not: the word "overpaid" existed in exactly one place,
+    // the premium printed profit report, and the canonical summary every
+    // screen actually reads had no such flag. So every screen clamped the
+    // negative with max(0, ...) and said "Paid in Full", which is the one
+    // answer that is both technically defensible and completely useless.
+    //
+    // overpaid_amount is POSITIVE, because it is money held, not owed.
+    $overpaid = $gross > 0 && $amount_paid - $gross > 0.005;
+    $overpaid_amount = ( $overpaid ? $amount_paid - $gross : 0.0 );
     return [
         'gross'               => $gross,
         'revenue'             => $revenue,
@@ -310,6 +390,8 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
         'amount_paid'         => $amount_paid,
         'remaining_balance'   => $remaining_balance,
         'paid_in_full'        => $paid_in_full,
+        'overpaid'            => $overpaid,
+        'overpaid_amount'     => $overpaid_amount,
         'followup_hours'      => $followup_hours,
         'followup_labor_cost' => $followup_labor,
         'followup_visits'     => $followup_visits,
@@ -1039,6 +1121,11 @@ if ( !function_exists( 'paintops_render_job_profit_report_page' ) ) {
         // it must enforce the same Administrator-only check itself rather
         // than the much weaker edit_posts capability.
         if ( !function_exists( 'paintops_user_can_view_financials' ) || !paintops_user_can_view_financials() ) {
+            wp_die( 'You do not have permission to view this report.' );
+        }
+        // A worker with the view-financials opt-in still only sees the jobs
+        // they are on (2026-09-29 audit: this page took ANY job id).
+        if ( !function_exists( 'paintops_user_can_view_job' ) || !paintops_user_can_view_job( $job_id ) ) {
             wp_die( 'You do not have permission to view this report.' );
         }
         wp_die( 'This report is part of PaintClarity Pro.' );

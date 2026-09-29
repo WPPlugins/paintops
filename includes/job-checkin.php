@@ -195,6 +195,22 @@ function paintops_checkin_apply_in(int $job_id, int $user_id, int $in_unix, bool
         return ['status' => 'already_open', 'checkin_at' => (string) $open->checkin_at];
     }
 
+    // ONE OPEN SESSION PER PAINTER (2026-09-29 audit, P2). The rule above
+    // was per JOB, so a painter who tapped Check In on the next job while
+    // still clocked in on the last one was paid for both at once. Nobody
+    // is on two sites at the same moment: the earlier session is checked
+    // out at this check-in time (its hours land the normal way, with the
+    // cap and the rate stamp), and the caller is told which job closed.
+    $closed_elsewhere = [];
+    $others = $wpdb->get_results($wpdb->prepare(
+        "SELECT job_id FROM %i WHERE user_id = %d AND checkout_at IS NULL AND job_id <> %d", $table, $user_id, $job_id));
+    foreach ((array) $others as $o) {
+        $r = paintops_checkin_apply_out((int) $o->job_id, $user_id, $in_unix);
+        if (($r['status'] ?? 'none') !== 'none') {
+            $closed_elsewhere[] = (int) $o->job_id;
+        }
+    }
+
     $inserted = $wpdb->insert($table, [
         'job_id'     => $job_id,
         'user_id'    => $user_id,
@@ -208,7 +224,7 @@ function paintops_checkin_apply_in(int $job_id, int $user_id, int $in_unix, bool
         return ['status' => 'error'];
     }
 
-    return ['status' => 'opened', 'checkin_at' => $checkin_at];
+    return ['status' => 'opened', 'checkin_at' => $checkin_at, 'closed_elsewhere' => $closed_elsewhere];
 }
 
 /**
@@ -346,7 +362,11 @@ function paintops_process_job_checkin_post(int $job_id): string {
             return '<div class="paintops-notice is-error">Could not save the check-in, please try again.</div>';
         }
 
-        return '<div class="paintops-notice is-success">Checked in at ' . esc_html(wp_date('g:i a')) . '. Have a good one, remember to check out when you leave.</div>';
+        $po_closed_note = '';
+        if (!empty($r['closed_elsewhere'])) {
+            $po_closed_note = ' You were still checked in on Job #' . esc_html(implode(', #', array_map('intval', (array) $r['closed_elsewhere']))) . ', so that one was checked out at the same time.';
+        }
+        return '<div class="paintops-notice is-success">Checked in at ' . esc_html(wp_date('g:i a')) . '.' . $po_closed_note . ' Have a good one, remember to check out when you leave.</div>';
     }
 
     // Check Out, "now" for the live button. The worker-hours row this
