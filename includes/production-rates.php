@@ -485,7 +485,7 @@ function paintops_rate_row_html(array $row, string $unit, bool $can_manage): str
         $rate_txt = paintops_rate_display((float) $row['rate']);
     }
 
-    $date = $row['date'] !== '' ? date_i18n('M j, Y', strtotime($row['date'])) : 'No date';
+    $date = $row['date'] !== '' ? paintops_fmt_date(strtotime($row['date'])) : 'No date';
 
     $sub_bits = [];
     if ($row['cat_name'] !== '') {

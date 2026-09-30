@@ -241,8 +241,8 @@ function paintops_install(): void {
         supplyCost5 INT(11) NOT NULL DEFAULT 0,
         supplyExtra LONGTEXT NULL,
         estDetails LONGTEXT NOT NULL,
-        estTotal INT(11) NOT NULL DEFAULT 0,
-        estTax INT(11) NOT NULL DEFAULT 0,
+        estTotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+        estTax DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         accepted TINYINT(4) NOT NULL DEFAULT 0,
         isBid TINYINT(1) NOT NULL DEFAULT 0,
         show_itemized TINYINT(1) NOT NULL DEFAULT 0,
@@ -255,7 +255,7 @@ function paintops_install(): void {
         deposit_paid_at DATETIME NULL,
         stripe_checkout_session_id VARCHAR(120) NULL,
         company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,
-        upsell_accepted_total INT(11) NOT NULL DEFAULT 0,
+        upsell_accepted_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         import_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
         PRIMARY KEY (estID),
         KEY jobID (jobID),
@@ -286,7 +286,7 @@ function paintops_install(): void {
         cost INT(11) NOT NULL DEFAULT 0,
         accepted TINYINT(1) NOT NULL DEFAULT 0,
         accepted_at DATETIME NULL,
-        accepted_amount INT(11) NOT NULL DEFAULT 0,
+        accepted_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         PRIMARY KEY (id),
         KEY estID (estID)
     ) {$charset};");
@@ -380,6 +380,7 @@ function paintops_install(): void {
         hours DECIMAL(8,2) NOT NULL DEFAULT 0.00,
         hourly_rate DECIMAL(10,2) NOT NULL DEFAULT 0.00,
         notes TEXT NULL,
+        paid_on DATE NULL,
         created_by BIGINT UNSIGNED NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -704,6 +705,11 @@ function paintops_install(): void {
         display_name VARCHAR(191) NOT NULL DEFAULT '',
         merged_into VARCHAR(191) NOT NULL DEFAULT '',
         tax_status TINYINT(1) NOT NULL DEFAULT 0,
+        legal_name VARCHAR(191) NOT NULL DEFAULT '',
+        entity_type VARCHAR(20) NOT NULL DEFAULT '',
+        payee_address VARCHAR(255) NOT NULL DEFAULT '',
+        tin_last4 VARCHAR(4) NOT NULL DEFAULT '',
+        pay_method VARCHAR(20) NOT NULL DEFAULT '',
         updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -972,12 +978,11 @@ function paintops_seed_default_options(): void {
 function paintops_migrate_job_photos_nullable_attachment(): void {
     global $wpdb;
     $table = paintops_table('job_photos');
-    $col = $wpdb->get_row($wpdb->prepare(
-        "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s AND COLUMN_NAME = 'attachment_id'",
-        DB_NAME,
-        $table
-    ));
-    if ($col && strtoupper((string) $col->IS_NULLABLE) === 'NO') {
+    // SHOW COLUMNS, not information_schema: the latter answered zero rows on
+    // Mike's test host (2026-09-29), which would have left this NOT NULL and
+    // every AI render save failing there (a render has no attachment row).
+    $col = $wpdb->get_row($wpdb->prepare("SHOW COLUMNS FROM %i LIKE %s", $table, 'attachment_id'), ARRAY_A);
+    if (is_array($col) && strtoupper((string) ($col['Null'] ?? $col['null'] ?? '')) === 'NO') {
         $wpdb->query( $wpdb->prepare("ALTER TABLE %i MODIFY attachment_id BIGINT UNSIGNED NULL", $table) );
     }
 }
@@ -1169,7 +1174,7 @@ function paintops_migrate_missing_columns(): void {
         // quote document recomputes the line from the job's CURRENT tax
         // rate, so changing that rate afterwards would make the printed
         // lines stop adding up to the total the customer signed for.
-        'accepted_amount' => $wpdb->prepare("ALTER TABLE %i ADD COLUMN accepted_amount INT(11) NOT NULL DEFAULT 0", paintops_table('estimate_upsells')),
+        'accepted_amount' => $wpdb->prepare("ALTER TABLE %i ADD COLUMN accepted_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00", paintops_table('estimate_upsells')),
     ];
     foreach ($upsell_columns as $column => $sql) {
         if (!$column_exists(paintops_table('estimate_upsells'), $column)) {
@@ -1258,7 +1263,7 @@ function paintops_migrate_missing_columns(): void {
         // Keeping it means estTotal stays the one total every consumer
         // reads, while the base is still recoverable as
         // estTotal - estTax - upsell_accepted_total.
-        'upsell_accepted_total'      => $wpdb->prepare("ALTER TABLE %i ADD COLUMN upsell_accepted_total INT(11) NOT NULL DEFAULT 0", $estimates),
+        'upsell_accepted_total'      => $wpdb->prepare("ALTER TABLE %i ADD COLUMN upsell_accepted_total DECIMAL(12,2) NOT NULL DEFAULT 0.00", $estimates),
         // Free-text "Exclusions" notes, built from the Scanned
         // Terms scanner + Situational Clauses checklist on the New/Edit
         // Estimate form (includes/estimates.php), always editable by
@@ -1406,6 +1411,65 @@ function paintops_migrate_missing_columns(): void {
         foreach ($po_inv_cols as $po_inv_col => $po_inv_sql) {
             if (!$column_exists($po_inv_t, $po_inv_col)) {
                 $wpdb->query( $wpdb->prepare($po_inv_sql, $po_inv_t) );
+            }
+        }
+    }
+
+    // QUOTE TOTALS IN CENTS (Mike 2026-09-29, "yes, please use decimals").
+    // estTotal, estTax and upsell_accepted_total were INT dollars, so a quote
+    // could never carry pence or cents and disagreed with Financials by up
+    // to 99 cents. dbDelta does not reliably change a column's type, so the
+    // MODIFY is explicit; an int value widens to x.00 with nothing lost.
+    //
+    // The type is read with SHOW COLUMNS, never information_schema: on Mike's
+    // test host (2026-09-29 evening) an information_schema lookup by table
+    // name answered zero rows (MySQL 8 compares TABLE_NAME case-sensitively
+    // and some hosts store the name lower-cased), which would have skipped
+    // the widening silently. SHOW COLUMNS is what $column_exists uses and it
+    // answered correctly on the same host.
+    $po_est_t = paintops_table('estimates');
+    if ($po_est_t !== '') {
+        $po_dec_targets = [
+            [$po_est_t, 'estTotal'], [$po_est_t, 'estTax'], [$po_est_t, 'upsell_accepted_total'],
+            [paintops_table('estimate_upsells'), 'accepted_amount'],
+        ];
+        foreach ($po_dec_targets as [$po_dec_tbl, $po_dec_col]) {
+            if ($po_dec_tbl === '') {
+                continue;
+            }
+            $po_dec_row  = $wpdb->get_row($wpdb->prepare("SHOW COLUMNS FROM %i LIKE %s", $po_dec_tbl, $po_dec_col), ARRAY_A);
+            $po_dec_type = is_array($po_dec_row) ? strtolower((string) ($po_dec_row['Type'] ?? $po_dec_row['type'] ?? '')) : '';
+            if ($po_dec_type !== '' && strpos($po_dec_type, 'decimal') !== 0) {
+                $wpdb->query( $wpdb->prepare("ALTER TABLE %i MODIFY %i DECIMAL(12,2) NOT NULL DEFAULT 0.00", $po_dec_tbl, $po_dec_col) );
+            }
+        }
+    }
+
+    // 1099 ON A CASH BASIS (audit 2026-09-29, the accountant persona). A
+    // 1099-NEC reports what was PAID in the calendar year; hours rows only
+    // knew when the work was done. paid_on is stamped by the pay-run tool on
+    // the Vendors page (NULL = not yet stamped, reported by work date with a
+    // footnote). The payee fields on vendor_meta are what a 1099-NEC needs
+    // beside the amount: the legal name, the entity type, the address, the
+    // last four of the TIN (the full number stays on the W-9, never here)
+    // and how the vendor is paid, since card payments are the processor's
+    // 1099-K, not yours.
+    $po_hours_t = paintops_table('job_worker_hours');
+    if ($po_hours_t !== '' && !$column_exists($po_hours_t, 'paid_on')) {
+        $wpdb->query( $wpdb->prepare("ALTER TABLE %i ADD COLUMN paid_on DATE NULL", $po_hours_t) );
+    }
+    $po_vm_t = paintops_table('vendor_meta');
+    if ($po_vm_t !== '') {
+        $po_vm_cols = [
+            'legal_name'    => "ALTER TABLE %i ADD COLUMN legal_name VARCHAR(191) NOT NULL DEFAULT ''",
+            'entity_type'   => "ALTER TABLE %i ADD COLUMN entity_type VARCHAR(20) NOT NULL DEFAULT ''",
+            'payee_address' => "ALTER TABLE %i ADD COLUMN payee_address VARCHAR(255) NOT NULL DEFAULT ''",
+            'tin_last4'     => "ALTER TABLE %i ADD COLUMN tin_last4 VARCHAR(4) NOT NULL DEFAULT ''",
+            'pay_method'    => "ALTER TABLE %i ADD COLUMN pay_method VARCHAR(20) NOT NULL DEFAULT ''",
+        ];
+        foreach ($po_vm_cols as $po_vm_col => $po_vm_sql) {
+            if (!$column_exists($po_vm_t, $po_vm_col)) {
+                $wpdb->query( $wpdb->prepare($po_vm_sql, $po_vm_t) );
             }
         }
     }

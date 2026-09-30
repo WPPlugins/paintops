@@ -66,6 +66,17 @@ function paintops_render_visualizer_tabs(  string $active  ) : void {
         'tab' => 'manual',
     ] );
     $pro_sup = ( function_exists( 'paintops_pro_code_present' ) ? '' : ' <sup class="po-vis-pro-sup">Pro</sup>' );
+    // Arrived from a job: the job's actions bar sits above the tabs, the same
+    // strip every other job sub-page carries, so there is a way back and the
+    // rest of the job is one tap away (Mike 2026-09-29: "provide a link to
+    // the job and job actions menu, as there is none").
+    if ( $job_id > 0 && function_exists( 'paintops_render_job_actions_bar' ) && function_exists( 'paintops_user_can_view_job' ) && paintops_user_can_view_job( $job_id ) ) {
+        global $wpdb;
+        $vis_job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), $job_id ) );
+        if ( $vis_job ) {
+            echo wp_kses( paintops_render_job_actions_bar( $vis_job, 'visualizer' ), paintops_kses_allowed_html(), paintops_kses_protocols() );
+        }
+    }
     ?>
     <nav class="po-vis-tabs no-print" aria-label="Visualizer tools">
         <a class="po-vis-tab<?php 

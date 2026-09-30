@@ -386,7 +386,7 @@ function paintops_render_not_won_drawer(): string {
                             <?php else : ?>
                                 <?php foreach ($nw_comms as $nw_cm) : ?>
                                     <p style="margin:0 0 4px;color:var(--po-text-muted,#667581);font-size:12px;">
-                                        <?php echo esc_html(date('M j, Y g:i a', strtotime((string) $nw_cm->sent_at))); ?> -
+                                        <?php echo esc_html(paintops_fmt_datetime(strtotime((string) $nw_cm->sent_at))); ?> -
                                         <strong><?php echo esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $nw_cm->comm_type) : (string) $nw_cm->comm_type); ?></strong>
                                         to <?php echo esc_html((string) $nw_cm->recipient); ?>
                                     </p>
@@ -420,14 +420,14 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
     $start_text = '';
     $completed_text = '';
     if ($has_start) {
-        $start_text = date('M jS, Y', mktime(0, 0, 0, (int) $row->startMonth, (int) $row->startDay, (int) $row->startYear));
+        $start_text = paintops_fmt_date(mktime(0, 0, 0, (int) $row->startMonth, (int) $row->startDay, (int) $row->startYear));
 
         // A job's finish date is its start date plus its # of days minus
         // one (a 1-day job starts and finishes the same day). reqDays is
         // optional, so anything less than 1 is treated as a single day.
-        $req_days = (int) ($row->reqDays ?? 0);
-        $span_days = max($req_days, 1) - 1;
-        $completed_text = date('M jS, Y', strtotime("+{$span_days} days", mktime(0, 0, 0, (int) $row->startMonth, (int) $row->startDay, (int) $row->startYear)));
+        // The recorded completed_date wins when the job has one
+        // (paintops_job_finish_ts), the schedule is the fallback.
+        $completed_text = paintops_fmt_date(paintops_job_finish_ts($row));
     }
 
     $view_url = esc_url(paintops_admin_url(['viewEid' => (int) $row->id]));
@@ -501,7 +501,7 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
         // Completed column: the finish date (start + reqDays - 1, same
         // math as $completed_text above) in short form.
         if ($completed_text !== '') {
-            $pipe_completed_ts = strtotime('+' . (max((int) ($row->reqDays ?? 0), 1) - 1) . ' days', $pipe_start_ts);
+            $pipe_completed_ts = paintops_job_finish_ts($row);
             $stripe_text  = 'Completed ' . date('M jS' . (((int) date('Y', $pipe_completed_ts) !== (int) date('Y', $pipe_today_ts)) ? ', Y' : ''), $pipe_completed_ts);
             $stripe_title = $completed_text;
         } else {

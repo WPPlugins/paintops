@@ -143,7 +143,11 @@ function paintops_ics_event_for_job($job, string $site_host): string {
     }
 
     $category = function_exists('paintops_get_category_details') ? (string) paintops_get_category_details((int) $job->jobCat, 0) : '';
-    $cust_name = trim($job->custFirst . ' ' . $job->custLast);
+    // Private feed (Calendar page setting): no names, street or phone, so
+    // the link can sit in a shared crew calendar. City stays, it is what
+    // tells a painter which end of town the day is on.
+    $private   = (int) get_option('paintops_calendar_feed_private', 0) === 1;
+    $cust_name = $private ? '' : trim($job->custFirst . ' ' . $job->custLast);
     $label = $is_job ? 'Job' : 'Quote';
 
     $summary = trim($label . ': ' . paintops_job_display_title($category, $job->jobTitle));
@@ -151,7 +155,9 @@ function paintops_ics_event_for_job($job, string $site_host): string {
         $summary .= ' - ' . $cust_name;
     }
 
-    $address = trim($job->custServiceAddress . ', ' . $job->custServiceCity . ' ' . (string) ($job->custServiceState ?? '') . ' ' . $job->custServiceZip, ' ,');
+    $address = $private
+        ? trim((string) $job->custServiceCity . ' ' . (string) ($job->custServiceState ?? ''))
+        : trim($job->custServiceAddress . ', ' . $job->custServiceCity . ' ' . (string) ($job->custServiceState ?? '') . ' ' . $job->custServiceZip, ' ,');
     $address = preg_replace('/\s+/', ' ', $address); // collapse the extra space when custServiceState is blank
 
     $lines[] = paintops_ics_fold('SUMMARY:' . paintops_ics_escape($summary));
@@ -161,7 +167,7 @@ function paintops_ics_event_for_job($job, string $site_host): string {
     }
 
     $desc_parts = [];
-    if (!empty($job->custPhone)) {
+    if (!$private && !empty($job->custPhone)) {
         $desc_parts[] = 'Phone: ' . $job->custPhone;
     }
     if (!empty($job->jobDesc)) {

@@ -125,6 +125,12 @@ function paintops_handle_communication_post(): void {
             'note'        => (string) wp_unslash($_POST['comm_note'] ?? ''),
             'occurred_at' => (string) wp_unslash($_POST['comm_when'] ?? ''),
         ]);
+        if ($new_id > 0 && !paintops_user_can_manage()) {
+            // The form told a painter "anything you record here goes
+            // straight to the office" and nothing went anywhere (audit
+            // 2026-09-29). It goes now: one email to the company address.
+            paintops_notify_office_of_worker_note($job_id, $new_id);
+        }
         $back($new_id > 0 ? 'added' : 'addfail');
     }
 
@@ -241,7 +247,7 @@ function paintops_render_comm_reachout(object $row): string {
     // WordPress's list so the link survives the filter at the call site.
     $dat = function (string $kind, string $to) use ($job_id) {
         return ' data-po-comm="' . esc_attr($kind) . '" data-po-job="' . $job_id
-             . '" data-po-recipient="' . esc_attr($to) . '" data-po-src="Message History"';
+             . '" data-po-recipient="' . esc_attr($to) . '" data-po-src="Customer History"';
     };
 
     $links = [];
@@ -302,6 +308,256 @@ function paintops_render_comm_reachout(object $row): string {
 }
 
 /**
+ * "Reach the office": the painter's side of the conversation (audit
+ * 2026-09-29: "there is no way in the app for a painter to message
+ * anyone"). Call, Text and Email pills to the company phone and email from
+ * the profile, with the job already named in the text body and the email
+ * subject so the office knows what it is about without asking. Same
+ * data-po-comm listener as the customer pills, with data-po-to="office" so
+ * the log row says "Called the office" rather than "Called". Staff do not
+ * see it: they are the office.
+ */
+function paintops_office_contact_links(object $row, string $src): string {
+    if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()) {
+        return '';
+    }
+    $company = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
+    $phone   = preg_replace('/[^0-9+]/', '', (string) ($company['phone'] ?? ''));
+    $email   = sanitize_email((string) ($company['email'] ?? ''));
+    if ($email === '') {
+        $email = sanitize_email((string) get_option('admin_email'));
+    }
+    $job_id = (int) $row->id;
+    $who    = trim((string) ($row->custLast ?? ''));
+    $ref    = 'Job #' . $job_id . ($who !== '' ? ' (' . $who . ')' : '') . ': ';
+    $dat = function (string $kind, string $to) use ($job_id, $src) {
+        return ' data-po-comm="' . esc_attr($kind) . '" data-po-to="office" data-po-job="' . $job_id
+             . '" data-po-recipient="' . esc_attr($to) . '" data-po-src="' . esc_attr($src) . '"';
+    };
+    $links = [];
+    if ($phone !== '') {
+        $links[] = '<a class="pv-team-contact" href="' . esc_attr('tel:' . $phone) . '"' . $dat('call', $phone) . '>Call</a>';
+        $links[] = '<a class="pv-team-contact" href="' . esc_attr('sms:' . $phone . '?&body=' . rawurlencode($ref)) . '"' . $dat('text', $phone) . '>Text</a>';
+    }
+    if ($email !== '') {
+        $links[] = '<a class="pv-team-contact" href="' . esc_attr('mailto:' . $email . '?subject=' . rawurlencode(rtrim($ref, ': '))) . '"' . $dat('email', $email) . '>Email</a>';
+    }
+    return implode(' ', $links);
+}
+
+/**
+ * Email the office when a painter records a contact from the field.
+ */
+function paintops_notify_office_of_worker_note(int $job_id, int $comm_id): void {
+    global $wpdb;
+    $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE id = %d", paintops_table('comm_log'), $comm_id));
+    $job = $wpdb->get_row($wpdb->prepare("SELECT id, jobTitle, custFirst, custLast FROM %i WHERE id = %d", paintops_table('jobs'), $job_id));
+    if (!$row || !$job) {
+        return;
+    }
+    $company = function_exists('paintops_company_profile') ? paintops_company_profile() : [];
+    $to      = !empty($company['email']) ? (string) $company['email'] : (string) get_option('admin_email');
+    $user    = wp_get_current_user();
+    $who     = trim((string) $user->display_name) !== '' ? (string) $user->display_name : (string) $user->user_login;
+    $cust    = trim((string) $job->custFirst . ' ' . (string) $job->custLast);
+    $label   = function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $row->comm_type) : (string) $row->comm_type;
+    $subject = 'Job #' . $job_id . ($cust !== '' ? ' (' . $cust . ')' : '') . ': ' . $who . ' recorded a contact';
+    $lines   = [
+        $who . ' recorded a contact on Job #' . $job_id . ($cust !== '' ? ' for ' . $cust : '') . '.',
+        '',
+        'Type: ' . $label,
+        'With: ' . (string) ($row->recipient ?? ''),
+        'About: ' . (string) ($row->subject ?? ''),
+        'When: ' . (string) ($row->occurred_at ?? $row->sent_at ?? ''),
+        '',
+        (string) ($row->note ?? ''),
+        '',
+        'Open the job: ' . paintops_admin_url(['jobComms' => $job_id]),
+    ];
+    $headers = function_exists('paintops_mail_headers') ? paintops_mail_headers() : [];
+    wp_mail($to, $subject, implode("\n", $lines), $headers);
+}
+
+/**
+ * The stage rows of a Customer History: facts read from the records that
+ * hold them, shaped like log entries. Each row: ts (unix), stage (a key the
+ * funnel and the CSS use), badge (short), label, detail, link, link_label.
+ *
+ * A stage that the comm log ALSO records (a customer opening, signing or
+ * declining a quote, a deposit paid, an invoice emailed: all logged since
+ * 1.2.061) is only synthesised when no log row exists for it, so the page
+ * does not say the same thing twice and older jobs, from before those log
+ * rows existed, still get their history back from the estimate columns.
+ */
+function paintops_customer_history_events(int $job_id, object $row, array $comms): array {
+    global $wpdb;
+    $ev  = [];
+    $sym = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
+    $money = function (float $v) use ($sym): string { return $sym . number_format($v, 2); };
+    $has_comm = function (string $type, int $estimate_id = 0, int $invoice_id = 0) use ($comms): bool {
+        foreach ($comms as $c) {
+            if ((string) $c->comm_type !== $type) { continue; }
+            if ($estimate_id > 0 && (int) ($c->estimate_id ?? 0) !== $estimate_id) { continue; }
+            if ($invoice_id > 0 && (int) ($c->invoice_id ?? 0) !== $invoice_id) { continue; }
+            return true;
+        }
+        return false;
+    };
+    $t = function ($stamp): int { $stamp = trim((string) $stamp); return ($stamp === '' || strpos($stamp, '0000-00-00') === 0) ? 0 : (int) strtotime($stamp); };
+
+    // The quote request, when it came through the website form.
+    if (function_exists('paintops_leads_table_ready') && paintops_leads_table_ready()) {
+        $lead = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE job_id = %d ORDER BY id ASC LIMIT 1", paintops_table('leads'), $job_id));
+        if ($lead && $t($lead->created_at) > 0) {
+            $how = trim((string) ($lead->preferred_contact ?? ''));
+            $ev[] = ['ts' => $t($lead->created_at), 'stage' => 'lead', 'badge' => 'Request', 'label' => 'Quote request received',
+                'detail' => 'From the website form' . ($how !== '' ? ', prefers ' . $how : '') . (trim((string) ($lead->remarks ?? '')) !== '' ? '. ' . mb_substr(trim((string) $lead->remarks), 0, 160) : ''),
+                'link' => function_exists('paintops_admin_url') ? paintops_admin_url(['leads' => 1]) : '', 'link_label' => 'Leads'];
+        }
+    }
+
+    // The record itself.
+    $created = $t($row->created_on ?? '');
+    if ($created > 0) {
+        $ev[] = ['ts' => $created, 'stage' => 'lead', 'badge' => 'Request', 'label' => 'Request created', 'detail' => trim((string) ($row->jobTitle ?? '')), 'link' => '', 'link_label' => ''];
+    }
+
+    // Quotes on the job.
+    $ests = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE jobID = %d ORDER BY estID ASC", paintops_table('estimates'), $job_id));
+    $docWord = function_exists('paintops_quote_doc_word') ? paintops_quote_doc_word((int) ($row->isBid ?? 0), (string) ($row->quote_label ?? 'quote')) : 'Quote';
+    foreach ((array) $ests as $e) {
+        $eid  = (int) $e->estID;
+        $link = paintops_admin_url(['estimates' => 1, 'viewID' => $eid]);
+        if ($t($e->createdOn) > 0) {
+            $ev[] = ['ts' => $t($e->createdOn), 'stage' => 'quoted', 'badge' => 'Quoted', 'label' => $docWord . ' #' . $eid . ' created', 'detail' => $money((float) $e->estTotal) . (trim((string) $e->quoteTitle) !== '' ? ', ' . trim((string) $e->quoteTitle) : ''), 'link' => $link, 'link_label' => 'Open the ' . strtolower($docWord)];
+        }
+        if (!empty($e->viewed_at) && $t($e->viewed_at) > 0 && !$has_comm('quote_viewed', $eid)) {
+            $ev[] = ['ts' => $t($e->viewed_at), 'stage' => 'opened', 'badge' => 'Opened', 'label' => $docWord . ' #' . $eid . ' first opened by the customer', 'detail' => ((int) ($e->view_count ?? 0) > 1 ? 'Opened ' . (int) $e->view_count . ' times since' : ''), 'link' => '', 'link_label' => ''];
+        }
+        $acc_at = $t($e->accepted_at ?? '') ?: $t($e->accepted_date ?? '');
+        if ((int) $e->accepted === 1 && $acc_at > 0 && !$has_comm('quote_accepted', $eid)) {
+            $ev[] = ['ts' => $acc_at, 'stage' => 'accepted', 'badge' => 'Accepted', 'label' => $docWord . ' #' . $eid . ' accepted', 'detail' => (trim((string) ($e->accepted_name ?? '')) !== '' ? 'Signed ' . trim((string) $e->accepted_name) : 'Marked accepted'), 'link' => '', 'link_label' => ''];
+        }
+        $dec_at = $t($e->declined_date ?? '');
+        if ($dec_at > 0 && (int) $e->accepted !== 1 && !$has_comm('quote_declined', $eid)) {
+            $ev[] = ['ts' => $dec_at, 'stage' => 'declined', 'badge' => 'Declined', 'label' => $docWord . ' #' . $eid . ' declined', 'detail' => trim((string) ($e->declined_reason ?? '')), 'link' => '', 'link_label' => ''];
+        }
+        if ((int) ($e->deposit_paid ?? 0) === 1 && $t($e->deposit_paid_at ?? '') > 0 && !$has_comm('quote_deposit', $eid)) {
+            $ev[] = ['ts' => $t($e->deposit_paid_at), 'stage' => 'paid', 'badge' => 'Deposit', 'label' => 'Deposit paid online', 'detail' => '', 'link' => '', 'link_label' => ''];
+        }
+    }
+
+    // Invoices.
+    $invs = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE job_id = %d ORDER BY id ASC", paintops_table('job_invoices'), $job_id));
+    foreach ((array) $invs as $inv) {
+        $iid  = (int) $inv->id;
+        $num  = (string) $inv->invoice_number;
+        $amt  = $money(((int) $inv->amount_cents) / 100);
+        $link = paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'invoices']) . '#paintops-invoices';
+        if ($t($inv->created_on) > 0) {
+            $ev[] = ['ts' => $t($inv->created_on), 'stage' => 'invoiced', 'badge' => 'Invoiced', 'label' => 'Invoice ' . $num . ' raised', 'detail' => $amt, 'link' => $link, 'link_label' => 'Invoices'];
+        }
+        if (!empty($inv->sent_at) && $t($inv->sent_at) > 0 && !$has_comm('invoice_email', 0, $iid)) {
+            $ev[] = ['ts' => $t($inv->sent_at), 'stage' => 'invoiced', 'badge' => 'Invoiced', 'label' => 'Invoice ' . $num . ' sent', 'detail' => $amt, 'link' => '', 'link_label' => ''];
+        }
+        if (!empty($inv->paid_at) && $t($inv->paid_at) > 0) {
+            $ev[] = ['ts' => $t($inv->paid_at), 'stage' => 'paid', 'badge' => 'Paid', 'label' => 'Invoice ' . $num . ' paid', 'detail' => $amt, 'link' => '', 'link_label' => ''];
+        }
+        if (!empty($inv->voided_at) && $t($inv->voided_at) > 0) {
+            $ev[] = ['ts' => $t($inv->voided_at), 'stage' => 'declined', 'badge' => 'Voided', 'label' => 'Invoice ' . $num . ' voided', 'detail' => trim((string) ($inv->void_reason ?? '')), 'link' => '', 'link_label' => ''];
+        }
+    }
+
+    // Payments, each one. Negative rows are refunds.
+    $pays = $wpdb->get_results($wpdb->prepare("SELECT * FROM %i WHERE job_id = %d ORDER BY payment_date ASC, id ASC", paintops_table('job_payments'), $job_id));
+    foreach ((array) $pays as $pm) {
+        $amt = (float) $pm->amount;
+        // The payment date is a DATE; the time of day comes from created_at
+        // when it is the same day, so a same-day list keeps its order.
+        $ts  = $t($pm->payment_date);
+        if ($ts > 0 && substr((string) $pm->created_at, 0, 10) === (string) $pm->payment_date) {
+            $ts = $t($pm->created_at);
+        }
+        if ($ts <= 0) { continue; }
+        $ev[] = ['ts' => $ts, 'stage' => $amt < 0 ? 'declined' : 'paid', 'badge' => $amt < 0 ? 'Refund' : 'Paid',
+            'label' => ($amt < 0 ? 'Refund of ' . $money(abs($amt)) : 'Payment received, ' . $money($amt)),
+            'detail' => trim((string) $pm->method . (trim((string) ($pm->note ?? '')) !== '' ? ', ' . trim((string) $pm->note) : '')),
+            'link' => paintops_admin_url(['jobFinancials' => $job_id]), 'link_label' => 'Financials'];
+    }
+
+    // Done.
+    if ((int) ($row->completed ?? 0) === 1 && $t($row->completed_date ?? '') > 0) {
+        $ev[] = ['ts' => $t($row->completed_date) + 12 * HOUR_IN_SECONDS, 'stage' => 'done', 'badge' => 'Done', 'label' => 'Job completed', 'detail' => '', 'link' => '', 'link_label' => ''];
+    }
+
+    return $ev;
+}
+
+/**
+ * The funnel strip: where this customer is, in one row of stages with the
+ * date each one was reached. Reached stages are filled, the rest muted; a
+ * declined quote takes the Accepted slot in red. A request that has not
+ * been quoted shows Quoted, Accepted, Invoiced and Paid as still to come,
+ * which is the point: the page says what has NOT happened yet as clearly
+ * as what has.
+ */
+function paintops_render_customer_funnel(object $row, array $stages, array $comms): string {
+    $reached = [];
+    $note = function (string $key, int $ts) use (&$reached) {
+        if ($ts > 0 && (!isset($reached[$key]) || $ts < $reached[$key])) { $reached[$key] = $ts; }
+    };
+    foreach ($stages as $ev) {
+        $note((string) $ev['stage'], (int) $ev['ts']);
+    }
+    foreach ($comms as $c) {
+        $ts = (int) strtotime((string) ($c->occurred_at ?: $c->sent_at));
+        $type = (string) $c->comm_type;
+        if (in_array($type, ['quote_email', 'quote_text'], true)) { $note('sent', $ts); }
+        if ($type === 'quote_viewed') { $note('opened', $ts); }
+        if ($type === 'quote_accepted') { $note('accepted', $ts); }
+        if ($type === 'quote_declined') { $note('declined', $ts); }
+        if ($type === 'quote_deposit') { $note('paid', $ts); }
+        if ($type === 'invoice_email') { $note('invoiced', $ts); }
+    }
+    // A quote created counts as quoted; sent is the stronger signal when present.
+    if (isset($reached['quoted']) && !isset($reached['sent'])) { $reached['sent'] = $reached['quoted']; }
+    // An accepted quote with no accepted date (marked won by hand, or from
+    // before the signature flow) is still accepted: reached, date unknown.
+    if (!isset($reached['accepted'])) {
+        global $wpdb;
+        $won = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE jobID = %d AND accepted = 1", paintops_table('estimates'), (int) $row->id));
+        if ($won > 0) { $reached['accepted'] = -1; }
+    }
+
+    $steps = [
+        ['lead',     'Request'],
+        ['sent',     'Quoted'],
+        ['opened',   'Opened'],
+        ['accepted', 'Accepted'],
+        ['invoiced', 'Invoiced'],
+        ['paid',     'Paid'],
+    ];
+    if ((int) ($row->completed ?? 0) === 1) {
+        $steps[] = ['done', 'Done'];
+    }
+    $declined = isset($reached['declined']) && !isset($reached['accepted']);
+    $out = '<div class="po-funnel" aria-label="Customer funnel">';
+    foreach ($steps as $st) {
+        [$key, $label] = $st;
+        $cls = 'po-funnel-step';
+        $when = '';
+        if ($key === 'accepted' && $declined) {
+            $label = 'Declined'; $cls .= ' is-declined'; $when = date('M j', $reached['declined']);
+        } elseif (isset($reached[$key])) {
+            $cls .= ' is-reached'; $when = $reached[$key] > 0 ? date('M j', $reached[$key]) : 'yes';
+        }
+        $out .= '<div class="' . esc_attr($cls) . '"><span class="po-funnel-lab">' . esc_html($label) . '</span><span class="po-funnel-when">' . esc_html($when !== '' ? $when : 'not yet') . '</span></div>';
+    }
+    $out .= '</div>';
+    return $out;
+}
+
+/**
  * The page.
  *
  * Two audiences on one route: staff get the history plus the form, an
@@ -327,7 +583,7 @@ function paintops_render_job_communications(int $job_id): void {
     $cust     = trim(((string) $row->custFirst) . ' ' . ((string) $row->custLast));
     $types    = paintops_comm_manual_types();
 
-    echo wp_kses(paintops_screen_title('Message History'), paintops_kses_allowed_html(), paintops_kses_protocols());
+    echo wp_kses(paintops_screen_title('Customer History'), paintops_kses_allowed_html(), paintops_kses_protocols());
     if (function_exists('paintops_render_job_actions_bar')) {
         echo wp_kses(paintops_render_job_actions_bar($row, 'comms'), paintops_kses_allowed_html(), paintops_kses_protocols());
     }
@@ -340,8 +596,12 @@ function paintops_render_job_communications(int $job_id): void {
     elseif (!empty($row->custEmail)) { $default_with = (string) $row->custEmail; }
 
     // ---------------------------------------------------------------
-    // Reach the customer
+    // Reach the office (workers), then the customer
     // ---------------------------------------------------------------
+    $office_links = paintops_office_contact_links($row, 'Customer History');
+    if ($office_links !== '') {
+        echo wp_kses('<div class="cs-financial-box po-reach" style="margin:0 0 18px;"><div class="po-reach-lab">Reach the office</div><div class="po-reach-row">' . $office_links . '</div><p class="po-comm-hint" style="margin:8px 0 0;">Opens your own phone or mail app with the job already named, and logs itself on the office side.</p></div>', paintops_kses_allowed_html(), paintops_kses_protocols());
+    }
     echo wp_kses(paintops_render_comm_reachout($row), paintops_kses_allowed_html(), paintops_kses_protocols());
 
     // ---------------------------------------------------------------
@@ -397,24 +657,67 @@ function paintops_render_job_communications(int $job_id): void {
     }
 
     // ---------------------------------------------------------------
-    // The history
+    // The history: one timeline (Mike 2026-09-29, "Customer History").
+    // Everything that happened between this customer and the business,
+    // newest first: the quote request, the quote going out and being
+    // opened, signed or declined, invoices raised, sent and paid, each
+    // payment, the job finishing, and every call, text, email and note in
+    // between. The stage rows are read from the records that already hold
+    // the fact (leads, estimates, invoices, payments, the job); the comm
+    // log rows are the log. paintops_customer_history_events() is the
+    // single place that decides what a stage row says.
     // ---------------------------------------------------------------
-    $comms = paintops_get_job_communications($job_id, 0);
+    $comms  = paintops_get_job_communications($job_id, 0);
+    $stages = paintops_customer_history_events($job_id, $row, $comms);
+
+    echo wp_kses(paintops_render_customer_funnel($row, $stages, $comms), paintops_kses_allowed_html(), paintops_kses_protocols());
+
+    $items = [];
+    foreach ($comms as $c) {
+        $items[] = ['ts' => (int) strtotime((string) ($c->occurred_at ?: $c->sent_at)), 'seq' => (int) $c->id, 'kind' => 'comm', 'row' => $c];
+    }
+    foreach ($stages as $ev) {
+        $items[] = ['ts' => (int) $ev['ts'], 'seq' => 0, 'kind' => 'stage', 'row' => $ev];
+    }
+    usort($items, function ($a, $b) {
+        if ($a['ts'] !== $b['ts']) {
+            return $b['ts'] <=> $a['ts'];
+        }
+        return $b['seq'] <=> $a['seq'];
+    });
 
     echo '<div class="cs-financial-box">';
-    echo '<h3 style="margin:0 0 4px;">History' . ($comms ? ' <span style="font-weight:400;color:var(--po-text-muted,#667581);font-size:14px;">(' . count($comms) . ')</span>' : '') . '</h3>';
+    echo '<h3 style="margin:0 0 4px;">History' . ($items ? ' <span style="font-weight:400;color:var(--po-text-muted,#667581);font-size:14px;">(' . count($items) . ')</span>' : '') . '</h3>';
 
-    if (!$comms) {
-        echo '<p style="margin:6px 0 0;color:var(--po-text-muted,#667581);font-size:13px;">Nothing logged for this job yet. Quotes, invoices, payment reminders and review requests sent from PaintClarity land here on their own; everything else goes in with the form above.</p></div>';
+    if (!$items) {
+        echo '<p style="margin:6px 0 0;color:var(--po-text-muted,#667581);font-size:13px;">Nothing on this record yet. Quotes, invoices, payments, payment reminders and review requests land here on their own; calls and conversations go in with the form above.</p></div>';
         return;
     }
 
-    echo '<p style="margin:0 0 14px;color:var(--po-text-muted,#667581);font-size:13px;">Newest first, by when the contact happened. <strong>Sent by PaintClarity</strong> means this app composed it and handed it to your mail server: sent, not necessarily delivered and certainly not read, because nothing here can know either. Everything else is an account of what someone did, not proof of it.</p>';
+    echo '<p style="margin:0 0 14px;color:var(--po-text-muted,#667581);font-size:13px;">Newest first. Rows with a stage badge come from the record itself (the quote, the invoice, the payment). <strong>Sent by PaintClarity</strong> means this app composed it and handed it to your mail server: sent, not necessarily delivered and certainly not read, because nothing here can know either. Everything else is an account of what someone did, not proof of it.</p>';
 
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only: which row to open for editing
     $editing = isset($_GET['commEdit']) ? (int) $_GET['commEdit'] : 0;
 
-    foreach ($comms as $c) {
+    foreach ($items as $item) {
+        if ($item['kind'] === 'stage') {
+            $ev = $item['row'];
+            echo '<div class="po-comm-row po-comm-row--stage">';
+            echo '<div class="po-comm-head">';
+            echo '<strong>' . esc_html((string) $ev['label']) . '</strong>';
+            echo '<span class="po-comm-chip po-comm-stage is-' . esc_attr((string) $ev['stage']) . '">' . esc_html((string) $ev['badge']) . '</span>';
+            echo '<span class="po-comm-when">' . esc_html($ev['ts'] ? paintops_fmt_datetime((int) $ev['ts']) : '') . '</span>';
+            echo '</div>';
+            if ((string) $ev['detail'] !== '') {
+                echo '<div class="po-comm-line">' . esc_html((string) $ev['detail']) . '</div>';
+            }
+            if ((string) $ev['link'] !== '') {
+                echo '<div class="po-comm-by"><a href="' . esc_url((string) $ev['link']) . '">' . esc_html((string) $ev['link_label']) . '</a></div>';
+            }
+            echo '</div>';
+            continue;
+        }
+        $c        = $item['row'];
         $conf     = paintops_comm_confidence($c);
         $when     = strtotime((string) ($c->occurred_at ?: $c->sent_at));
         $is_in    = ((string) ($c->direction ?? 'out') === 'in');
@@ -424,7 +727,7 @@ function paintops_render_job_communications(int $job_id): void {
         echo '<strong>' . esc_html(paintops_comm_type_label((string) $c->comm_type)) . '</strong>';
         echo '<span class="po-comm-dir">' . esc_html($is_in ? 'from the customer' : 'to the customer') . '</span>';
         echo '<span class="po-comm-chip is-' . esc_attr($conf['key']) . '">' . esc_html($conf['label']) . '</span>';
-        echo '<span class="po-comm-when">' . esc_html($when ? date('M j, Y g:i a', $when) : '') . '</span>';
+        echo '<span class="po-comm-when">' . esc_html($when ? paintops_fmt_datetime($when) : '') . '</span>';
         echo '</div>';
 
         if (trim((string) $c->recipient) !== '') {
@@ -445,7 +748,7 @@ function paintops_render_job_communications(int $job_id): void {
                 // edit ever runs outside a logged-in request, and naming
                 // "the system" there would be the one thing this page
                 // must never say about a hand-written row.
-                $by .= ', edited ' . date('M j, Y', (int) strtotime((string) $c->edited_at));
+                $by .= ', edited ' . paintops_fmt_date((int) strtotime((string) $c->edited_at));
                 if ((int) $c->edited_by > 0) {
                     $by .= ' by ' . paintops_comm_actor((int) $c->edited_by);
                 }

@@ -9,7 +9,11 @@
   var banner = document.getElementById('paintops-offline-banner');
   function paintOffline() {
     if (!banner) return;
-    if (navigator.onLine) { banner.classList.remove('is-visible'); }
+    // A page the service worker served from its cache already carries its
+    // own banner (#po-offline-banner, injected at the top of <body>), so
+    // this one stays down there or the two stack (audit 2026-09-29).
+    var swBanner = document.getElementById('po-offline-banner');
+    if (navigator.onLine || swBanner) { banner.classList.remove('is-visible'); }
     else { banner.classList.add('is-visible'); }
   }
   window.addEventListener('online', paintOffline);
@@ -73,6 +77,19 @@
     deferredPrompt = e;
     if (chip && !chipDismissed()) { chip.classList.add('is-visible'); }
   });
+  // iPhone and iPad never fire beforeinstallprompt, so nothing ever told an
+  // iOS painter the app can be installed (audit 2026-09-29). Safari outside
+  // an installed app: show the chip with the two taps it takes. Tapping the
+  // chip dismisses it, there is no prompt to hand off to.
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isStandalone = (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var iosHint = false;
+  if (chip && isIOS && !isStandalone && !chipDismissed()) {
+    iosHint = true;
+    var label = chip.querySelector('span');
+    if (label) { label.textContent = 'Install: tap Share, then Add to Home Screen'; }
+    chip.classList.add('is-visible');
+  }
   if (chip) {
     chip.addEventListener('click', function (e) {
       // The little x dismisses the chip without prompting, and remembers.
@@ -81,7 +98,10 @@
         chip.classList.remove('is-visible');
         return;
       }
-      if (!deferredPrompt) { chip.classList.remove('is-visible'); return; }
+      if (iosHint || !deferredPrompt) {
+        try { localStorage.setItem('paintops_install_dismissed', '1'); } catch (err) {}
+        chip.classList.remove('is-visible'); return;
+      }
       deferredPrompt.prompt();
       deferredPrompt.userChoice.finally(function () {
         deferredPrompt = null;

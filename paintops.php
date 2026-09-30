@@ -4,7 +4,7 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.063
+ * Version: 1.2.064
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
@@ -166,7 +166,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.063' );
+    define( 'PAINTOPS_VERSION', '1.2.064' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     // Default content data and the schema/migration code live in includes so this main file stays well under the Freemius printer limit (about 490 KB, past which the premium build ships a zero-byte main file).
@@ -2376,24 +2376,27 @@ if ( function_exists( 'paintops_fs' ) ) {
     /** Human label for a comm_type slug. */
     function paintops_comm_type_label(  string $type  ) : string {
         $labels = [
-            'quote_email'    => 'Quote emailed',
-            'followup_email' => 'Follow-up emailed',
-            'invoice_email'  => 'Invoice emailed',
-            'reminder_email' => 'Payment reminder emailed',
-            'review_request' => 'Review request emailed',
-            'quote_text'     => 'Texted',
-            'call_click'     => 'Called',
-            'text_click'     => 'Texted',
-            'email_click'    => 'Emailed',
-            'manual_call'    => 'Phone call',
-            'manual_sms'     => 'Text message',
-            'manual_email'   => 'Email',
-            'manual_person'  => 'In person',
-            'manual_other'   => 'Other contact',
-            'quote_viewed'   => 'Quote opened by customer',
-            'quote_accepted' => 'Quote accepted and signed by customer',
-            'quote_declined' => 'Quote declined by customer',
-            'quote_deposit'  => 'Deposit paid online',
+            'quote_email'        => 'Quote emailed',
+            'followup_email'     => 'Follow-up emailed',
+            'invoice_email'      => 'Invoice emailed',
+            'reminder_email'     => 'Payment reminder emailed',
+            'review_request'     => 'Review request emailed',
+            'quote_text'         => 'Texted',
+            'call_click'         => 'Called',
+            'text_click'         => 'Texted',
+            'email_click'        => 'Emailed',
+            'office_call_click'  => 'Called the office',
+            'office_text_click'  => 'Texted the office',
+            'office_email_click' => 'Emailed the office',
+            'manual_call'        => 'Phone call',
+            'manual_sms'         => 'Text message',
+            'manual_email'       => 'Email',
+            'manual_person'      => 'In person',
+            'manual_other'       => 'Other contact',
+            'quote_viewed'       => 'Quote opened by customer',
+            'quote_accepted'     => 'Quote accepted and signed by customer',
+            'quote_declined'     => 'Quote declined by customer',
+            'quote_deposit'      => 'Deposit paid online',
         ];
         return $labels[$type] ?? ucwords( str_replace( '_', ' ', $type ) );
     }
@@ -2629,9 +2632,13 @@ if ( function_exists( 'paintops_fs' ) ) {
             'text'  => 'link tapped (compose opened; delivery is not trackable)',
             'email' => 'link tapped (opens their mail app; the send itself is not tracked)',
         ];
+        // A painter reaching the office (job-communications.php,
+        // paintops_office_contact_links) logs as its own type so the history
+        // reads "Called the office", not "Called" as if the customer were rung.
+        $lc_to_office = sanitize_key( wp_unslash( $_POST['to'] ?? '' ) ) === 'office';
         paintops_log_communication( [
             'job_id'    => $lc_job,
-            'comm_type' => $lc_map[$lc_type],
+            'comm_type' => (( $lc_to_office ? 'office_' : '' )) . $lc_map[$lc_type],
             'recipient' => sanitize_text_field( wp_unslash( $_POST['recipient'] ?? '' ) ),
             'subject'   => ucfirst( $lc_type ) . ' ' . $lc_caveats[$lc_type] . (( $lc_src !== '' ? ', from the ' . $lc_src : '' )),
         ] );
@@ -2770,7 +2777,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( null === $exp ) {
             return '';
         }
-        return 'This ' . $quote_word . ' is valid until ' . gmdate( 'F j, Y', $exp ) . '.';
+        return 'This ' . $quote_word . ' is valid until ' . paintops_fmt_date( $exp ) . '.';
     }
 
     /**
@@ -3035,9 +3042,211 @@ if ( function_exists( 'paintops_fs' ) ) {
      * the page.
      */
     function paintops_spelling(  string $american, string $british  ) : string {
+        return ( paintops_company_country() === 'US' ? $american : $british );
+    }
+
+    /**
+     * Dates the way the SITE says to (Settings > General), one helper for every
+     * screen and document. Before this the app printed "M j, Y" in one place,
+     * "M jS, Y" in another and "m/d/Y" on the expense report, three formats on
+     * one public quote page, and none of them followed the WordPress date
+     * setting a British or Canadian owner had already chosen (audit 2026-09-29,
+     * Mike: "please standardize"). Compact forms such as "M j" on a tile stay
+     * as they are; anything that prints a full date goes through here.
+     */
+    function paintops_fmt_date(  int $ts = 0  ) : string {
+        if ( $ts <= 0 ) {
+            $ts = (int) current_time( 'timestamp' );
+        }
+        $fmt = (string) get_option( 'date_format' );
+        if ( trim( $fmt ) === '' ) {
+            $fmt = 'F j, Y';
+        }
+        return date( $fmt, $ts );
+        // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date -- $ts is already in site time, the way every caller built it
+    }
+
+    function paintops_fmt_datetime(  int $ts = 0  ) : string {
+        if ( $ts <= 0 ) {
+            $ts = (int) current_time( 'timestamp' );
+        }
+        $tf = (string) get_option( 'time_format' );
+        if ( trim( $tf ) === '' ) {
+            $tf = 'g:i a';
+        }
+        return paintops_fmt_date( $ts ) . ' ' . date( $tf, $ts );
+        // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date -- see paintops_fmt_date()
+    }
+
+    /**
+     * When a job finished, as a timestamp: the recorded completed_date when the
+     * job was marked complete with one, otherwise the scheduled finish (start
+     * plus reqDays minus one). Rankings and the board used to compute the
+     * scheduled finish only and contradicted the date actually recorded
+     * (audit 2026-09-29). 0 when there is no usable date at all.
+     */
+    function paintops_job_finish_ts(  object $row  ) : int {
+        $cd = trim( (string) ($row->completed_date ?? '') );
+        if ( (int) ($row->completed ?? 0) === 1 && $cd !== '' && strpos( $cd, '0000' ) !== 0 ) {
+            $ts = strtotime( $cd . ' 00:00:00' );
+            if ( $ts ) {
+                return (int) $ts;
+            }
+        }
+        if ( (int) ($row->startYear ?? 0) > 0 && (int) ($row->startMonth ?? 0) > 0 && (int) ($row->startDay ?? 0) > 0 ) {
+            $span = max( (int) ($row->reqDays ?? 0), 1 ) - 1;
+            return (int) strtotime( "+{$span} days", mktime(
+                0,
+                0,
+                0,
+                (int) $row->startMonth,
+                (int) $row->startDay,
+                (int) $row->startYear
+            ) );
+        }
+        return 0;
+    }
+
+    /**
+     * "Customer History, Evergreen House Painting": the document title of an
+     * app page, from the routing parameter, so a browser tab, the history list
+     * and the phone's task switcher say which screen this is.
+     */
+    function paintops_app_document_title() : string {
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only routing args
+        $g = $_GET;
+        $company = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [] );
+        $biz = ( trim( (string) ($company['name'] ?? '') ) !== '' ? (string) $company['name'] : (string) get_bloginfo( 'name' ) );
+        $map = [
+            'viewEid'        => 'Job',
+            'editEid'        => 'Edit job',
+            'newJob'         => 'New request',
+            'jobComms'       => 'Customer History',
+            'jobHours'       => 'Hours',
+            'jobFinancials'  => 'Financials',
+            'jobPhotos'      => 'Notes & Photos',
+            'jobPulse'       => 'Job Pulse',
+            'addReceipt'     => 'Add expense',
+            'visualizer'     => 'Visualizer',
+            'calendar'       => 'Calendar',
+            'customers'      => 'Customers',
+            'leads'          => 'Leads',
+            'profits'        => 'Profits',
+            'expenses'       => 'Expenses',
+            'business'       => 'Business',
+            'vehicle'        => 'Vehicle',
+            'rates'          => 'Rates',
+            'notes'          => 'Notes',
+            'resources'      => 'Resources',
+            'checkup'        => 'Checkup',
+            'help'           => 'Help',
+            'estimates'      => 'Quotes',
+            'requestPerf'    => 'Request Performance',
+            'jobRanks'       => 'Rankings',
+            'timeOff'        => 'Time off',
+            'myHours'        => 'My hours',
+            'workers'        => 'Painters',
+            'importRequests' => 'Import',
+            'import'         => 'Import',
+        ];
+        $screen = '';
+        foreach ( $map as $key => $label ) {
+            if ( isset( $g[$key] ) ) {
+                $screen = $label;
+                if ( in_array( $key, [
+                    'viewEid',
+                    'editEid',
+                    'jobComms',
+                    'jobHours',
+                    'jobFinancials',
+                    'jobPhotos',
+                    'jobPulse',
+                    'addReceipt'
+                ], true ) && (int) $g[$key] > 0 ) {
+                    $screen .= ' #' . (int) $g[$key];
+                }
+                break;
+            }
+        }
+        // phpcs:enable
+        if ( $screen === '' ) {
+            $screen = 'Jobs';
+        }
+        return $screen . ', ' . $biz;
+    }
+
+    add_filter( 'pre_get_document_title', function ( $title ) {
+        if ( !is_admin() && function_exists( 'paintops_is_app_page_request' ) && paintops_is_app_page_request() ) {
+            return paintops_app_document_title();
+        }
+        return $title;
+    }, 20 );
+    /**
+     * Money on a DASHBOARD: cents only when there are cents (Mike 2026-09-29:
+     * "bad idea to use decimals everywhere, such as financial dashboards
+     * unless the decimals are not .00"). $9,400 reads faster than $9,400.00 on
+     * a tile; $9,400.37 keeps its cents because they mean something. Documents
+     * (quotes, invoices, the year report) keep two decimals always; this is
+     * for tiles, stats and lists.
+     */
+    function paintops_money_tidy(  float $n, ?string $symbol = null  ) : string {
+        $sym = $symbol ?? (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' ));
+        $neg = $n < 0;
+        $n = abs( $n );
+        $cents = (int) round( ($n - floor( $n )) * 100 );
+        $out = $sym . number_format( $n, ( $cents === 0 ? 0 : 2 ) );
+        return ( $neg ? '-' . $out : $out );
+    }
+
+    /**
+     * Country-aware words for the money and vehicle screens (audit 2026-09-29:
+     * "Vendors & 1099", "the IRS figure" and "70 cents/mile" printed for a
+     * Canadian or British company). The data model does not change: the vehicle
+     * table's `miles` column holds whatever distance unit the owner logs in and
+     * the rate is per that unit, so a metric company types kilometres and a
+     * cents-per-km rate and every figure comes out right.
+     */
+    function paintops_company_country() : string {
         $profile = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [] );
-        $country = (string) ($profile['country'] ?? 'US');
-        return ( $country === 'US' ? $american : $british );
+        $country = strtoupper( (string) ($profile['country'] ?? 'US') );
+        return ( $country !== '' ? $country : 'US' );
+    }
+
+    function paintops_tax_authority() : string {
+        $map = [
+            'US' => 'IRS',
+            'CA' => 'CRA',
+            'GB' => 'HMRC',
+            'AU' => 'ATO',
+            'NZ' => 'IRD',
+            'IE' => 'Revenue',
+        ];
+        return $map[paintops_company_country()] ?? 'tax authority';
+    }
+
+    /**
+     * The contractor-payment reporting form: "1099" in the US, "T4A" in Canada,
+     * plain "contractor reporting" elsewhere.
+     */
+    function paintops_contractor_form() : string {
+        $map = [
+            'US' => '1099',
+            'CA' => 'T4A',
+        ];
+        return $map[paintops_company_country()] ?? 'contractor reporting';
+    }
+
+    /** 'mi' or 'km'. The US and the UK reimburse per mile; everyone else per kilometre. */
+    function paintops_distance_unit() : string {
+        return ( in_array( paintops_company_country(), ['US', 'GB'], true ) ? 'mi' : 'km' );
+    }
+
+    function paintops_distance_word(  bool $plural = true  ) : string {
+        if ( paintops_distance_unit() === 'mi' ) {
+            return ( $plural ? 'miles' : 'mile' );
+        }
+        $spelled = ( paintops_company_country() === 'CA' || paintops_company_country() === 'AU' || paintops_company_country() === 'NZ' ? 'kilometre' : 'kilometer' );
+        return ( $plural ? $spelled . 's' : $spelled );
     }
 
     /**
@@ -3579,12 +3788,12 @@ if ( function_exists( 'paintops_fs' ) ) {
                     [
                         'accepted'        => 1,
                         'accepted_at'     => $now,
-                        'accepted_amount' => (int) round( $row_gross ),
+                        'accepted_amount' => round( $row_gross, 2 ),
                     ],
                     [
                         'id' => (int) $row['id'],
                     ],
-                    ['%d', '%s', '%d'],
+                    ['%d', '%s', '%f'],
                     ['%d']
                 );
                 $out['count']++;
@@ -3604,8 +3813,8 @@ if ( function_exists( 'paintops_fs' ) ) {
             if ( !$est ) {
                 return $out;
             }
-            $new_total = (int) round( (float) $est->estTotal + $out['gross'] );
-            $new_tax = ( $tax_rate > 0 && $new_total > 0 ? (int) round( $new_total * $tax_rate / (100 + $tax_rate) ) : 0 );
+            $new_total = round( (float) $est->estTotal + $out['gross'], 2 );
+            $new_tax = ( $tax_rate > 0 && $new_total > 0 ? round( $new_total * $tax_rate / (100 + $tax_rate), 2 ) : 0.0 );
             // Each accepted option's COST joins the itemize card's line items,
             // so the quote's cost basis covers the work that was actually
             // sold. Without this, expected profit would rise by the whole
@@ -3627,16 +3836,16 @@ if ( function_exists( 'paintops_fs' ) ) {
                 [
                     'estTotal'              => $new_total,
                     'estTax'                => $new_tax,
-                    'upsell_accepted_total' => (int) round( (float) $est->upsell_accepted_total + $out['net'] ),
+                    'upsell_accepted_total' => round( (float) $est->upsell_accepted_total + $out['net'], 2 ),
                     'supplyExtra'           => wp_json_encode( array_values( $lines ) ),
                 ],
                 [
                     'estID' => $est_id,
                 ],
                 [
-                    '%d',
-                    '%d',
-                    '%d',
+                    '%f',
+                    '%f',
+                    '%f',
                     '%s'
                 ],
                 ['%d']
@@ -3723,6 +3932,12 @@ if ( function_exists( 'paintops_fs' ) ) {
         function paintops_card_fee_percent() : float {
             $rules = paintops_pricing_rules();
             if ( empty( $rules['card_fee_charge'] ) ) {
+                return 0.0;
+            }
+            // The fee is only ever collected on the Stripe payment page, so a site
+            // that cannot take a card online (Free, or Pro without Stripe) has no
+            // fee, and its quotes stop disclosing one (audit 2026-09-29).
+            if ( !function_exists( 'paintops_online_payments_ready' ) || !paintops_online_payments_ready() ) {
                 return 0.0;
             }
             return max( 0, (float) ($rules['card_fee_percent'] ?? 0) );
@@ -3905,7 +4120,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             $rows = $wpdb->get_results( $wpdb->prepare( "SELECT estID, estTotal FROM %i WHERE jobID = %d", paintops_table( 'estimates' ), $job_id ) );
             foreach ( (array) $rows as $row ) {
                 $total = (float) $row->estTotal;
-                $tax = ( $rate > 0 && $total > 0 ? (int) round( $total * $rate / (100 + $rate) ) : 0 );
+                $tax = ( $rate > 0 && $total > 0 ? round( $total * $rate / (100 + $rate), 2 ) : 0.0 );
                 $wpdb->update(
                     paintops_table( 'estimates' ),
                     [
@@ -3914,7 +4129,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                     [
                         'estID' => (int) $row->estID,
                     ],
-                    ['%d'],
+                    ['%f'],
                     ['%d']
                 );
             }
@@ -4352,7 +4567,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                 'requires_deposit' => false,
                 'percent'          => 0.0,
                 'amount'           => 0,
-                'remaining'        => max( 0, (int) round( $est_total ) ),
+                'remaining'        => max( 0, round( $est_total, 2 ) ),
                 'base'             => max( 0.0, $est_total - max( 0.0, $tax_included ) ),
                 'tax_excluded'     => max( 0.0, $tax_included ),
             ];
@@ -4387,7 +4602,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'percent'          => $percent,
             'nominal_percent'  => $nominal,
             'amount'           => $amount,
-            'remaining'        => (int) round( $est_total ) - $amount,
+            'remaining'        => round( $est_total - $amount, 2 ),
             'base'             => $base,
             'tax_excluded'     => max( 0.0, $tax_included ),
         ];
@@ -4503,11 +4718,17 @@ if ( function_exists( 'paintops_fs' ) ) {
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory php://temp stream for fputcsv; WP_Filesystem has no streaming CSV writer.
         $fh = fopen( 'php://temp', 'r+' );
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $table ), ARRAY_A );
+        // The public quote and invoice tokens are the customer's private link;
+        // the README promises secrets stay out, so they do (audit 2026-09-29).
+        $drop = ['public_token'];
         if ( !empty( $rows ) ) {
-            paintops_fputcsv( $fh, array_keys( $rows[0] ) );
+            paintops_fputcsv( $fh, array_values( array_diff( array_keys( $rows[0] ), $drop ) ) );
             foreach ( $rows as $row ) {
                 $out = [];
-                foreach ( $row as $val ) {
+                foreach ( $row as $col => $val ) {
+                    if ( in_array( $col, $drop, true ) ) {
+                        continue;
+                    }
                     $out[] = ( $val === null ? '' : $val );
                 }
                 paintops_fputcsv( $fh, $out );
@@ -4515,13 +4736,56 @@ if ( function_exists( 'paintops_fs' ) ) {
         } else {
             $cols = $wpdb->get_col( $wpdb->prepare( "DESC %i", $table ), 0 );
             if ( !empty( $cols ) ) {
-                paintops_fputcsv( $fh, $cols );
+                paintops_fputcsv( $fh, array_values( array_diff( $cols, $drop ) ) );
             }
         }
         rewind( $fh );
         $csv = stream_get_contents( $fh );
         // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the php://temp stream above.
         fclose( $fh );
+        return (string) $csv;
+    }
+
+    /**
+     * painters.csv: who the user ids in worker_hours, expenses and check-ins
+     * are. Without it an accountant could not map hours to a painter, a rate
+     * or the subcontractor flag (audit 2026-09-29). No emails or logins: the
+     * id, the name the app shows, the role, the current hourly rate and
+     * whether they are a subcontractor.
+     */
+    function paintops_backup_painters_csv() : string {
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory stream for fputcsv
+        $fh = fopen( 'php://temp', 'r+' );
+        paintops_fputcsv( $fh, [
+            'user_id',
+            'name',
+            'role',
+            'hourly_rate',
+            'is_subcontractor',
+            'phone'
+        ] );
+        $roles = [paintops_worker_role_slug(), 'administrator'];
+        foreach ( get_users( [
+            'role__in' => $roles,
+            'orderby'  => 'ID',
+            'fields'   => 'all',
+        ] ) as $u ) {
+            $nick = trim( (string) get_user_meta( $u->ID, 'paintops_worker_nickname', true ) );
+            $name = ( $nick !== '' ? $nick : (string) $u->display_name );
+            $role = ( in_array( paintops_worker_role_slug(), (array) $u->roles, true ) ? 'painter' : 'staff' );
+            paintops_fputcsv( $fh, [
+                (int) $u->ID,
+                $name,
+                $role,
+                (string) get_user_meta( $u->ID, 'paintops_hourly_rate', true ),
+                ( get_user_meta( $u->ID, 'paintops_is_subcontractor', true ) ? 1 : 0 ),
+                (string) get_user_meta( $u->ID, 'paintops_worker_phone', true )
+            ] );
+        }
+        rewind( $fh );
+        $csv = stream_get_contents( $fh );
+        fclose( $fh );
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- php://temp
         return (string) $csv;
     }
 
@@ -4579,7 +4843,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $site = (string) ($manifest['site_url'] ?? '');
         $ver = (string) ($manifest['plugin_version'] ?? '');
         $help = paintops_backup_help_url();
-        return "PaintClarity Data Export\n" . "====================\n\n" . "Exported: {$when}\n" . "Site: {$site}\n" . "PaintClarity version: {$ver}\n\n" . "WHAT THIS IS\n" . "-----------\n" . "A copy of your PaintClarity RECORDS: one CSV file per data table in the\n" . "/data folder (jobs, customers, payments, expenses, worker hours,\n" . "vehicle log, invoices, and so on), plus settings.json with your\n" . "PaintClarity settings. Great for handing your books to an accountant,\n" . "keeping a spare off-site copy, or moving to a new site.\n\n" . "WHAT THIS IS NOT (please read)\n" . "------------------------------\n" . "This is NOT a complete backup. Your job PHOTOS, your RECEIPT IMAGES,\n" . "and the SUPPORTING DOCUMENTS attached to receipts are all files on\n" . "your server, and no file is included here, only the records that\n" . "reference them. expense_files.csv lists the supporting documents you\n" . "have attached; the documents themselves are not in this ZIP.\n\n" . "For a full backup that includes your photos AND can be restored, use a\n" . "WordPress site-backup plugin (database + files). See:\n" . "  {$help}\n\n" . "Secrets (API keys, tokens, Stripe keys) are deliberately left out of\n" . "this export for safety.\n\n" . "There is no one-click re-import yet; these CSVs are for reference,\n" . "your accountant, or a developer restoring data manually.\n";
+        return "PaintClarity Data Export\n" . "====================\n\n" . "Exported: {$when}\n" . "Site: {$site}\n" . "PaintClarity version: {$ver}\n\n" . "WHAT THIS IS\n" . "-----------\n" . "A copy of your PaintClarity RECORDS: one CSV file per data table in the\n" . "/data folder (jobs, customers, payments, expenses, worker hours,\n" . "vehicle log, invoices, and so on), painters.csv (the people behind the\n" . "user ids in the hours and expense files: name, role, hourly rate,\n" . "subcontractor flag), plus settings.json with your PaintClarity\n" . "settings. Great for handing your books to an accountant,\n" . "keeping a spare off-site copy, or moving to a new site.\n\n" . "WHAT THIS IS NOT (please read)\n" . "------------------------------\n" . "This is NOT a complete backup. Your job PHOTOS, your RECEIPT IMAGES,\n" . "and the SUPPORTING DOCUMENTS attached to receipts are all files on\n" . "your server, and no file is included here, only the records that\n" . "reference them. expense_files.csv lists the supporting documents you\n" . "have attached; the documents themselves are not in this ZIP.\n\n" . "For a full backup that includes your photos AND can be restored, use a\n" . "WordPress site-backup plugin (database + files). See:\n" . "  {$help}\n\n" . "Secrets (API keys, Stripe keys, and the private links customers use to\n" . "open quotes and invoices) are deliberately left out of this export.\n\n" . "There is no one-click re-import yet; these CSVs are for reference,\n" . "your accountant, or a developer restoring data manually.\n";
     }
 
     /**
@@ -4594,7 +4858,10 @@ if ( function_exists( 'paintops_fs' ) ) {
             'tables'   => [],
         ];
         foreach ( $collected['tables'] as $name => $info ) {
-            $payload['tables'][$name] = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $info['table'] ), ARRAY_A );
+            $payload['tables'][$name] = array_map( function ( $r ) {
+                unset($r['public_token']);
+                return $r;
+            }, (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $info['table'] ), ARRAY_A ) );
         }
         $filename = 'paintops-data-' . current_time( 'Y-m-d' ) . '.json';
         nocache_headers();
@@ -4651,6 +4918,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         foreach ( $collected['tables'] as $name => $info ) {
             $zip->addFromString( 'data/' . $name . '.csv', paintops_backup_table_csv( $info['table'] ) );
         }
+        $zip->addFromString( 'data/painters.csv', paintops_backup_painters_csv() );
         $zip->addFromString( 'settings.json', (string) wp_json_encode( $collected['settings'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
         $zip->addFromString( 'manifest.json', (string) wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
         $zip->addFromString( 'README.txt', paintops_backup_readme( $manifest ) );
@@ -5561,17 +5829,43 @@ if ( function_exists( 'paintops_fs' ) ) {
         // back here, so a returned banner would be missing on nearly every
         // screen. Echoing during the_content() puts it at the top of the app's
         // content area in both the shell and the classic layout.
+        // CLASSIC LAYOUT WRAPPER (Mike 2026-09-29: the Dark theme is to work in
+        // both layouts). Inside the WordPress theme's template the app had no
+        // element of its own to paint, which is why a dark theme used to degrade
+        // to shape-only there. It has one now: .paintops-app-root, opened here
+        // and closed either on the returned string or by the get_footer hook
+        // below, since most routes end with get_footer() + exit.
+        $classic_root = empty( $GLOBALS['paintops_canvas_active'] );
+        if ( $classic_root ) {
+            $GLOBALS['paintops_classic_root_open'] = true;
+            echo '<div class="paintops-app-root">';
+        }
         paintops_render_update_banner();
         // Mutually exclusive in practice: a blocked site has no pending update for
         // the banner above to find. Both are called anyway so neither depends on
         // the other's internals staying true.
         paintops_render_update_blocked_notice();
-        if ( function_exists( 'paintops_fetch_csjobs' ) ) {
-            return paintops_fetch_csjobs();
+        $out = ( function_exists( 'paintops_fetch_csjobs' ) ? (string) paintops_fetch_csjobs() : '<p>PaintClarity could not be loaded.</p>' );
+        if ( $classic_root && !empty( $GLOBALS['paintops_classic_root_open'] ) ) {
+            $GLOBALS['paintops_classic_root_open'] = false;
+            $out .= '</div>';
         }
-        return '<p>PaintClarity could not be loaded.</p>';
+        return $out;
     }
 
+    /**
+     * Closes .paintops-app-root for the routes that leave through get_footer()
+     * and never return to the shortcode. Runs before the canvas interceptor,
+     * which is a no-op in the classic layout.
+     */
+    function paintops_classic_root_close_on_get_footer(  $name = null  ) : void {
+        if ( !empty( $GLOBALS['paintops_classic_root_open'] ) ) {
+            $GLOBALS['paintops_classic_root_open'] = false;
+            echo '</div>';
+        }
+    }
+
+    add_action( 'get_footer', 'paintops_classic_root_close_on_get_footer', 5 );
     /**
      * Shortcode used by the auto-created front-end page.
      */
@@ -5758,6 +6052,13 @@ if ( function_exists( 'paintops_fs' ) ) {
         ?>">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php 
+        // The document title (audit 2026-09-29: every app page read the same in a
+        // tab, the history and the task switcher). Themes that support title-tag
+        // print it inside wp_head() via the pre_get_document_title filter below;
+        // the rest get it here.
+        if ( !current_theme_supports( 'title-tag' ) ) {
+            echo '<title>' . esc_html( paintops_app_document_title() ) . '</title>' . "\n";
+        }
         paintops_enqueue_style( 'app-canvas' );
         if ( $shell ) {
             paintops_enqueue_style( 'app-shell' );
@@ -6980,6 +7281,8 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/calendar-feed.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-paint-colors.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-communications.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/job-hours.php';
+        // free hours log (1.2.064)
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-photos.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-invoices.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/app-themes.php';

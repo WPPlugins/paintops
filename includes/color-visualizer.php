@@ -115,7 +115,7 @@ function paintops_render_color_visualizer(): void {
     // one call site. A painter typing the URL gets a sentence, not a
     // half-rendered tool.
     if (function_exists('paintops_user_can_manage') && !paintops_user_can_manage()) {
-        echo '<p>The Color Visualizer is available to office staff on this site.</p>';
+        echo '<p>The ' . esc_html(paintops_spelling('Color', 'Colour')) . ' Visualizer is available to office staff on this site.</p>';
         return;
     }
 

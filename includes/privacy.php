@@ -1054,7 +1054,36 @@ function paintops_public_link_is_expired($created): bool {
  * nothing about the customer, the amount, or whether the record exists.
  */
 function paintops_public_link_expired_html(): string {
-    return '<h1>This link has expired</h1><p>For privacy, links to quotes and invoices stop working after a while. Please reply to the email it came in, or give us a call, and we will send you a current copy.</p>';
+    return '<h1>This link has expired</h1><p>For privacy, links to quotes and invoices stop working after a while. Please reply to the email it came in, or give us a call, and we will send it again; a fresh send makes the link work again.</p>';
+}
+
+/**
+ * The date a public link's privacy window counts from: the LAST time the
+ * document was sent, not the day it was created. The expired page told the
+ * customer to ask for a new link, and resending gave them the same expired
+ * one because expiry ran from createdOn (audit 2026-09-29). Now a resend
+ * (quote email or text, follow-up, invoice email or reminder) restarts the
+ * window without the owner having to know to Replace Quote.
+ */
+function paintops_public_link_anchor(string $created, string $kind, int $id): string {
+    global $wpdb;
+    if ($id <= 0 || !function_exists('paintops_table')) {
+        return $created;
+    }
+    if ($kind === 'invoice') {
+        $last = $wpdb->get_var($wpdb->prepare(
+            "SELECT MAX(sent_at) FROM %i WHERE invoice_id = %d AND comm_type IN ('invoice_email', 'reminder_email')",
+            paintops_table('comm_log'), $id));
+    } else {
+        $last = $wpdb->get_var($wpdb->prepare(
+            "SELECT MAX(sent_at) FROM %i WHERE estimate_id = %d AND comm_type IN ('quote_email', 'quote_text', 'followup_email')",
+            paintops_table('comm_log'), $id));
+    }
+    $last = trim((string) $last);
+    if ($last !== '' && strtotime($last) > (int) strtotime($created)) {
+        return $last;
+    }
+    return $created;
 }
 
 /* =====================================================================

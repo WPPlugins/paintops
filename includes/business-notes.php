@@ -80,7 +80,7 @@ $po_notes_add_open = isset($_POST['paintops_add_note']) && strpos($po_notes_noti
 
 $po_note_date = function ($row) {
     $ts = !empty($row->updated_on) ? $row->updated_on : ($row->created_on ?? '');
-    return $ts ? date('M j, Y', strtotime((string) $ts)) : '';
+    return $ts ? paintops_fmt_date(strtotime((string) $ts)) : '';
 };
 ?>
 <div class="cs-financial-box">

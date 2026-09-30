@@ -875,8 +875,8 @@ function paintops_import_request_insert_quote(array $mapped, int $job_id, int $i
         'jobID'      => $job_id,
         'quoteTitle' => paintops_import_request_title($mapped),
         'estDetails' => $details,
-        'estTotal'   => max(0, (int) ($total ?? 0)),
-        'estTax'     => max(0, (int) ($tax ?? 0)),
+        'estTotal'   => max(0, round((float) ($total ?? 0), 2)),
+        'estTax'     => max(0, round((float) ($tax ?? 0), 2)),
         'accepted'   => 0,
         'isBid'      => 0,
         'status'     => 'draft',
@@ -888,10 +888,11 @@ function paintops_import_request_insert_quote(array $mapped, int $job_id, int $i
         'import_id'  => $import_id,
     ];
 
-    $int_fields = ['jobID', 'estTotal', 'estTax', 'accepted', 'isBid', 'createdBy', 'company_id', 'import_id'];
+    $int_fields = ['jobID', 'accepted', 'isBid', 'createdBy', 'company_id', 'import_id'];
+    $float_fields = ['estTotal', 'estTax'];
     $formats    = [];
     foreach (array_keys($data) as $key) {
-        $formats[] = in_array($key, $int_fields, true) ? '%d' : '%s';
+        $formats[] = in_array($key, $int_fields, true) ? '%d' : (in_array($key, $float_fields, true) ? '%f' : '%s');
     }
 
     if (!$wpdb->insert($estimates, $data, $formats)) {

@@ -278,7 +278,7 @@ function paintops_dupe_warning_html(array $matches, bool $blocked): string {
         // date_i18n(..., false) means "now", so an unreadable stored date
         // used to print as today and read as a match from this morning.
         $stamp = ($m['date'] !== '') ? strtotime((string) $m['date']) : false;
-        $when  = ($stamp !== false) ? date_i18n('M j, Y', $stamp) : 'no date';
+        $when  = ($stamp !== false) ? paintops_fmt_date($stamp) : 'no date';
         $bits = [];
         if ($m['vendor'] !== '') {
             $bits[] = $m['vendor'];

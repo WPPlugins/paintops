@@ -343,7 +343,7 @@ function paintops_render_settings_page(): void {
                 if (($h['type'] ?? 'fixed') === 'float') {
                     $rd = paintops_calendar_holiday_day($h, $holYear);
                     if ($rd !== null) {
-                        $yearNote = ' <span style="color:#787c82;">(' . esc_html(date('M j, Y', mktime(0, 0, 0, (int) $h['month'], $rd, $holYear))) . ')</span>';
+                        $yearNote = ' <span style="color:#787c82;">(' . esc_html(paintops_fmt_date(mktime(0, 0, 0, (int) $h['month'], $rd, $holYear))) . ')</span>';
                     }
                 }
                 echo '<tr><th scope="row" style="font-weight:400;">' . esc_html($h['label']) . '</th><td>';
@@ -1024,7 +1024,8 @@ function paintops_render_business_settings_page(): void {
                 'png'          => 'image/png',
             ];
             // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
-            $upload = wp_handle_upload(paintops_sanitize_upload($_FILES['new_doc_file']), ['test_form' => false, 'mimes' => $document_mimes]);
+            $new_doc_file = paintops_sanitize_upload($_FILES['new_doc_file']); // wp_handle_upload() takes its file by reference; a temporary cannot be passed
+            $upload = wp_handle_upload($new_doc_file, ['test_form' => false, 'mimes' => $document_mimes]);
 
             if (isset($upload['error'])) {
                 echo '<div class="notice notice-error"><p>Upload failed: ' . esc_html($upload['error']) . '</p></div>';
@@ -1094,7 +1095,9 @@ function paintops_render_business_settings_page(): void {
     echo '<table class="form-table" role="presentation">';
     echo '<tr><th scope="row"><label for="company_name">Company Name</label></th><td><input type="text" id="company_name" name="company_name" class="regular-text" placeholder="Your Company Name, LLC" value="' . esc_attr($profile['name']) . '"><p class="description">Shown on the PDF quote header, the quote email signature, and the public quote page customers open to accept/pay.</p></td></tr>';
     echo '<tr><th scope="row"><label for="company_address1">Address Line 1</label></th><td><input type="text" id="company_address1" name="company_address1" class="regular-text" placeholder="123 Main St, Ste 100" value="' . esc_attr($profile['address1']) . '"><p class="description">Shown with Address Line 2 below it on the PDF quote header and the public quote page.</p></td></tr>';
-    echo '<tr><th scope="row"><label for="company_address2">Address Line 2 (City, State ZIP)</label></th><td><input type="text" id="company_address2" name="company_address2" class="regular-text" placeholder="City, ST 00000" value="' . esc_attr($profile['address2']) . '"></td></tr>';
+    $po_af = function_exists('paintops_address_format') ? paintops_address_format() : ['state_label' => 'State', 'zip_label' => 'ZIP', 'example_city' => 'City', 'example_state' => 'ST', 'example_zip' => '00000'];
+    $po_af_state = str_replace(' (Optional)', '', (string) ($po_af['state_label'] ?? 'State'));
+    echo '<tr><th scope="row"><label for="company_address2">Address Line 2 (City, ' . esc_html($po_af_state . ' ' . ($po_af['zip_label'] ?? 'ZIP')) . ')</label></th><td><input type="text" id="company_address2" name="company_address2" class="regular-text" placeholder="' . esc_attr(trim((string) ($po_af['example_city'] ?? 'City') . ', ' . (string) ($po_af['example_state'] ?? '') . ' ' . (string) ($po_af['example_zip'] ?? ''))) . '" value="' . esc_attr($profile['address2']) . '"></td></tr>';
     echo '<tr><th scope="row"><label for="company_country">Country</label></th><td><select id="company_country" name="company_country">';
     foreach (paintops_address_format_options() as $country_code => $country_format) {
         echo '<option value="' . esc_attr($country_code) . '"' . selected($profile['country'] ?? 'US', $country_code, false) . '>' . esc_html($country_format['label']) . '</option>';
@@ -1218,12 +1221,16 @@ function paintops_render_business_settings_page(): void {
     echo '<tr><th scope="row"><label for="deposit_high_percent">Large-job deposit (%)</label></th><td><input type="number" step="1" min="0" max="100" id="deposit_high_percent" name="deposit_high_percent" value="' . esc_attr((string) $rules['deposit_high_percent']) . '"></td></tr>';
     echo '<tr><th scope="row"><label for="deposit_mid_threshold">Medium-job threshold (' . esc_html(paintops_currency_symbol()) . ')</label></th><td><input type="number" step="1" min="0" id="deposit_mid_threshold" name="deposit_mid_threshold" value="' . esc_attr((string) $rules['deposit_mid_threshold']) . '"> <span class="description">Quotes above this (and below the large-job threshold) use the medium-job deposit %</span></td></tr>';
     echo '<tr><th scope="row"><label for="deposit_mid_percent">Medium-job deposit (%)</label></th><td><input type="number" step="1" min="0" max="100" id="deposit_mid_percent" name="deposit_mid_percent" value="' . esc_attr((string) $rules['deposit_mid_percent']) . '"></td></tr>';
+    // The card fee only ever reaches a Stripe payment page, which is Pro. On
+    // Free these two rows fed nothing (audit 2026-09-29), so they are Pro-only.
+    if (paintops_is_pro()) {
     echo '<tr><th scope="row"><label for="card_fee_percent">Credit card processing fee (%)</label></th><td><input type="number" step="0.01" min="0" id="card_fee_percent" name="card_fee_percent" value="' . esc_attr((string) $rules['card_fee_percent']) . '"><p class="description">Set this to match what your card processor actually charges you. It only does anything when the box below is checked.</p></td></tr>';
 
     echo '<tr><th scope="row">Charge the card fee</th><td><label><input type="checkbox" name="card_fee_charge" value="1" ' . checked(!empty($rules['card_fee_charge']), true, false) . '> Add the fee to online card payments</label>'
        . '<p class="description">When checked, the fee is added as its own line on the Stripe payment page and the quote tells the customer about it, so what the quote promises and what the card is charged are the same number. When unchecked, nothing is added and the quote says nothing about a fee. '
        . 'The fee is a pass-through to cover what your processor takes, so it is not booked as income against the job, the same way the processor\'s own cut is not booked as an expense: the job is credited with the payment itself. '
        . 'Before turning this on, check that surcharging is allowed where you work. Several US states cap or ban it, card network rules cap it, and adding it to a DEBIT card is not permitted at all.</p></td></tr>';
+    }
     echo '<tr><th scope="row"><label for="workday_hours">Standard work day (hours)</label></th><td><input type="number" step="0.5" min="1" max="24" id="workday_hours" name="workday_hours" value="' . esc_attr((string) $rules['workday_hours']) . '"><p class="description">Used only to turn a scheduled day count into an hours figure, so scheduled labor can be compared against logged hours. It never affects pay, which always comes from real logged hours. On a job that has hours logged against it, Job Pulse can switch this comparison to the day length that job actually ran.</p></td></tr>';
     // PRODUCTION RATE sits directly under Standard work day on purpose:
     // the two of them together are what turn a job's area into painter-
@@ -1272,8 +1279,9 @@ function paintops_render_business_settings_page(): void {
     $po_1099_meta   = $po_1099_is_set
         ? paintops_currency_symbol() . number_format((int) $po_1099_saved / 100, 2)
         : 'IRS figure';
-    echo wp_kses('<details class="paintops-settings-section"><summary>1099 Reporting' . paintops_settings_summary_right(esc_html($po_1099_meta)) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
-    echo '<p class="description">Vendors at or above this figure are highlighted on <strong>Business &rarr; Vendors &amp; 1099</strong> as the ones worth a decision. It only decides which rows are highlighted: it never hides a vendor and never changes a total.</p>';
+    if (paintops_is_pro()) { // Vendors & 1099 is a Pro page; the threshold has nowhere to go on Free (audit 2026-09-29)
+    echo wp_kses('<details class="paintops-settings-section"><summary>' . esc_html(paintops_contractor_form()) . ' Reporting' . paintops_settings_summary_right(esc_html($po_1099_meta)) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
+    echo '<p class="description">Vendors at or above this figure are highlighted on <strong>Business &rarr; Vendors &amp; ' . esc_html(paintops_contractor_form()) . '</strong> as the ones worth a decision. It only decides which rows are highlighted: it never hides a vendor and never changes a total.</p>';
     echo '<p class="description">Leave it empty and each year is judged against the IRS figure for that year, which is what you want almost always. The figure was ' . esc_html(paintops_currency_symbol()) . '600 for payments made through 2025 and ' . esc_html(paintops_currency_symbol()) . '2,000 from 2026 on. For ' . (int) $po_1099_year . ' that is ' . esc_html(paintops_currency_symbol() . number_format($po_1099_stat / 100)) . '.</p>';
     echo '<form method="post">';
     paintops_nonce_field('paintops_save_1099_action');
@@ -1284,6 +1292,7 @@ function paintops_render_business_settings_page(): void {
     echo '<p><button type="submit" name="paintops_save_1099" value="1" class="button button-primary">Save 1099 Settings</button></p>';
     echo '</form>';
     echo '</div></details>';
+    }
 
     // Job categories editor.
     echo wp_kses('<details class="paintops-settings-section"><summary>Job Categories' . paintops_settings_summary_right(esc_html((string) count($categories)) . ' categories') . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols());

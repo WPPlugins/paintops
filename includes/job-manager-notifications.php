@@ -124,7 +124,9 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
 				// a literal "FL" here was wrong for any business outside
 				// Florida (leftover from before the plugin was made
 				// business-agnostic).
-				$message = "Hi $first_name.\n\nA new job ({$job->jobTitle}) begins tomorrow, the {$dayWithSuffix} at {$job->startTime}.\nCustomer: {$job->custFirst} {$job->custLast}\nAddress: {$job->custServiceAddress} {$job->custServiceCity}\nPhone: {$job->custPhone}\n\nSee all the details at {$job_url}.\n\nIf you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job.";
+				// "at ." when the job has no start time (audit 2026-09-29).
+				$startAt = trim((string) $job->startTime) !== '' ? " at {$job->startTime}" : '';
+				$message = "Hi $first_name.\n\nA new job ({$job->jobTitle}) begins tomorrow, the {$dayWithSuffix}{$startAt}.\nCustomer: {$job->custFirst} {$job->custLast}\nAddress: {$job->custServiceAddress} {$job->custServiceCity}\nPhone: {$job->custPhone}\n\nSee all the details at {$job_url}.\n\nIf you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job.";
                 $headers = function_exists('paintops_mail_headers') ? paintops_mail_headers() : ['From: PaintClarity <' . get_option('admin_email') . '>'];
 
                 $sent = wp_mail($email, $subject, $message, $headers);

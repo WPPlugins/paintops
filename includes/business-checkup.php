@@ -157,7 +157,7 @@ foreach ($ck_overdue as $r) {
     $ck_overdue_items[] = [
         'url'    => paintops_admin_url(['viewEid' => (int) $r->id]),
         'label'  => $ck_job_label($r),
-        'detail' => 'Scheduled days ended ' . date('M j, Y', strtotime((string) $r->end_date)),
+        'detail' => 'Scheduled days ended ' . paintops_fmt_date(strtotime((string) $r->end_date)),
     ];
 }
 
@@ -203,7 +203,11 @@ $ck_no_hours = $wpdb->get_results($wpdb->prepare(
 $ck_no_hours_items = [];
 foreach ($ck_no_hours as $r) {
     $ck_no_hours_items[] = [
-        'action_url'   => paintops_admin_url(['jobFinancials' => (int) $r->id]),
+        // Hours are free (1.2.064): Pro lands on the Financials hours section,
+        // Free on the hours page, never on a lock screen.
+        'action_url'   => (function_exists('paintops_is_pro') && paintops_is_pro())
+            ? paintops_admin_url(['jobFinancials' => (int) $r->id, 'fin' => 'hours']) . '#paintops-hours'
+            : paintops_admin_url(['jobHours' => (int) $r->id]),
         'action_label' => 'Log hours',
         'url'    => paintops_admin_url(['viewEid' => (int) $r->id]),
         'label'  => $ck_job_label($r),
@@ -221,7 +225,7 @@ foreach ($ck_stale as $r) {
     $ck_stale_items[] = [
         'url'    => paintops_admin_url(['viewEid' => (int) $r->id]),
         'label'  => $ck_job_label($r),
-        'detail' => 'Waiting since ' . date('M j, Y', strtotime((string) $r->created_on)) . ', follow up or mark it Won / Not Won',
+        'detail' => 'Waiting since ' . paintops_fmt_date(strtotime((string) $r->created_on)) . ', follow up or mark it Won / Not Won',
     ];
 }
 

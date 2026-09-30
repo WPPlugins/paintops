@@ -516,11 +516,11 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
         // before this) is already displayed elsewhere, no GMT/site-
         // timezone conversion layered on top, for consistency.
         $row['uploaded_at_display'] = !empty($row['uploaded_at'])
-            ? date('M j, Y g:i a', strtotime((string) $row['uploaded_at']))
+            ? paintops_fmt_datetime(strtotime((string) $row['uploaded_at']))
             : '';
 
         $row['taken_at_display'] = !empty($row['taken_at'])
-            ? date('M j, Y g:i a', strtotime((string) $row['taken_at']))
+            ? paintops_fmt_datetime(strtotime((string) $row['taken_at']))
             : '';
 
         $row['map_url'] = ($row['gps_lat'] !== null && $row['gps_lng'] !== null && $row['gps_lat'] !== '' && $row['gps_lng'] !== '')
@@ -596,10 +596,10 @@ function paintops_get_job_feed(int $job_id): array {
         $row['uploaded_by_name'] = $uploader ? $uploader->display_name : 'Someone';
 
         $row['uploaded_at_display'] = !empty($row['uploaded_at'])
-            ? date('M j, Y g:i a', strtotime((string) $row['uploaded_at']))
+            ? paintops_fmt_datetime(strtotime((string) $row['uploaded_at']))
             : '';
         $row['taken_at_display'] = !empty($row['taken_at'])
-            ? date('M j, Y g:i a', strtotime((string) $row['taken_at']))
+            ? paintops_fmt_datetime(strtotime((string) $row['taken_at']))
             : '';
         $row['map_url'] = ($row['gps_lat'] !== null && $row['gps_lng'] !== null && $row['gps_lat'] !== '' && $row['gps_lng'] !== '')
             ? 'https://maps.google.com/?q=' . rawurlencode($row['gps_lat'] . ',' . $row['gps_lng'])
@@ -2151,7 +2151,7 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
     }
 
     $expenses = $wpdb->get_results($wpdb->prepare(
-        "SELECT id, expense_date, vendor, category, amount FROM %i WHERE job_id = %d ORDER BY expense_date ASC, id ASC", paintops_table('job_expenses'), $job_id), ARRAY_A) ?: [];
+        "SELECT id, expense_date, vendor, category, amount, created_by FROM %i WHERE job_id = %d ORDER BY expense_date ASC, id ASC", paintops_table('job_expenses'), $job_id), ARRAY_A) ?: [];
 
     $total = 0.0;
     foreach ($expenses as $expense) {
@@ -2207,7 +2207,14 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                                 <td><?php echo esc_html($expense['category'] ?: '-'); ?></td>
                                 <td><?php echo esc_html(paintops_currency_symbol()) . number_format((float) $expense['amount'], 2); ?></td>
                             <?php else: ?>
-                                <td>Expense #<?php echo esc_html((string) ($expense_index + 1)); ?></td>
+                                <?php // A painter's OWN receipt shows what they typed (audit
+                                      // 2026-09-29: the amount and vendor vanished the moment
+                                      // they saved it). Other people's stay "Expense #n". ?>
+                                <?php if ((int) ($expense['created_by'] ?? 0) > 0 && (int) $expense['created_by'] === get_current_user_id()): ?>
+                                    <td><?php echo esc_html(($expense['vendor'] ?: 'Receipt') . ', ' . paintops_currency_symbol() . number_format((float) $expense['amount'], 2) . ' (yours)'); ?></td>
+                                <?php else: ?>
+                                    <td>Expense #<?php echo esc_html((string) ($expense_index + 1)); ?></td>
+                                <?php endif; ?>
                             <?php endif; ?>
                             <td>
                                 <?php if ($receipts): ?>

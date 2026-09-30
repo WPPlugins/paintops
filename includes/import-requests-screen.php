@@ -211,7 +211,7 @@ function paintops_import_req_summary_state(): string {
     }
 
     return number_format_i18n((int) $row->rows_added) . ' imported '
-        . esc_html(date_i18n('M j, Y', strtotime((string) $row->created_at)));
+        . esc_html(paintops_fmt_date(strtotime((string) $row->created_at)));
 }
 
 /**
@@ -538,7 +538,7 @@ function paintops_import_req_render_history(): void {
         $undone = paintops_import_is_undone($row);
         echo '<tr>';
         echo '<td>' . esc_html($row->filename !== '' ? $row->filename : 'Untitled') . '</td>';
-        echo '<td>' . esc_html(date_i18n('M j, Y', strtotime((string) $row->created_at))) . '</td>';
+        echo '<td>' . esc_html(paintops_fmt_date(strtotime((string) $row->created_at))) . '</td>';
         echo '<td>' . esc_html(number_format_i18n((int) $row->rows_added)) . '</td>';
         echo '<td>';
         if ($undone) {

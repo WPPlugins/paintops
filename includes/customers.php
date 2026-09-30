@@ -589,7 +589,7 @@ function paintops_render_customer_detail(int $customer_id): string {
                     $category = function_exists('paintops_get_category_details') ? (string) paintops_get_category_details((int) $job->jobCat, 0) : '';
                     $label = ((int) $job->jobType === 2) ? 'Job' : 'Quote';
                     $date = ((int) $job->startYear > 0)
-                        ? date('M j, Y', mktime(0, 0, 0, (int) $job->startMonth, (int) $job->startDay, (int) $job->startYear))
+                        ? paintops_fmt_date(mktime(0, 0, 0, (int) $job->startMonth, (int) $job->startDay, (int) $job->startYear))
                         : '-';
                     $status = ((int) $job->completed === 1) ? 'Completed' : 'Active';
                     // Each job stores its own service address independently

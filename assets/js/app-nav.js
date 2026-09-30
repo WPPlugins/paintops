@@ -29,6 +29,7 @@
 				fd.append('contact_type', commEl.getAttribute('data-po-comm') || '');
 				fd.append('recipient', commEl.getAttribute('data-po-recipient') || '');
 				fd.append('src', commEl.getAttribute('data-po-src') || '');
+				fd.append('to', commEl.getAttribute('data-po-to') || '');
 				navigator.sendBeacon(cfg.ajaxUrl || '', fd);
 			} catch (err) {}
 		}, true);

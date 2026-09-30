@@ -334,10 +334,15 @@ function paintops_job_action_items(object $row): array {
             // Gated exactly like Job Financials and never more loosely: it
             // lands ON that page, so it must never appear where Financials
             // itself does not.
+            // Hours are free (Mike 2026-09-29, "business operations"). On Pro
+            // the action still opens the Financials hours section, one editor
+            // for the rows; on Free (or a lapsed licence) it opens the free
+            // Hours page in job-hours.php. Staff only either way.
             'key' => 'hours', 'icon' => 'dashicons-clock', 'label' => 'Hours',
-            'pro_sup' => (function_exists('paintops_pro_active') && !paintops_pro_active()),
-            'url' => paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'hours']) . '#paintops-hours',
-            'show' => $can_view_financials && function_exists('paintops_pro_code_present'),
+            'url' => (function_exists('paintops_is_pro') && paintops_is_pro() && $can_view_financials)
+                ? paintops_admin_url(['jobFinancials' => $job_id, 'fin' => 'hours']) . '#paintops-hours'
+                : paintops_admin_url(['jobHours' => $job_id]),
+            'show' => $is_staff,
         ],
         [
             'key' => 'expense', 'icon' => 'dashicons-media-spreadsheet', 'label' => 'Add Expense',
@@ -383,7 +388,7 @@ function paintops_job_action_items(object $row): array {
             // turns away anyone who fails paintops_user_can_manage(), so a
             // looser gate here would only offer workers a menu item that dead
             // ends in a sentence.
-            'key' => 'visualizer', 'icon' => 'dashicons-art', 'label' => 'Color Visualizer',
+            'key' => 'visualizer', 'icon' => 'dashicons-art', 'label' => paintops_spelling('Color', 'Colour') . ' Visualizer',
             'url' => paintops_admin_url(['visualizer' => 1, 'job' => $job_id]), 'show' => $is_staff,
         ],
         [
@@ -406,7 +411,7 @@ function paintops_job_action_items(object $row): array {
             // worker gets the record-it form only (the page enforces that
             // split, see job-communications.php), which is why this shows
             // on the wider paintops_user_can_view_job() test.
-            'key' => 'comms', 'icon' => 'dashicons-phone', 'label' => 'Message History',
+            'key' => 'comms', 'icon' => 'dashicons-phone', 'label' => 'Customer History',
             'url' => paintops_admin_url(['jobComms' => $job_id]),
             'show' => function_exists('paintops_can_log_communication') && paintops_can_log_communication($job_id),
         ],
@@ -708,7 +713,7 @@ function paintops_job_scheduled_text(object $row): string {
     if ((int) ($row->startYear ?? 0) <= 0) {
         return '';
     }
-    $dateText = date('M jS, Y', mktime(0, 0, 0, (int) ($row->startMonth ?? 1), (int) ($row->startDay ?? 1), (int) $row->startYear));
+    $dateText = paintops_fmt_date(mktime(0, 0, 0, (int) ($row->startMonth ?? 1), (int) ($row->startDay ?? 1), (int) $row->startYear));
     $startTime = trim((string) ($row->startTime ?? ''));
 
     $reqDays = (int) ($row->reqDays ?? 0);
@@ -1182,7 +1187,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         } elseif ($psDiff < $psDays) {
             $jobStatusLine = '<span class="pv-status-chip pv-status-active">' . ($psDays === 1 ? 'In progress today' : 'Day ' . ($psDiff + 1) . ' of ' . $psDays) . '</span>';
         } else {
-            $jobStatusLine = '<span class="pv-status-chip pv-status-past">Scheduled days ended ' . esc_html(date('M j, Y', $psStart + (($psDays - 1) * DAY_IN_SECONDS))) . '</span>';
+            $jobStatusLine = '<span class="pv-status-chip pv-status-past">Scheduled days ended ' . esc_html(paintops_fmt_date($psStart + (($psDays - 1) * DAY_IN_SECONDS))) . '</span>';
         }
     }
     ?>
@@ -1229,6 +1234,11 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         <div class="pv-glance-row"><strong>Scheduled:</strong> <?php echo esc_html($dateText . ' ' . $row->startTime . $reqDaysText); ?></div>
         <?php if (trim($teamMembersHtml) !== ''): ?>
             <div class="pv-glance-row"><strong>Workers:</strong> <?php echo wp_kses(trim($teamMembersHtml), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
+        <?php endif; ?>
+        <?php // A painter's line to the office (audit 2026-09-29). Empty for staff. ?>
+        <?php $officeLinks = function_exists('paintops_office_contact_links') ? paintops_office_contact_links($row, 'job page') : ''; ?>
+        <?php if ($officeLinks !== ''): ?>
+            <div class="pv-glance-row"><strong>Office:</strong> <?php echo wp_kses($officeLinks, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
         <?php endif; ?>
 
         <?php if ($moveJobDescToDetails): ?>
@@ -1356,7 +1366,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
         // the full page costs one line and fixes that.
         $pv_comms_url = paintops_admin_url(['jobComms' => (int) $row->id]);
         $pv_comms_meta = $pv_comms ? (count($pv_comms) . ' logged') : 'None yet';
-        echo wp_kses('<details class="cs-fin-acc" style="margin-top:18px;"><summary><span class="cs-fin-acc-title">Message History</span><span class="cs-fin-acc-meta">' . esc_html($pv_comms_meta) . '</span></summary><div class="cs-fin-acc-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
+        echo wp_kses('<details class="cs-fin-acc" style="margin-top:18px;"><summary><span class="cs-fin-acc-title">Customer History</span><span class="cs-fin-acc-meta">' . esc_html($pv_comms_meta) . '</span></summary><div class="cs-fin-acc-body">', paintops_kses_allowed_html(), paintops_kses_protocols());
         if (!$pv_comms) {
             echo '<p style="margin:0 0 8px;font-size:13px;color:var(--po-text-muted,#777);">Nothing logged for this job yet. Quotes, invoices, payment reminders and review requests sent from PaintClarity land here on their own. Anything that happened elsewhere, a call, a text, a conversation on site, you record yourself.</p>';
         } else {
@@ -1368,7 +1378,7 @@ function paintops_render_job_view_card($row, array $opts = []): string {
                 $pv_bg   = !empty($pv_conf['confirmed']) ? '#e4f0e6' : (($pv_conf['key'] ?? '') === 'opened' ? '#f6e4c4' : '#e7ecf2');
                 $pv_fg   = !empty($pv_conf['confirmed']) ? '#1f5b2c' : (($pv_conf['key'] ?? '') === 'opened' ? '#6d4a06' : '#3a4b5c');
                 echo '<tr style="border-bottom:1px solid var(--po-card-border,#eee);">'
-                    . '<td style="padding:6px 8px 6px 0;white-space:nowrap;vertical-align:top;">' . esc_html($pv_when ? date('M j, Y g:i a', $pv_when) : '') . '</td>'
+                    . '<td style="padding:6px 8px 6px 0;white-space:nowrap;vertical-align:top;">' . esc_html($pv_when ? paintops_fmt_datetime($pv_when) : '') . '</td>'
                     . '<td style="padding:6px 0 6px 8px;vertical-align:top;"><strong>' . esc_html(function_exists('paintops_comm_type_label') ? paintops_comm_type_label((string) $pv_cm->comm_type) : $pv_cm->comm_type) . '</strong> '
                     . esc_html($pv_in ? 'from ' : 'to ') . esc_html($pv_cm->recipient)
                     . ' <span style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:' . esc_attr($pv_bg) . ';color:' . esc_attr($pv_fg) . ';white-space:nowrap;">' . esc_html((string) ($pv_conf['label'] ?? '')) . '</span>'

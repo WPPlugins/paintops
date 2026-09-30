@@ -43,9 +43,9 @@ function calculateTotal(syncTotalField) {
   // subtotal, since that's the actual amount being quoted/charged.
   if (syncTotalField) {
 	var totalField = document.getElementById('estTotal');
-	if (totalField) totalField.value = Math.round(grandTotal);
+	if (totalField) totalField.value = (Math.round(grandTotal * 100) / 100).toFixed(2); // cents since 1.2.064
 	var taxField = document.getElementById('estTax');
-	if (taxField) taxField.value = Math.round(taxAmount);
+	if (taxField) taxField.value = (Math.round(taxAmount * 100) / 100).toFixed(2);
   }
 }
 

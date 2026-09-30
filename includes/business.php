@@ -39,6 +39,9 @@ if ( function_exists( 'paintops_handle_show_excluded_toggle' ) ) {
 // showing the state you just changed away from.
 if ( function_exists( 'paintops_handle_vendor_meta_save' ) ) {
     paintops_handle_vendor_meta_save();
+    if ( function_exists( 'paintops_handle_vendor_payrun' ) ) {
+        paintops_handle_vendor_payrun();
+    }
 }
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
     // The page body exists only in the premium build. As of 1.1.002 the

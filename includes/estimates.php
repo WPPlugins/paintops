@@ -123,7 +123,7 @@ if ($postAction=='addEstimate'
 	// the 2026-07 security sweep) deleted every tag and flattened saved
 	// descriptions into one unformatted blob.
 	$estDetails    = wp_kses_post(wp_unslash($_POST['estDetails'] ?? ''));
-	$estTotal	   = intval($_POST['estTotal'] ?? 0);
+	$estTotal	   = round((float) ($_POST['estTotal'] ?? 0), 2); // cents since 1.2.064
 	// Tax amount, computed client-side by the itemize card's
 	// own calculateTotal() JS (see further down this file and
 	// paintops_calc_tax_amount() in paintops.php) and submitted alongside
@@ -133,7 +133,7 @@ if ($postAction=='addEstimate'
 	// same reasoning as storing supplyCost1-5 individually instead of
 	// just one lump estTotal. Defaults to 0 for quotes saved before this
 	// feature existed or with tax_percent at 0 (no tax configured).
-	$estTax        = intval($_POST['estTax'] ?? 0);
+	$estTax        = round((float) ($_POST['estTax'] ?? 0), 2);
 	// RECOMPUTED SERVER-SIDE from the total that was actually submitted
 	// (2026-09-16 audit). The itemize card only re-syncs estTax when a
 	// COST LINE changes; typing straight into Quote Total, which is what
@@ -154,7 +154,7 @@ if ($postAction=='addEstimate'
 	if (function_exists('paintops_job_tax_rate')) {
 		$paintops_tax_pct = (float) paintops_job_tax_rate((int) $jobID);
 		$estTax = ($paintops_tax_pct > 0 && $estTotal > 0)
-			? (int) round($estTotal * $paintops_tax_pct / (100 + $paintops_tax_pct))
+			? round($estTotal * $paintops_tax_pct / (100 + $paintops_tax_pct), 2)
 			: 0;
 	}
 	// Exclusions for this specific quote/estimate document, see
@@ -212,8 +212,8 @@ if ($postAction=='addEstimate'
 		'supplyCost5'      => '%d',
 		'supplyExtra'      => '%s',
 		'estDetails'       => '%s',
-		'estTotal'         => '%d',
-		'estTax'           => '%d',
+		'estTotal'         => '%f',
+		'estTax'           => '%f',
 		'scope_notes'      => '%s',
 	];
 	// Built by walking $est_data's own key order and looking up each
@@ -277,8 +277,8 @@ if ($postAction=='addEstimate'
 						'cost'        => (int) $po_ups_kept['cost'],
 						'accepted'        => 1,
 						'accepted_at'     => (string) ($po_ups_kept['accepted_at'] ?? ''),
-						'accepted_amount' => (int) ($po_ups_kept['accepted_amount'] ?? 0),
-					], ['%d','%d','%s','%s','%d','%d','%d','%s','%d']);
+						'accepted_amount' => (float) ($po_ups_kept['accepted_amount'] ?? 0),
+					], ['%d','%d','%s','%s','%d','%d','%d','%s','%f']);
 				}
 			}
 			paintops_save_estimate_upsells($paintops_new_est_id, $paintops_upsell_rows);
@@ -691,7 +691,7 @@ if ($getAction === 'create' && !isset($_GET['editEid'])) {
         $supplyCost5 = $paintops_prior_est->supplyCost5;
         $supplyExtra = (string) ($paintops_prior_est->supplyExtra ?? '');
         $estTotal    = $paintops_prior_est->estTotal;
-        $estTax      = (int) ($paintops_prior_est->estTax ?? 0);
+        $estTax      = (float) ($paintops_prior_est->estTax ?? 0);
     }
 }
 // A calculator's own "Calculate" button is a real <form method="get">
@@ -1594,7 +1594,7 @@ paintops_enqueue_script(
       // four lines above the first field. ?>
 <p class="po-quote-note" style="margin:-2px 0 8px;"><?php echo wp_kses($reqWorkersFormTip, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></p>
 <?php endif; ?>
-<input type="number" step="1" min="0" max="500000" inputmode="numeric" id="estTotal" name="estTotal" value="<?php echo esc_attr($estTotal); ?>" required>
+<input type="number" step="0.01" min="0" max="500000" inputmode="decimal" id="estTotal" name="estTotal" value="<?php echo esc_attr($estTotal); ?>" required>
 <input type="hidden" id="estTax" name="estTax" value="<?php echo esc_attr($estTax); ?>">
 
 <?php
@@ -1706,12 +1706,17 @@ $getEstId = intval($_GET['getEstId'] ?? 0);
 $results = $wpdb->get_results($wpdb->prepare(
 	"SELECT e.estID as d_estID, e.jobID as d_jobID, j.isBid, j.jobCat, j.custEmail, j.custServiceAddress, j.id as d_id, j.custFirst, j.jobTitle, j.quote_label FROM %i j, %i e WHERE e.estID = %d AND e.jobID=j.id LIMIT 1", paintops_table('jobs'), paintops_table('estimates'), $getEstId));
 
-if ($results) {
-	foreach ($results as $row) {
-		foreach ($row as $field => $value) {
-			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- keys are column names of a plugin-owned table row, a fixed schema list, so no global (incl. $wpdb) can be overwritten.
-			${$field} = $value; // creates $custFirst, $custLast, etc.
-		}
+if (!$results) {
+	// A stale or hand-typed id used to fall through into the form with every
+	// job field undefined (five PHP warnings) and a misleading "no email
+	// address on file" notice. Say what happened instead.
+	echo '<div class="notice notice-error"><p>That quote could not be found. It may have been deleted or replaced. <a href="' . esc_url(paintops_admin_url(['estimates' => 1])) . '">Back to quotes</a></p></div>';
+	return;
+}
+foreach ($results as $row) {
+	foreach ($row as $field => $value) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- keys are column names of a plugin-owned table row, a fixed schema list, so no global (incl. $wpdb) can be overwritten.
+		${$field} = $value; // creates $custFirst, $custLast, etc.
 	}
 }
 $current_user = wp_get_current_user();
@@ -2180,7 +2185,7 @@ if (!empty($d_jobID)){
 			
 			$estDetails  = $row->estDetails;
 			$estTotal 	 = $row->estTotal;
-			$estTax      = (int) ($row->estTax ?? 0);
+			$estTax      = (float) ($row->estTax ?? 0);
 			// Get prefills
 			$results = $wpdb->get_results($wpdb->prepare("SELECT jobCat, jobTitle, custFirst, custLast, custServiceAddress, custServiceCity, custServiceState, custServiceZip, custPhone, custEmail, payment_plan FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), (int) $row->jobID));
 

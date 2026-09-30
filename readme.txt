@@ -4,7 +4,7 @@ Tags: painting, contractor, estimates, scheduling, invoicing
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.063
+Stable tag: 1.2.064
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,41 @@ In your own WordPress database. PaintClarity doesn't host your business data on 
 8. The Color Visualizer: select a surface in the customer's photo and turn the wheel until it is the color you are proposing.
 
 == Changelog ==
+
+= 1.2.064 =
+* New: Message History is now Customer History. One timeline per job, newest first: the quote request, the quote going out, opened, signed or declined, invoices raised, sent and paid, every payment and refund, the job finishing, and every call, text, email and note in between, with a funnel strip across the top that shows which stage the customer has reached and what has not happened yet. Same page, same link.
+* New: painters can reach the office from a job. Call, Text and Email pills to the company phone and email on the painter's job page and Customer History, with the job already named, logged as "Called the office". A contact a painter records from the field is now emailed to the office, which the form always said and never did.
+* New: the AI Visualizer can save a render when it was opened without a job: pick the job from a list. When it was opened from a job, the job's actions bar sits above the tabs so the rest of the job is one tap away.
+* Improved: the AI Visualizer no longer comes back cropped or reframed. The model only draws on three fixed canvases, so a phone photo was being recomposed to fill one; the photo is now placed on the right canvas with flat bars, the model paints it as-is, and the bars are trimmed off the result, so the render has exactly the photo's own edges. The model is also told not to write any text, labels or swatches into the picture, and to keep each wall one uniform color from floor to ceiling, after real renders came back with a caption strip and a lighter band under the ceiling.
+* Improved: the AI Visualizer's result bar is Download and Save; the original photo already sits beside the result, so Hold to compare and Render again are gone, replaced by a note on how to re-render. While a render is in flight the result box itself shows Rendering with a spinner and the status, so the wait is visible without looking down at the Render button.
+* Improved: the standard mileage rate is per tax year (2025 = 70 cents, 2026 = 72.5 cents built in), each trip is valued at the rate of the year it was driven, and typing this year's rate no longer restates last year's report.
+* Improved: outside the US the vehicle and vendor screens stop talking about the IRS, 1099s and miles: a Canadian company sees CRA, T4A and kilometres, a British one HMRC and miles, and Colour is spelled the local way.
+* Improved: the calendar feed has an option to leave customer names, street addresses and phone numbers out, for a calendar the whole crew can see.
+* Improved: deleting a job that carries payments or paid invoices now says how much money leaves the books before you confirm.
+* Fixed: a fourth real quote request from the same address inside the window no longer lands in Spam because bot submissions were being counted toward the cap.
+* Fixed: the card processing fee and its sentence on the quote only apply where a card can actually be taken online; Free and Pro-without-Stripe sites no longer disclose a fee nobody can pay. The card fee and 1099 settings are Pro-only on the settings page.
+* Fixed: Job Pulse honours the licence, so a lapsed Pro build locks it with the rest.
+* Fixed: Profits no longer counts a job moved to Not Won, or a job whose start date is still ahead, as the year's revenue; the Profit per Hour denominator follows the same rule.
+* Fixed: the review request greets the customer by first name; {customer_full_name} is available for the body.
+* Fixed: PHP notices on document upload, on CSV import under PHP 8.4, and when the Email Quote page is opened with a stale id (it now says the quote was not found).
+* Fixed: the AI Visualizer's monthly cap message named the wrong feature, the renders-used line did not move until a reload, and the void-invoice prompt now says the reason is shown to the customer.
+* New: Hours on the Free plan. Every job has an Hours page (staff only): one row per person per day with a note, each row removable on its own. Hours logged on Free feed Profit per Hour and the labor lines the moment Pro is turned on, because they go in the same table with the worker's rate stamped at save. On Pro the Hours action still opens the Financials hours editor.
+* New: quotes carry cents. A quote total, its tax and an accepted upsell are stored to the cent instead of being rounded to whole dollars, so a $1,847.50 itemized quote no longer reads $1,848 on the customer's page and the invoice. Existing figures are untouched; the columns are widened on upgrade.
+* New: a printable letterhead on the quote. The company name, address, phone and email print across the top of the customer's quote and the printable version, only the lines you have filled in.
+* New: a subcontractor pay run on the Business page. Pick a through date and the date you paid, and every unpaid subcontractor hour up to that date is stamped with the pay date. The year report and the vendor report then follow the money: labor counts in the year it was paid (cash basis, what the 1099 or T4A asks for), with hours that have no pay date yet shown by work date and called out as such.
+* New: payee details per vendor and subcontractor (legal name, entity type, address, last four of the tax id, how they are paid) on the Business page, carried onto the vendor report and its CSV, so the January forms can be filled from one screen.
+* Improved: money on the dashboards drops the ".00" (a $1,800 job reads $1,800, a $1,847.50 one keeps its cents) on the Profits tiles, the rankings cards, the Financials summary and the Waiting on payment drawer. Lists, invoices and anything a customer sees keep two decimals.
+* Improved: one date format everywhere. Every date the app shows follows the site's Settings > General date and time format instead of three different built-in styles.
+* Improved: the dark theme covers the classic layout as well as the app shell, and the app area on a classic page sits in its own panel so the theme does not bleed into the rest of the site.
+* Improved: an expired quote or invoice link counts its privacy window from the last time the document was sent, not from the day it was created, so "send it again" makes the link work again. The expired page says so.
+* Improved: the year report splits "Labor, employees" from "Contract labor" and adds a "tax collected, by rate" table on a cash basis, next to the accrual "Tax Billed" tile, with a note saying which is which.
+* Improved: the browser tab is titled after the screen ("Customer History #10, Acme Painting") instead of the page name, on every layout.
+* Improved: a painter adding a receipt sees the amount of their own earlier receipts on the job and not a colleague's.
+* Improved: on an iPhone the install hint says where Add to Home Screen lives, and going offline no longer stacks a second banner on top of the first.
+* Fixed: the job-start reminder read "begins tomorrow, the 30th at ." when the job had no start time.
+* Fixed: a stray table cell on the vehicle settings page.
+* Fixed: the data export now includes a painters CSV, and the quote and invoice files no longer carry the customers' public link tokens.
+* Fixed: two upgrade steps read a column's type through information_schema, which answers nothing on some MySQL 8 hosts, so the step was skipped there without a word: the photo attachment column could stay NOT NULL (every AI render save would then fail), and this version's quote-cents widening would not have run. Both now read the type with SHOW COLUMNS, the same way the rest of the upgrader does.
 
 = 1.2.063 =
 * Fixed: on a site that installed PaintClarity fresh from 1.2.059 on, business expenses and vehicle trips were reported as saved and were not. Two of the plugin's tables were never created because a note inside their definition contained a semicolon. The tables are created on upgrade, and a save that fails now says so instead of showing a green notice.

@@ -161,6 +161,7 @@ function paintops_app_themes(): array {
             // since the other themes keep light surfaces.
             'css'         => '
 body, body.paintops-app-canvas { background: #14181d; color: #e2e6ea; }
+.paintops-app-root { padding: 16px; border-radius: 10px; }
 h1, h2, h3, h4 { color: #e2e6ea; }
 a { color: #4f93d6; }
 [style*="color:#777"], [style*="color:#555"], [style*="color:#888"], [style*="color:#666"], [style*="color: #777"], [style*="color: #555"] { color: #9aa4af !important; }
@@ -514,11 +515,16 @@ function paintops_app_theme_css(bool $admin = false): string {
      * the page. Someone on classic + Dark gets a readable light app instead
      * of a broken dark one. This is a long-standing bug, not new in 1.1.001.
      */
-    $owns_page = $admin
-        ? false
-        : (!function_exists('paintops_app_shell_enabled') || paintops_app_shell_enabled());
+    // Since the 1.2.064 build the classic layout wraps the app in
+    // .paintops-app-root (paintops.php, the shortcode), so a dark theme has
+    // a surface of its own to paint there too and is no longer shape-only
+    // outside the shell (Mike 2026-09-29: "apply to both layouts"). Its
+    // rules are SCOPED to that wrapper in the classic layout, see below,
+    // so the theme's own header and footer keep their light text.
+    $owns_page = !$admin;
 
-    $shape_only = $admin || (!empty($theme['is_dark']) && !$owns_page);
+    $shape_only = $admin;
+    $in_canvas  = !$admin && !empty($GLOBALS['paintops_canvas_active']);
 
     $safe = $shape_only ? paintops_admin_safe_theme_vars() : null;
 
@@ -541,9 +547,46 @@ function paintops_app_theme_css(bool $admin = false): string {
     // are app furniture that does not exist in wp-admin. Skipped there for
     // the same reason as the colour tokens above.
     $extra = $shape_only ? '' : trim((string) ($theme['css'] ?? ''));
+    if ($extra !== '' && !empty($theme['is_dark']) && !$in_canvas) {
+        // Classic layout: every dark rule is prefixed with the wrapper so
+        // nothing leaks into the WordPress theme's chrome. body rules become
+        // the wrapper's own background.
+        $extra = paintops_scope_theme_css($extra, '.paintops-app-root');
+    }
     if ($extra !== '') {
         $out .= $extra . "\n";
     }
 
+    return $out;
+}
+
+/**
+ * Prefix every selector of a flat stylesheet with $scope. A selector that
+ * names body becomes the scope itself. The per-theme css blocks are simple
+ * flat rules with no nesting or at-rules, which is all this handles.
+ */
+function paintops_scope_theme_css(string $css, string $scope): string {
+    $out = '';
+    foreach (explode('}', $css) as $block) {
+        if (strpos($block, '{') === false) {
+            continue;
+        }
+        [$sel, $body] = explode('{', $block, 2);
+        $parts = [];
+        foreach (explode(',', $sel) as $one) {
+            $one = trim($one);
+            if ($one === '') {
+                continue;
+            }
+            if (preg_match('/^body(\.[a-z0-9_-]+)*$/i', $one)) {
+                $parts[] = $scope;
+            } else {
+                $parts[] = $scope . ' ' . $one;
+            }
+        }
+        if ($parts) {
+            $out .= implode(', ', $parts) . ' {' . $body . "}\n";
+        }
+    }
     return $out;
 }

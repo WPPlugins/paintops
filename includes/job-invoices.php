@@ -404,7 +404,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     echo esc_html( (string) $invoice->invoice_number );
     ?></strong></div>
                 <div>Date: <?php 
-    echo esc_html( ( !empty( $invoice->created_on ) ? date( 'M j, Y', strtotime( (string) $invoice->created_on ) ) : gmdate( 'M j, Y', current_time( 'timestamp' ) ) ) );
+    echo esc_html( ( !empty( $invoice->created_on ) ? paintops_fmt_date( strtotime( (string) $invoice->created_on ) ) : paintops_fmt_date( current_time( 'timestamp' ) ) ) );
     ?></div>
                 <div>Status: <span><?php 
     echo esc_html( paintops_invoice_status_label( (string) $invoice->status ) );
@@ -471,7 +471,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
         ?>
                 <tr>
                     <td><?php 
-        echo esc_html( ( $is_paid ? 'Paid' . (( !empty( $invoice->paid_at ) ? ' on ' . date( 'M j, Y', strtotime( (string) $invoice->paid_at ) ) : '' )) : 'Payments received' ) );
+        echo esc_html( ( $is_paid ? 'Paid' . (( !empty( $invoice->paid_at ) ? ' on ' . paintops_fmt_date( strtotime( (string) $invoice->paid_at ) ) : '' )) : 'Payments received' ) );
         ?></td>
                     <td class="amt">&minus;<?php 
         echo esc_html( $currency . number_format( $po_inv_received, 2 ) );
@@ -1060,7 +1060,7 @@ function paintops_handle_public_invoice_request() : void {
     // Optional privacy window (Settings > Privacy, off by default). An
     // invoice link names the customer and what they owe, and lives in an
     // inbox indefinitely; this lets the owner give it a shelf life.
-    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $invoice->created_on ?? '' ) ) {
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( ( function_exists( 'paintops_public_link_anchor' ) ? paintops_public_link_anchor( (string) ($invoice->created_on ?? ''), 'invoice', (int) $invoice->id ) : $invoice->created_on ?? '' ) ) ) {
         paintops_render_invoice_shell( paintops_public_link_expired_html() );
         exit;
     }

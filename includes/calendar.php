@@ -30,6 +30,18 @@ if (
     paintops_regenerate_calendar_feed_token();
     $calendarTokenNotice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;display:inline-block;">Calendar link regenerated. Update it in any calendar app you had it added to.</div>';
 }
+// Feed privacy (audit 2026-09-29): a feed pasted into a shared crew calendar
+// used to carry every customer's name, address and phone. The owner can now
+// keep those out; the events then read "Job: Exterior repaint" with the
+// city only, which is enough to see the week.
+if (
+    isset($_POST['paintops_calendar_feed_privacy_save'])
+    && paintops_user_can_manage()
+    && check_admin_referer('paintops_calendar_feed_privacy_action')
+) {
+    update_option('paintops_calendar_feed_private', empty($_POST['paintops_calendar_feed_private']) ? 0 : 1);
+    $calendarTokenNotice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;display:inline-block;">Calendar feed setting saved. Subscribed apps pick it up on their next refresh.</div>';
+}
 
 // --- Configuration ---
 $dateToday = gmdate("j", current_time('timestamp'));
@@ -243,7 +255,7 @@ for (; $day <= $days_in_month; $day++) {
 
     if ($paintopsCalendarCanAddJob) {
         $addJobUrl = esc_url(paintops_admin_url(['newJob' => 1, 'prefillDate' => $dateKey]));
-        $addJobTitle = esc_attr('Add a job on ' . date('M j, Y', strtotime($dateKey)));
+        $addJobTitle = esc_attr('Add a job on ' . paintops_fmt_date(strtotime($dateKey)));
         $calendar .= "<a href='$addJobUrl' class='calendar-add-job' title='$addJobTitle' aria-label='Add a job'>+</a>";
     }
 
@@ -314,7 +326,7 @@ for ($i = 1; $i <= $days_in_month; $i++) {
 
     if ($paintopsCalendarCanAddJob) {
         $addJobUrlMobile = esc_url(paintops_admin_url(['newJob' => 1, 'prefillDate' => $dateKey]));
-        $addJobTitleMobile = esc_attr('Add a job on ' . date('M j, Y', strtotime($dateKey)));
+        $addJobTitleMobile = esc_attr('Add a job on ' . paintops_fmt_date(strtotime($dateKey)));
         $calendar .= "<a href='$addJobUrlMobile' class='calendar-add-job' title='$addJobTitleMobile' aria-label='Add a job'>+</a>";
     }
 
@@ -386,6 +398,11 @@ echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), pa
     <form method="post" onsubmit="return confirm('Regenerating will break this link for anyone already subscribed to it. Continue?');" style="margin:0;">
       <?php echo wp_kses($calendarRegenNonce, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
       <button type="submit" name="paintops_regen_calendar_token" value="1" class="paintops-btn paintops-btn-secondary">Generate a new link</button>
+    </form>
+    <form method="post" style="margin:12px 0 0;">
+      <?php paintops_nonce_field('paintops_calendar_feed_privacy_action'); ?>
+      <label style="display:block;font-weight:normal;"><input type="checkbox" name="paintops_calendar_feed_private" value="1" <?php checked((int) get_option('paintops_calendar_feed_private', 0) === 1); ?>> Leave customer names, street addresses and phone numbers out of the feed (for a calendar the whole crew can see; events show the job title and city only)</label>
+      <button type="submit" name="paintops_calendar_feed_privacy_save" value="1" class="paintops-btn paintops-btn-secondary" style="margin-top:8px;">Save</button>
     </form>
   </div>
 </details>

@@ -249,7 +249,7 @@ function paintops_import_read_csv(string $path, int $limit = PAINTOPS_IMPORT_MAX
     // 4. DELIMITER. European Excel writes semicolons; some exports use tabs.
     $delim = paintops_import_sniff_delimiter($lines[0]);
 
-    $headers = str_getcsv(array_shift($lines), $delim);
+    $headers = str_getcsv(array_shift($lines), $delim, '"', '\\'); // all four args: PHP 8.4 deprecates the escape default
     if (!is_array($headers)) {
         return new WP_Error('paintops_import_no_header', 'That file has no header row.');
     }
@@ -274,7 +274,7 @@ function paintops_import_read_csv(string $path, int $limit = PAINTOPS_IMPORT_MAX
         if ($count >= $limit) {
             break;
         }
-        $row = str_getcsv($line, $delim);
+        $row = str_getcsv($line, $delim, '"', '\\');
         if (!is_array($row)) {
             continue;
         }

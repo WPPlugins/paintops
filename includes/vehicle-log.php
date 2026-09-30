@@ -36,7 +36,7 @@ if ( !function_exists( 'paintops_user_can_use_vehicle_log' ) || !paintops_user_c
 // not a stray-URL fallback: it has to say what the feature does.
 if ( !function_exists( 'paintops_pro_code_present' ) ) {
     if ( function_exists( 'paintops_render_upgrade_notice' ) ) {
-        paintops_render_upgrade_notice( 'Vehicle & Mileage Tracking', 'Log trips and mileage per vehicle, pick the IRS standard-mileage rate or actual expenses, and keep the running totals your accountant asks for at year end.' );
+        paintops_render_upgrade_notice( 'Vehicle & Mileage Tracking', 'Log trips and mileage per vehicle, pick the standard-mileage rate or actual expenses, and keep the running totals your accountant asks for at year end.' );
     } elseif ( function_exists( 'paintops_render_pro_pointer' ) ) {
         paintops_render_pro_pointer( 'Vehicle & Mileage tracking' );
     }

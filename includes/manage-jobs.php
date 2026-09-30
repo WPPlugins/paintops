@@ -1466,7 +1466,7 @@ function paintops_fetch_csjobs() {
         // "?jobPhotos=<their job>&calendar=1") and reach a page meant to
         // be staff-only. Scrub every other recognized routing key so only
         // the one this worker was actually just cleared for survives.
-        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates', 'leads', 'business', 'expenses', 'checkup', 'visualizer', 'notes', 'requestPerf', 'jobInvoice'] as $routingKey) {
+        foreach (['viewEid', 'jobPhotos', 'jobAddReceipt', 'jobPulse', 'jobComms', 'jobHours', 'jobFinancials', 'jobInvoice', 'estimates', 'newJob', 'editEid', 'profits', 'jobRanks', 'calendar', 'customers', 'resources', 'pipeline', 'timeOff', 'vehicle', 'scheduleFollowUp', 'jobSearch', 'myHours', 'help', 'newReceipt', 'prodRates', 'leads', 'business', 'expenses', 'checkup', 'visualizer', 'notes', 'requestPerf', 'jobInvoice'] as $routingKey) {
             if ($routingKey !== $allowedKey) {
                 unset($_GET[$routingKey]);
             }
@@ -1541,7 +1541,7 @@ function paintops_fetch_csjobs() {
     ob_start();
 require __DIR__ . '/job-style.php';
 // Prevents all jobs, email, phone API from running.
-if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['prodRates']) || isset($_GET['requestPerf']) || isset($_GET['leads'])){
+if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['jobRanks'])) || (isset($_GET['profits'])) || (isset($_GET['customers'])) || (isset($_GET['newJob'])) || isset($_GET['viewEid']) && $_GET['viewEid'] > 0 || isset($_GET['editEid']) || isset($_GET['estimates']) || isset($_GET['timeOff']) || isset($_GET['pipeline']) || isset($_GET['jobPulse']) || isset($_GET['jobComms']) || isset($_GET['jobHours']) || isset($_GET['jobFinancials']) || isset($_GET['jobInvoice']) || isset($_GET['jobPhotos']) || isset($_GET['jobAddReceipt']) || isset($_GET['scheduleFollowUp']) || isset($_GET['jobSearch']) || isset($_GET['vehicle']) || isset($_GET['business']) || isset($_GET['checkup']) || isset($_GET['help']) || isset($_GET['expenses']) || isset($_GET['visualizer']) || isset($_GET['notes']) || isset($_GET['newReceipt']) || isset($_GET['prodRates']) || isset($_GET['requestPerf']) || isset($_GET['leads'])){
 	$actionSelected = 1;
 
 	$active_nav = '';
@@ -1693,7 +1693,7 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 	}
 
 	if (isset($_GET['visualizer'])){
-		echo wp_kses(paintops_screen_title('Color Visualizer'), paintops_kses_allowed_html(), paintops_kses_protocols());
+		echo wp_kses(paintops_screen_title(paintops_spelling('Color', 'Colour') . ' Visualizer'), paintops_kses_allowed_html(), paintops_kses_protocols());
 		if (function_exists('paintops_render_color_visualizer')) {
 			paintops_render_color_visualizer();
 		}
@@ -1917,6 +1917,19 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 		return ob_get_clean();
 	}
 
+	if (isset($_GET['jobHours'])){
+		// The free hours log (job-hours.php). Staff only; the worker
+		// pre-router above already scrubbed it for painters.
+		$hoursJobId = (int) $_GET['jobHours'];
+		if (!function_exists('paintops_render_job_hours_page')) {
+			echo '<p>The hours log is not available.</p>';
+		} else {
+			paintops_render_job_hours_page($hoursJobId);
+		}
+		if (!is_admin()) { get_footer(); exit; }
+		return ob_get_clean();
+	}
+
 	if (isset($_GET['jobComms'])){
 		$commsJobId = (int) $_GET['jobComms'];
 		if (!function_exists('paintops_render_job_communications')) {
@@ -1933,10 +1946,13 @@ if ((isset($_GET['resources'])) || (isset($_GET['calendar'])) || (isset($_GET['j
 
 		if (!paintops_user_can_view_financials()) {
 			echo wp_kses(paintops_permission_denied_box('this job\'s figures'), paintops_kses_allowed_html(), paintops_kses_protocols());
-		} elseif (!function_exists('paintops_render_job_pulse')) {
+		} elseif (!function_exists('paintops_render_job_pulse') || !paintops_is_pro()) {
 			// Free build: the whole feature is stripped, so the route
 			// exists but has nothing to render. Say so plainly rather
-			// than 404-ing a link the user just clicked.
+			// than 404-ing a link the user just clicked. The licence check
+			// covers a Pro build whose licence lapsed: the function still
+			// exists there, and it used to keep working while Financials,
+			// Profits and Business locked (audit 2026-09-29).
 			echo '<p>Job Pulse is a PaintClarity Pro feature.</p>';
 		} else {
 			// Completion-date correction, the no-JavaScript path. The
@@ -4066,12 +4082,26 @@ foreach (($past_jobs ?: []) as $pj) {
 					$del_label = function_exists('paintops_job_record_label')
 						? paintops_job_record_label((int) $row->jobType, (int) $row->isBid, (string) $row->quote_label)
 						: 'job';
+					// Money on the record is named in the confirm (audit 2026-09-29,
+					// "no period lock"): deleting a job silently took its payments
+					// and paid invoices out of every year-end report. The count is
+					// what an accountant would want said out loud before the click.
+					$del_money = '';
+					$del_pay_n = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE job_id = %d", paintops_table('job_payments'), (int) $row->id));
+					$del_pay_s = (float) $wpdb->get_var($wpdb->prepare("SELECT COALESCE(SUM(amount), 0) FROM %i WHERE job_id = %d", paintops_table('job_payments'), (int) $row->id));
+					$del_inv_n = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE job_id = %d AND status = 'paid'", paintops_table('job_invoices'), (int) $row->id));
+					if ($del_pay_n > 0 || $del_inv_n > 0) {
+						$del_money = ' This record carries ' . ($del_pay_n > 0 ? $del_pay_n . ' payment' . ($del_pay_n === 1 ? '' : 's') . ' totalling ' . paintops_currency_symbol() . number_format($del_pay_s, 2) : '')
+							. ($del_pay_n > 0 && $del_inv_n > 0 ? ' and ' : '')
+							. ($del_inv_n > 0 ? $del_inv_n . ' paid invoice' . ($del_inv_n === 1 ? '' : 's') : '')
+							. '; deleting it removes that money from every report and tax summary for the year it was received. If the books for that year are closed, do not delete it.';
+					}
 					$del_btn = paintops_post_action_button([
 						'action'  => 'paintops_delete_job',
 						'value'   => (int) $row->id,
 						'nonce'   => 'paintops_delete_job_' . (int) $row->id,
 						'label'   => 'Permanently Delete',
-						'confirm' => 'Permanently delete this ' . $del_label . ' and everything attached to it? This cannot be undone.',
+						'confirm' => 'Permanently delete this ' . $del_label . ' and everything attached to it? This cannot be undone.' . $del_money,
 						'url'     => paintops_admin_url([]),
 						'tone'    => 'btn-danger',
 					]);
@@ -4085,6 +4115,9 @@ foreach (($past_jobs ?: []) as $pj) {
 					echo '<summary style="cursor:pointer;padding:12px 16px;font-weight:600;color:var(--po-text-muted,#666);list-style:none;">Delete this ' . esc_html($del_label) . '</summary>';
 					echo '<div style="padding:2px 16px 16px;color:var(--po-text,#444);font-size:14px;">';
 					echo '<p style="margin:8px 0;"><strong>Permanently deletes this ' . esc_html($del_label) . '</strong> and everything attached to it: quotes and their add-ons, financials, expenses, hours, payments, paint colors, photos, notes and receipts, check-ins, invoices, logged messages, and any follow-up visits. This cannot be undone.</p>';
+					if ($del_money !== '') {
+						echo '<p style="margin:8px 0;color:var(--po-negative,#b3261e);">' . esc_html(trim($del_money)) . '</p>';
+					}
 					echo '<p style="margin:12px 0 4px;">' . wp_kses($del_btn, paintops_kses_allowed_html(), paintops_kses_protocols()) . '</p>';
 					echo '</div></details>';
 				}

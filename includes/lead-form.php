@@ -310,7 +310,11 @@ function paintops_lead_count_recent_by_ip(string $ip): int {
     $since = paintops_window_start('-1 hour');
 
     return (int) $wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM %i WHERE submitted_ip = %s AND created_at >= %s",
+        // Rows the honeypot or the timing check already threw away are a
+        // bot's, not this person's; counting them meant a fourth real
+        // submission in the window landed in Spam with a "Thank you" and no
+        // email to the owner (audit 2026-09-29).
+        "SELECT COUNT(*) FROM %i WHERE submitted_ip = %s AND created_at >= %s AND NOT (status = 'spam' AND spam_reason IN ('honeypot', 'timing'))",
         paintops_table('leads'), $ip, $since));
 }
 
@@ -327,7 +331,11 @@ function paintops_lead_count_recent_by_email(string $email): int {
     $since = paintops_window_start('-1 day');
 
     return (int) $wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM %i WHERE email = %s AND created_at >= %s",
+        // Rows the honeypot or the timing check already threw away are a
+        // bot's, not this person's; counting them meant a fourth real
+        // submission in the window landed in Spam with a "Thank you" and no
+        // email to the owner (audit 2026-09-29).
+        "SELECT COUNT(*) FROM %i WHERE email = %s AND created_at >= %s AND NOT (status = 'spam' AND spam_reason IN ('honeypot', 'timing'))",
         paintops_table('leads'), $email, $since));
 }
 

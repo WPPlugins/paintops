@@ -168,7 +168,7 @@ function paintops_handle_public_quote_request() : void {
     // Accept button: an expired quote still rendered the customer's name,
     // address and pricing to anyone holding the link, forever. This stops
     // serving the document itself.
-    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $estimate->createdOn ?? '' ) ) {
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( ( function_exists( 'paintops_public_link_anchor' ) ? paintops_public_link_anchor( (string) ($estimate->createdOn ?? ''), 'quote', (int) $estimate->estID ) : $estimate->createdOn ?? '' ) ) ) {
         paintops_render_customer_quote_shell( paintops_public_link_expired_html() );
         exit;
     }
@@ -293,7 +293,7 @@ function paintops_handle_public_quote_full_request() : void {
     // Accept button: an expired quote still rendered the customer's name,
     // address and pricing to anyone holding the link, forever. This stops
     // serving the document itself.
-    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( $estimate->createdOn ?? '' ) ) {
+    if ( function_exists( 'paintops_public_link_is_expired' ) && paintops_public_link_is_expired( ( function_exists( 'paintops_public_link_anchor' ) ? paintops_public_link_anchor( (string) ($estimate->createdOn ?? ''), 'quote', (int) $estimate->estID ) : $estimate->createdOn ?? '' ) ) ) {
         paintops_render_customer_quote_shell( paintops_public_link_expired_html() );
         exit;
     }
@@ -539,7 +539,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     } elseif ( !$already_accepted && !$already_paid && !empty( $estimate->declined_date ) ) {
         // Previously declined but re-accept is allowed: acknowledge it and
         // leave the accept form available below.
-        $status_notice = '<div class="paintops-quote-notice paintops-quote-notice-warn">You declined this ' . esc_html( strtolower( $quote_word ) ) . ' on ' . esc_html( date( 'M jS, Y', strtotime( (string) $estimate->declined_date ) ) ) . '. Changed your mind? You can still accept below.</div>';
+        $status_notice = '<div class="paintops-quote-notice paintops-quote-notice-warn">You declined this ' . esc_html( strtolower( $quote_word ) ) . ' on ' . esc_html( paintops_fmt_date( strtotime( (string) $estimate->declined_date ) ) ) . '. Changed your mind? You can still accept below.</div>';
     }
     // Whether there's anything excluded on this estimate, if so, the
     // "Show Quote Details" toggle below includes it (see
@@ -681,7 +681,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         ?>
         <p><span class="paintops-status-badge">Expired</span></p>
         <p>This quote expired on <?php 
-        echo esc_html( gmdate( 'F j, Y', (int) paintops_quote_expiration_ts( $estimate ) ) );
+        echo esc_html( paintops_fmt_date( (int) paintops_quote_expiration_ts( $estimate ) ) );
         ?>. Prices can change over time, so it can no longer be accepted online.</p>
         <?php 
         $po_exp_co = $company;
@@ -1345,13 +1345,23 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
     echo esc_html( $company['name'] );
     ?></strong><br>
       <?php 
-    echo esc_html( $company['address1'] );
-    ?><br>
+    // Letterhead (audit 2026-09-29): only the lines that have
+    // something in them, plus the phone, instead of a blank line
+    // where address2 or the email was empty.
+    ?>
       <?php 
-    echo esc_html( $company['address2'] );
-    ?><br>
+    foreach ( array_filter( [
+        trim( (string) ($company['address1'] ?? '') ),
+        trim( (string) ($company['address2'] ?? '') ),
+        trim( (string) ($company['phone'] ?? '') ),
+        trim( (string) ($company['email'] ?? '') )
+    ] ) as $po_lh_line ) {
+        ?>
+        <?php 
+        echo esc_html( $po_lh_line );
+        ?><br>
       <?php 
-    echo esc_html( $company['email'] );
+    }
     ?>
     </div>
     <div style="text-align:right;">
@@ -1513,7 +1523,7 @@ function paintops_notify_owner_quote_viewed(  $job, $estimate  ) : void {
     $profile = paintops_company_profile();
     $to = ( $profile['email'] ?: get_option( 'admin_email' ) );
     $subject = "Quote viewed: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
-    $message = "A customer just opened their quote for the first time.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: \${$estimate->estTotal}\n\n" . "This can be a good moment to follow up if they don't accept within a day or two.";
+    $message = "A customer just opened their quote for the first time.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n\n" . "This can be a good moment to follow up if they don't accept within a day or two.";
     wp_mail(
         $to,
         $subject,
@@ -1531,7 +1541,7 @@ function paintops_notify_owner_quote_declined(  $job, $estimate, string $reason 
     $profile = paintops_company_profile();
     $to = ( $profile['email'] ?: get_option( 'admin_email' ) );
     $subject = "Quote declined: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
-    $message = "A customer declined their quote online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: \${$estimate->estTotal}\n" . (( $reason !== '' ? "Their reason: {$reason}\n" : "No reason given.\n" )) . "\nTheir link still works if they change their mind; you can also revise and re-send the quote, or mark the lead Not Won on the Job Board.";
+    $message = "A customer declined their quote online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n" . (( $reason !== '' ? "Their reason: {$reason}\n" : "No reason given.\n" )) . "\nTheir link still works if they change their mind; you can also revise and re-send the quote, or mark the lead Not Won on the Job Board.";
     wp_mail(
         $to,
         $subject,

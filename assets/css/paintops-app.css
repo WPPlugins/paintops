@@ -4554,3 +4554,22 @@ header.entry-header h1,
 .po-biz-about-body p:last-child { margin-bottom: 0; }
 .po-biz-about-body ul { margin: 0 0 8px; padding-left: 18px; }
 .po-biz-about-body li { margin: 0 0 3px; }
+
+/* Customer History (Mike 2026-09-29): the funnel strip above the timeline
+ * and the stage rows inside it. A reached stage is filled, an unreached one
+ * is an outline that says "not yet"; Declined takes the Accepted slot. The
+ * stage badges reuse the comm chip shape so a payment row and a texted row
+ * read as one list. */
+.po-funnel { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.po-funnel-step { flex: 1 1 96px; min-width: 96px; border: 1px solid var(--po-card-border, #e6e6e6); border-radius: var(--po-radius-xs, 4px); padding: 8px 10px; background: var(--po-card-bg, #fff); color: var(--po-text-muted, #5b6673); }
+.po-funnel-step.is-reached { border-color: var(--po-positive, #1e7e34); color: var(--po-text, #2b3440); }
+.po-funnel-step.is-declined { border-color: var(--po-negative, #c0392b); color: var(--po-negative, #c0392b); }
+.po-funnel-lab { display: block; font-size: var(--po-fs-label, 11px); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
+.po-funnel-when { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+.po-funnel-step.is-reached .po-funnel-when { color: var(--po-positive, #1e7e34); font-weight: 600; }
+.po-comm-chip.po-comm-stage { background: var(--po-accent-soft, rgba(70,130,180,0.10)); color: var(--po-accent, #3D5A80); }
+.po-comm-chip.po-comm-stage.is-paid,
+.po-comm-chip.po-comm-stage.is-accepted,
+.po-comm-chip.po-comm-stage.is-done { background: #e4f0e6; color: #1f5b2c; }
+.po-comm-chip.po-comm-stage.is-declined { background: #f7e1df; color: #8a2a22; }
+.po-comm-chip.po-comm-stage.is-opened { background: #f6e4c4; color: #6d4a06; }

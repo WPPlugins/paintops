@@ -272,7 +272,7 @@ function paintops_render_waiting_on_payment_drawer(): string {
 
     $out  = '<details style="margin-top:16px;border:1px solid var(--po-card-border,#ddd);border-radius:var(--po-radius,8px);padding:10px 14px;background:var(--po-tile-bg,#fafbfc);">';
     $out .= '<summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Waiting on payment ('
-        . (int) $n . ') - ' . esc_html($cur . number_format((float) $recv['total'], 2))
+        . (int) $n . ') - ' . esc_html(paintops_money_tidy((float) $recv['total'], $cur))
         . ' still to collect</summary>';
     $out .= '<div style="margin-top:10px;">';
 
@@ -283,7 +283,7 @@ function paintops_render_waiting_on_payment_drawer(): string {
             . '<a href="' . esc_url(paintops_admin_url(['jobInvoice' => (int) $inv->job_id])) . '">'
             . esc_html('Invoice ' . (string) ($inv->invoice_number ?? '')) . '</a>'
             . ($who !== '' ? ' <span style="color:var(--po-text-muted,#667581);">' . esc_html($who) . '</span>' : '')
-            . ' <strong>' . esc_html($cur . number_format($amt, 2)) . '</strong>'
+            . ' <strong>' . esc_html(paintops_money_tidy($amt, $cur)) . '</strong>'
             . '</div>';
     }
 
@@ -294,7 +294,7 @@ function paintops_render_waiting_on_payment_drawer(): string {
             . '<a href="' . esc_url(paintops_admin_url(['viewEid' => (int) $job->id])) . '">'
             . esc_html($title !== '' ? $title : ('Job #' . (int) $job->id)) . '</a>'
             . ($who !== '' ? ' <span style="color:var(--po-text-muted,#667581);">' . esc_html($who) . '</span>' : '')
-            . ' <strong>' . esc_html($cur . number_format((float) ($job->po_balance ?? 0), 2)) . '</strong>'
+            . ' <strong>' . esc_html(paintops_money_tidy((float) ($job->po_balance ?? 0), $cur)) . '</strong>'
             . '</div>';
     }
 
