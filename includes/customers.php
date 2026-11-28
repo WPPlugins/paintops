@@ -239,7 +239,9 @@ function paintops_handle_customers_post(): string {
     //
     // Nothing in the database changed; no existing address is affected.
 
-    if (isset($_POST['paintops_save_customer']) && paintops_user_can_manage() && check_admin_referer('paintops_save_customer_action')) {
+    if (isset($_POST['paintops_save_customer']) && paintops_user_can_manage() && check_admin_referer('paintops_save_customer_action')
+        // a resent form (Back then "Resend") made a second customer; the once token refuses it (bad-day audit 2026-10-26)
+        && (!function_exists('paintops_once_check') || paintops_once_check())) {
         $customer_id = (int) ($_POST['customer_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
 
         $data = [
@@ -276,7 +278,22 @@ function paintops_handle_customers_post(): string {
             $formats[] = '%s';
         }
 
-        if ($customer_id > 0) {
+        $paintops_cust_err = function_exists('paintops_customer_contact_error')
+            ? paintops_customer_contact_error((string) $data['first_name'], (string) $data['last_name'], (string) $data['phone'], (string) $data['email'])
+            : '';
+        if ($paintops_cust_err !== '') {
+            $notice = '<div class="notice notice-error" style="margin:12px 0;padding:8px 12px;background:#fdecea;color:#b3261e;border-radius:4px;">' . esc_html($paintops_cust_err) . '</div>';
+            // Keep the form open with what they typed (new) or the existing
+            // record (edit). Nothing is written.
+            if ($customer_id > 0) {
+                $_GET['viewCustomer'] = $customer_id;
+                $_GET['editCustomer'] = 1;
+            } else {
+                unset($_GET['viewCustomer']);
+                $_GET['newCustomer'] = 1;
+                $GLOBALS['paintops_customer_posted'] = $data;
+            }
+        } elseif ($customer_id > 0) {
             $wpdb->update($table, $data, ['id' => $customer_id], $formats, ['%d']);
             $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;">Customer updated.</div>';
         } else {
@@ -285,8 +302,15 @@ function paintops_handle_customers_post(): string {
             $notice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;">Customer added.</div>';
         }
 
-        // Reflect the save immediately on whichever view sent it.
-        $_GET['viewCustomer'] = $customer_id;
+        if ($paintops_cust_err === '') {
+            // Reflect the save immediately on whichever view sent it.
+            $_GET['viewCustomer'] = $customer_id;
+            // Redirect after the save (2026-10-26): the customer's own view by
+            // GET with the notice; theme-chrome mode falls through and prints it.
+            if (function_exists('paintops_save_and_go')) {
+                paintops_save_and_go(['customers' => 1, 'viewCustomer' => $customer_id], wp_kses($notice, paintops_kses_allowed_html(), paintops_kses_protocols()));
+            }
+        }
     }
 
     return $notice;
@@ -369,16 +393,16 @@ function paintops_render_customers_list(): string {
                     $address = paintops_customer_address_line($customer);
                 ?>
                     <tr>
-                        <td data-label="Name"><a href="<?php echo esc_url(paintops_admin_url(['customers' => 1, 'viewCustomer' => (int) $customer->id])); ?>"><?php echo esc_html($name !== '' ? $name : 'Customer #' . $customer->id); ?></a></td>
-                        <td data-label="Email"><?php echo esc_html($customer->email); ?></td>
-                        <td data-label="Phone"><?php echo wp_kses(paintops_customer_phone_display($customer->phone), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></td>
+                        <td data-label="Name" translate="no" class="notranslate"><a href="<?php echo esc_url(paintops_admin_url(['customers' => 1, 'viewCustomer' => (int) $customer->id])); ?>"><?php echo esc_html($name !== '' ? $name : 'Customer #' . $customer->id); ?></a></td>
+                        <td data-label="Email" translate="no" class="notranslate"><?php echo esc_html($customer->email); ?></td>
+                        <td data-label="Phone" translate="no" class="notranslate"><?php echo wp_kses(paintops_customer_phone_display($customer->phone), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></td>
                         <td data-label="Address">
                             <div class="po-cust-addr">
-                                <span class="po-cust-addr-line"><?php echo wp_kses($address !== '' ? esc_html($address) : '<span style="color:var(--po-text-muted,#999);">No address on file</span>', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
+                                <span class="po-cust-addr-line notranslate" translate="no"><?php echo wp_kses($address !== '' ? esc_html($address) : '<span style="color:var(--po-text-muted,#999);">No address on file</span>', paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span>
                                 <a class="po-cust-addr-edit" href="<?php echo esc_url(paintops_admin_url(['customers' => 1, 'viewCustomer' => (int) $customer->id, 'editCustomer' => 1])); ?>" title="Edit this customer" aria-label="Edit <?php echo esc_attr($name !== '' ? $name : 'customer #' . (int) $customer->id); ?>"><span class="dashicons dashicons-edit" aria-hidden="true"></span></a>
                             </div>
                         </td>
-                        <td data-label="Actions"><a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1, 'customerId' => (int) $customer->id])); ?>" class="paintops-btn paintops-btn-secondary">New Request</a></td>
+                        <td data-label="Actions"><a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1, 'customerId' => (int) $customer->id])); ?>" class="paintops-btn paintops-btn-secondary">New Request / Job</a></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -392,6 +416,19 @@ function paintops_render_customers_list(): string {
  * The "add a new customer by hand" form.
  */
 function paintops_render_customer_form(?object $customer = null): string {
+    if ($customer === null) {
+        $customer = (object) [];
+    }
+    $posted = (isset($GLOBALS['paintops_customer_posted']) && is_array($GLOBALS['paintops_customer_posted']))
+        ? $GLOBALS['paintops_customer_posted']
+        : null;
+    if ($posted) {
+        foreach (['first_name', 'last_name', 'email', 'phone', 'service_address', 'service_city', 'service_state', 'service_zip', 'notes'] as $k) {
+            if (array_key_exists($k, $posted)) {
+                $customer->{$k} = $posted[$k];
+            }
+        }
+    }
     $id = $customer->id ?? 0;
 
     ob_start();
@@ -413,13 +450,18 @@ function paintops_render_customer_form(?object $customer = null): string {
             ['strategy' => 'async', 'in_footer' => true]
         );
     else : ?>
-    <p style="color:#b00;"><em>Address autocomplete is disabled: no Google Maps API key is set. <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">Add one in PaintClarity &gt; Settings</a>.</em></p>
+    <?php // The same calm line the New Request form uses (setup audit 1.2.092,
+          // item 5): typing the address works fine, so this is a tip, not an error. ?>
+    <p class="description po-maps-off" style="margin:0 0 10px;color:var(--po-text-muted,#777);"><em>Address suggestions are off. Type the address below, or <a href="<?php echo esc_url(paintops_settings_open_url('admin.php?page=paintops-settings&po_open=setup-health&po_entry=google-maps-key')); ?>">turn them on under PaintClarity &gt; Settings &gt; Google Maps</a>.</em></p>
     <?php endif; ?>
 
     <div class="job-form">
     <form method="post">
         <?php paintops_nonce_field('paintops_save_customer_action'); ?>
+        <?php echo function_exists('paintops_once_field') ? paintops_once_field() : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed hidden input, the value is esc_attr()'d inside ?>
         <input type="hidden" name="customer_id" value="<?php echo esc_attr((string) $id); ?>">
+
+        <p class="description" style="margin:0 0 10px;color:var(--po-text-muted,#777);">A first or last name, plus a phone number or an email, is required.</p>
 
         <label>First Name</label>
         <input type="text" name="first_name" autocomplete="given-name" autocapitalize="words" value="<?php echo esc_attr($customer->first_name ?? ''); ?>">
@@ -461,7 +503,10 @@ function paintops_render_customer_form(?object $customer = null): string {
         <label>Notes</label>
         <textarea name="notes" rows="4"><?php echo esc_textarea($customer->notes ?? ''); ?></textarea>
 
-        <div class="paintops-sticky-save">
+        <?php // A plain Save at the end of this short form, not the fixed bar
+              // the long forms use: the fixed bar sat on top of City, State
+              // and Zip (setup audit 1.2.092, item 5). ?>
+        <div class="paintops-form-save">
             <button type="submit" name="paintops_save_customer" value="1" class="button button-primary">Save Customer</button>
         </div>
     </form>
@@ -572,7 +617,7 @@ function paintops_render_customer_detail(int $customer_id): string {
         <?php endif; ?>
         <p>
             <a href="<?php echo esc_url(paintops_admin_url(['customers' => 1, 'viewCustomer' => $customer_id, 'editCustomer' => 1])); ?>" class="paintops-btn paintops-btn-secondary">Edit Customer</a>
-            <a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1, 'customerId' => $customer_id])); ?>" class="paintops-btn paintops-btn-primary">New Request</a>
+            <a href="<?php echo esc_url(paintops_admin_url(['newJob' => 1, 'customerId' => $customer_id])); ?>" class="paintops-btn paintops-btn-primary">New Request / Job</a>
         </p>
     </div>
 
@@ -587,7 +632,7 @@ function paintops_render_customer_detail(int $customer_id): string {
             <tbody>
                 <?php foreach ($jobs as $job) :
                     $category = function_exists('paintops_get_category_details') ? (string) paintops_get_category_details((int) $job->jobCat, 0) : '';
-                    $label = ((int) $job->jobType === 2) ? 'Job' : 'Quote';
+                    $label = ((int) $job->jobType === 2) ? 'Job' : paintops_doc_type_label($job);
                     $date = ((int) $job->startYear > 0)
                         ? paintops_fmt_date(mktime(0, 0, 0, (int) $job->startMonth, (int) $job->startDay, (int) $job->startYear))
                         : '-';
@@ -619,6 +664,28 @@ function paintops_render_customer_detail(int $customer_id): string {
     // honor a data deletion (GDPR-style) request.
     if (current_user_can('manage_options')) :
         $job_count = count($jobs);
+        // WHAT THE BOOKS LOSE (audit 2026-10-26 P3, decision 11b): the
+        // warning counted jobs only; it deleted sent and paid invoices and
+        // the year's recorded payments with them, so "Total collected" on
+        // the Financial Report fell with no word. Named here, by number.
+        $po_del_job_ids = array_values(array_filter(array_map(static function ($j) { return (int) ($j->id ?? 0); }, (array) $jobs)));
+        $po_del_invoices = [];
+        $po_del_paid = 0.0;
+        $po_del_pay_rows = 0;
+        if ($po_del_job_ids) {
+            global $wpdb;
+            $po_del_in = implode(',', array_fill(0, count($po_del_job_ids), '%d'));
+            $po_inv_t  = paintops_table('job_invoices');
+            if ($po_inv_t !== '' && function_exists('paintops_table_exists') && paintops_table_exists($po_inv_t)) {
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the ids
+                $po_del_invoices = (array) $wpdb->get_results($wpdb->prepare("SELECT invoice_number, status, amount_cents FROM %i WHERE job_id IN ({$po_del_in}) AND status IN ('sent', 'paid') ORDER BY id ASC", array_merge([$po_inv_t], $po_del_job_ids)));
+            }
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- literal %d placeholder list sized to the ids
+            $po_del_pay = $wpdb->get_row($wpdb->prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS total FROM %i WHERE job_id IN ({$po_del_in})", array_merge([paintops_table('job_payments')], $po_del_job_ids)));
+            $po_del_paid = (float) ($po_del_pay->total ?? 0);
+            $po_del_pay_rows = (int) ($po_del_pay->n ?? 0);
+        }
+        $po_del_cur = function_exists('paintops_currency_symbol') ? paintops_currency_symbol() : '$';
     ?>
         <details class="paintops-danger">
             <summary>Delete this customer</summary>
@@ -628,7 +695,19 @@ function paintops_render_customer_detail(int $customer_id): string {
                         ? ': all ' . (int) $job_count . ' linked job' . ($job_count === 1 ? '' : 's') . ' or quote' . ($job_count === 1 ? '' : 's') . ', plus their estimates, financials, photos, receipts, and payments'
                         : ' (no linked jobs or quotes yet)');
                 ?>. This cannot be undone.</p>
-                <p>Use this to remove a test entry, or to honor a customer data deletion request.</p>
+                <?php if ($po_del_invoices || $po_del_pay_rows > 0) : ?>
+                <p class="po-delete-books"><strong>This changes the books.</strong>
+                    <?php if ($po_del_invoices) : ?>
+                        <?php echo esc_html(count($po_del_invoices) === 1 ? 'One invoice on record goes with it: ' : count($po_del_invoices) . ' invoices on record go with it: '); ?>
+                        <?php $po_del_parts = []; foreach ($po_del_invoices as $po_del_i) { $po_del_parts[] = (string) $po_del_i->invoice_number . ' (' . ((string) $po_del_i->status === 'paid' ? 'paid' : 'sent, unpaid') . ', ' . $po_del_cur . number_format((int) $po_del_i->amount_cents / 100, 2) . ')'; } echo esc_html(implode(', ', $po_del_parts)); ?>.
+                    <?php endif; ?>
+                    <?php if ($po_del_pay_rows > 0) : ?>
+                        <?php echo esc_html($po_del_pay_rows === 1 ? 'One recorded payment' : $po_del_pay_rows . ' recorded payments'); ?> totalling <?php echo esc_html($po_del_cur . number_format($po_del_paid, 2)); ?> leave the year's income and tax figures.
+                    <?php endif; ?>
+                    If any of that is real money, void the invoices first or keep the customer.
+                </p>
+                <?php endif; ?>
+                <p>Use this to remove a test entry or a duplicate. It deletes the customer's invoices and payments too, which changes the year's income and tax figures. For a customer's request to have their personal details removed, use <strong>Tools &rarr; Erase Personal Data</strong> in WordPress instead: that strips the name, contact details and signature and keeps the books intact.</p>
                 <form method="post" onsubmit="return confirm('Permanently delete this customer and all linked jobs, quotes, photos, and records? This cannot be undone.');">
                     <?php paintops_nonce_field('paintops_delete_customer_action'); ?>
                     <input type="hidden" name="customer_id" value="<?php echo esc_attr((string) $customer_id); ?>">

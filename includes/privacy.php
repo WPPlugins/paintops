@@ -97,7 +97,8 @@ function paintops_noindex_meta(): void {
  * Cached per request: a data subject request touches the same handful
  * of tables many times over.
  */
-function paintops_privacy_table_columns(string $table): array {
+function paintops_privacy_table_columns(string $table, ?bool &$failed = null): array {
+    $failed = false;
     static $cache = [];
 
     if ($table === '') {
@@ -109,6 +110,7 @@ function paintops_privacy_table_columns(string $table): array {
 
     global $wpdb;
     $rows = $wpdb->get_col($wpdb->prepare("SHOW COLUMNS FROM %i", $table));
+    if ($wpdb->last_error !== '') { $failed = true; return []; }
     $cache[$table] = is_array($rows) ? $rows : [];
 
     return $cache[$table];
@@ -118,8 +120,8 @@ function paintops_privacy_table_columns(string $table): array {
  * Keep only the pairs whose column exists on this table. Used to build
  * every $wpdb->update() payload in this file.
  */
-function paintops_privacy_filter_columns(string $table, array $pairs): array {
-    $have = paintops_privacy_table_columns($table);
+function paintops_privacy_filter_columns(string $table, array $pairs, ?bool &$failed = null): array {
+    $have = paintops_privacy_table_columns($table, $failed);
     if (empty($have)) {
         return [];
     }
@@ -144,7 +146,8 @@ function paintops_privacy_filter_columns(string $table, array $pairs): array {
  * cs_customers.email is indexed, and MySQL's default collation is
  * case-insensitive, so a plain = is both correct and fast here.
  */
-function paintops_privacy_customer_ids(string $email): array {
+function paintops_privacy_customer_ids(string $email, ?bool &$failed = null): array {
+    $failed = false;
     global $wpdb;
     $table = paintops_table('customers');
     if ($table === '' || $email === '') {
@@ -154,6 +157,7 @@ function paintops_privacy_customer_ids(string $email): array {
     $ids = $wpdb->get_col($wpdb->prepare(
         "SELECT id FROM %i WHERE email = %s", $table, $email));
 
+    if ($wpdb->last_error !== '') { $failed = true; return []; }
     return array_map('intval', (array) $ids);
 }
 
@@ -172,16 +176,19 @@ function paintops_privacy_customer_ids(string $email): array {
  * writes with, so the punctuation someone typed cannot decide whether
  * their data gets erased.
  */
-function paintops_privacy_lead_ids(string $email): array {
+function paintops_privacy_lead_ids(string $email, ?bool &$failed = null): array {
+    $failed = false;
     global $wpdb;
 
     $table = paintops_table('leads');
     if ($email === '' || $table === '' || !function_exists('paintops_leads_table_ready') || !paintops_leads_table_ready()) {
+        $failed = $wpdb->last_error !== '';
         return [];
     }
 
     $ids = $wpdb->get_col($wpdb->prepare(
         "SELECT id FROM %i WHERE email = %s", $table, $email));
+    if ($wpdb->last_error !== '') { $failed = true; return []; }
     $ids = array_map('intval', (array) $ids);
 
     if (function_exists('paintops_phone_digits')) {
@@ -189,6 +196,7 @@ function paintops_privacy_lead_ids(string $email): array {
         if ($ctable !== '') {
             $phones = $wpdb->get_col($wpdb->prepare(
                 "SELECT phone FROM %i WHERE email = %s AND phone <> ''", $ctable, $email));
+            if ($wpdb->last_error !== '') { $failed = true; return []; }
 
             foreach ((array) $phones as $phone) {
                 $digits = paintops_phone_digits((string) $phone);
@@ -197,6 +205,7 @@ function paintops_privacy_lead_ids(string $email): array {
                 }
                 $more = $wpdb->get_col($wpdb->prepare(
                     "SELECT id FROM %i WHERE phone_digits = %s", $table, $digits));
+                if ($wpdb->last_error !== '') { $failed = true; return []; }
                 foreach ((array) $more as $mid) {
                     $ids[] = (int) $mid;
                 }
@@ -211,12 +220,14 @@ function paintops_privacy_lead_ids(string $email): array {
     // own words and submitting address. Same class of miss as the
     // custId/customer_id mix-up documented further down this file, which
     // shipped broken in 1.2.052.
-    $po_cust_ids = paintops_privacy_customer_ids($email);
+    $po_cust_ids = paintops_privacy_customer_ids($email, $failed);
+    if ($failed) { return []; }
     if (!empty($po_cust_ids)) {
         $po_csv = implode(',', array_map('intval', $po_cust_ids));
         $more = $wpdb->get_col(
             "SELECT id FROM `" . esc_sql($table) . "` WHERE customer_id IN ({$po_csv})"
         );
+        if ($wpdb->last_error !== '') { $failed = true; return []; }
         foreach ((array) $more as $mid) {
             $ids[] = (int) $mid;
         }
@@ -249,7 +260,8 @@ function paintops_privacy_lead_ids(string $email): array {
  * user id. In an erasure that anonymizes the wrong customer's records.
  * Wrong in 1.2.052 as shipped; fixed in 1.2.053.
  */
-function paintops_privacy_job_ids(string $email): array {
+function paintops_privacy_job_ids(string $email, ?bool &$failed = null): array {
+    $failed = false;
     global $wpdb;
     $table = paintops_table('jobs');
     if ($table === '' || $email === '') {
@@ -258,15 +270,20 @@ function paintops_privacy_job_ids(string $email): array {
 
     $ids = $wpdb->get_col($wpdb->prepare(
         "SELECT id FROM %i WHERE custEmail = %s", $table, $email));
+    if ($wpdb->last_error !== '') { $failed = true; return []; }
     $ids = array_map('intval', (array) $ids);
 
     // Only on installs that have run the customer-link migration; the
     // column is an ALTER, not part of the original CREATE.
-    if (in_array('customer_id', paintops_privacy_table_columns($table), true)) {
+    $columns = paintops_privacy_table_columns($table);
+    if ($wpdb->last_error !== '') { $failed = true; return []; }
+    if (in_array('customer_id', $columns, true)) {
         $cust_ids = paintops_privacy_customer_ids($email);
+        if ($wpdb->last_error !== '') { $failed = true; return []; }
         foreach ($cust_ids as $cid) {
             $more = $wpdb->get_col($wpdb->prepare(
                 "SELECT id FROM %i WHERE customer_id = %d", $table, $cid));
+            if ($wpdb->last_error !== '') { $failed = true; return []; }
             foreach ((array) $more as $m) {
                 $ids[] = (int) $m;
             }
@@ -340,6 +357,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
         if ($ctable !== '') {
             $rows = $wpdb->get_results($wpdb->prepare(
                 "SELECT * FROM %i WHERE email = %s", $ctable, $email));
+            if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
 
             foreach ((array) $rows as $row) {
                 $data = [];
@@ -370,6 +388,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
             $rows = $wpdb->get_results($wpdb->prepare(
                 "SELECT * FROM %i WHERE recipient = %s ORDER BY sent_at DESC LIMIT 500",
                 $ltable, $email));
+            if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
 
             foreach ((array) $rows as $row) {
                 $data = [];
@@ -398,7 +417,8 @@ function paintops_privacy_exporter($email_address, $page = 1) {
         // own export would be the plugin deciding which of their data
         // counts. The IP address the request came from is in here for the
         // same reason, it is theirs.
-        $lead_ids = paintops_privacy_lead_ids($email);
+        $lead_ids = paintops_privacy_lead_ids($email, $lookup_failed);
+        if ($lookup_failed) { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
         if (!empty($lead_ids)) {
             $ltable2  = paintops_table('leads');
             $statuses = function_exists('paintops_lead_statuses') ? paintops_lead_statuses() : [];
@@ -406,6 +426,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
             foreach ($lead_ids as $lead_id) {
                 $row = $wpdb->get_row($wpdb->prepare(
                     "SELECT * FROM %i WHERE id = %d LIMIT 1", $ltable2, $lead_id));
+                if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
                 if (!$row) {
                     continue;
                 }
@@ -451,13 +472,15 @@ function paintops_privacy_exporter($email_address, $page = 1) {
     }
 
     /* ---- Jobs, paged --------------------------------------------- */
-    $all_job_ids = paintops_privacy_job_ids($email);
+    $all_job_ids = paintops_privacy_job_ids($email, $lookup_failed);
+    if ($lookup_failed) { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
     $offset      = ($page - 1) * PAINTOPS_PRIVACY_EXPORT_PAGE_SIZE;
     $job_ids     = array_slice($all_job_ids, $offset, PAINTOPS_PRIVACY_EXPORT_PAGE_SIZE);
 
     foreach ($job_ids as $job_id) {
         $job = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $job_id));
+        if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
         if (!$job) {
             continue;
         }
@@ -488,9 +511,11 @@ function paintops_privacy_exporter($email_address, $page = 1) {
 
         /* ---- Quotes on this job ---------------------------------- */
         $etable = paintops_table('estimates');
-        $ecols  = paintops_privacy_table_columns($etable);
+        $ecols  = paintops_privacy_table_columns($etable, $schema_failed);
+        if ($schema_failed) { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
         $quotes = $wpdb->get_results($wpdb->prepare(
             "SELECT * FROM %i WHERE jobID = %d ORDER BY estID ASC", $etable, $job_id));
+        if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
 
         foreach ((array) $quotes as $q) {
             $data = [];
@@ -553,6 +578,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
         if ($itable !== '') {
             $invoices = $wpdb->get_results($wpdb->prepare(
                 "SELECT * FROM %i WHERE job_id = %d ORDER BY id ASC", $itable, $job_id));
+            if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
 
             foreach ((array) $invoices as $inv) {
                 $data = [];
@@ -580,6 +606,7 @@ function paintops_privacy_exporter($email_address, $page = 1) {
         if ($ptable !== '') {
             $payments = $wpdb->get_results($wpdb->prepare(
                 "SELECT * FROM %i WHERE job_id = %d ORDER BY payment_date ASC", $ptable, $job_id));
+            if ($wpdb->last_error !== '') { return new WP_Error('paintops_privacy_export_db', 'Personal data could not be fully read. Repair the database and retry the export.'); }
 
             foreach ((array) $payments as $pay) {
                 $data = [];
@@ -654,6 +681,23 @@ add_filter('wp_privacy_personal_data_erasers', 'paintops_register_privacy_eraser
  * page would search on, so page two would find nothing and silently
  * report success over a half-finished erasure.
  */
+/** @return int|false A zero is already revoked; false is a failed database write. */
+function paintops_delete_color_share_option(int $job_id) {
+    global $wpdb;
+    if ($job_id < 1) { return false; }
+    $key = 'paintops_color_share_' . $job_id;
+    $deleted = $wpdb->delete($wpdb->options, ['option_name'=>$key], ['%s']);
+    wp_cache_delete($key, 'options');
+    wp_cache_delete('notoptions', 'options');
+    wp_cache_delete('alloptions', 'options');
+    return $deleted;
+}
+
+/** Stop on failed SQL without claiming untouched data was erased. */
+function paintops_privacy_erase_db_failure(bool $removed): array {
+    return ['items_removed'=>$removed, 'items_retained'=>true, 'messages'=>['Some personal data could not be removed because of a database error. Contact details needed to retry were kept where removal was incomplete. Repair the database and retry erasure. Already removed data was not restored.'], 'done'=>true];
+}
+
 function paintops_privacy_eraser($email_address, $page = 1) {
     global $wpdb;
 
@@ -671,21 +715,46 @@ function paintops_privacy_eraser($email_address, $page = 1) {
         ];
     }
 
+    if (function_exists('paintops_quarantine_erase')) {
+        $quarantine = paintops_quarantine_erase($email);
+        if (is_wp_error($quarantine)) {
+            $data = $quarantine->get_error_data();
+            return ['items_removed'=>(bool) ($data['items_removed'] ?? false), 'items_retained'=>true, 'messages'=>[$quarantine->get_error_message()], 'done'=>true];
+        }
+        $removed = (bool) $quarantine;
+    }
+
     // Collect every id FIRST. Nothing below may run before this, because
     // the updates clear the fields these lookups match on.
     $customer_ids = paintops_privacy_customer_ids($email);
-    $job_ids      = paintops_privacy_job_ids($email);
+    if ($wpdb->last_error !== '') {
+        return ['items_removed'=>$removed, 'items_retained'=>true, 'messages'=>['Customer details could not be checked. Customer contact details were not anonymized. Repair the database and retry erasure.'], 'done'=>true];
+    }
+    $job_ids = paintops_privacy_job_ids($email, $job_lookup_failed);
+    if ($job_lookup_failed) {
+        return ['items_removed'=>$removed, 'items_retained'=>true, 'messages'=>['Job color links could not be checked. Customer contact details were not anonymized. Repair the database and retry erasure.'], 'done'=>true];
+    }
+    // Revoke before anonymization so failures retain the identifiers needed for retry.
+    foreach ($job_ids as $jid) {
+        $deleted = paintops_delete_color_share_option((int) $jid);
+        if ($deleted === false) {
+            return ['items_removed'=>$removed, 'items_retained'=>true, 'messages'=>['A customer color link could not be revoked. Customer contact details were kept so erasure can be retried. Repair the database and retry erasure.'], 'done'=>true];
+        }
+        $removed = $deleted > 0 || $removed;
+    }
     // Collected here with the rest and for the same reason. This one
     // matters twice over: paintops_privacy_lead_ids() finds phone-only
     // quote requests by reading the phone off the CUSTOMER record, and
     // the customer anonymize step below clears that phone. Look leads up
     // after it and the phone-only ones are invisible.
-    $lead_ids     = function_exists('paintops_privacy_lead_ids') ? paintops_privacy_lead_ids($email) : [];
+    $lead_ids = paintops_privacy_lead_ids($email, $lookup_failed);
+    if ($lookup_failed) { return paintops_privacy_erase_db_failure($removed); }
 
     /* ---- Communication log: delete --------------------------------- */
     $ltable = paintops_table('comm_log');
     if ($ltable !== '') {
         $deleted = $wpdb->delete($ltable, ['recipient' => $email], ['%s']);
+        if ($deleted === false) { return paintops_privacy_erase_db_failure($removed); }
         if ($deleted) {
             $removed = true;
         }
@@ -706,57 +775,9 @@ function paintops_privacy_eraser($email_address, $page = 1) {
     $lead_table = paintops_table('leads');
     if ($lead_table !== '' && !empty($lead_ids)) {
         foreach ($lead_ids as $lead_id) {
-            if ($wpdb->delete($lead_table, ['id' => (int) $lead_id], ['%d'])) {
-                $removed = true;
-            }
-        }
-    }
-
-    /* ---- Customer records: anonymize ------------------------------- */
-    $ctable = paintops_table('customers');
-    if ($ctable !== '' && !empty($customer_ids)) {
-        $fields = paintops_privacy_filter_columns($ctable, [
-            'first_name'      => '',
-            'last_name'       => PAINTOPS_PRIVACY_REDACTED,
-            'email'           => '',
-            'phone'           => '',
-            'phone_digits'    => '',
-            'service_address' => '',
-            'service_city'    => '',
-            'service_zip'     => '',
-            'service_state'   => '',
-            'notes'           => '',
-        ]);
-
-        if (!empty($fields)) {
-            foreach ($customer_ids as $cid) {
-                if ($wpdb->update($ctable, $fields, ['id' => $cid], null, ['%d'])) {
-                    $removed = true;
-                }
-            }
-        }
-    }
-
-    /* ---- Jobs: anonymize the denormalized customer copy ------------ */
-    $jtable = paintops_table('jobs');
-    if ($jtable !== '' && !empty($job_ids)) {
-        $fields = paintops_privacy_filter_columns($jtable, [
-            'custFirst'          => '',
-            'custLast'           => PAINTOPS_PRIVACY_REDACTED,
-            'custEmail'          => '',
-            'custPhone'          => '',
-            'custServiceAddress' => '',
-            'custServiceCity'    => '',
-            'custServiceZip'     => '',
-            'custServiceState'   => '',
-        ]);
-
-        if (!empty($fields)) {
-            foreach ($job_ids as $jid) {
-                if ($wpdb->update($jtable, $fields, ['id' => $jid], null, ['%d'])) {
-                    $removed = true;
-                }
-            }
+            $changed = $wpdb->delete($lead_table, ['id' => (int) $lead_id], ['%d']);
+            if ($changed === false) { return paintops_privacy_erase_db_failure($removed); }
+            if ($changed > 0) { $removed = true; }
         }
     }
 
@@ -772,16 +793,18 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             // content, not the contractor's business record. It goes.
             'declined_reason' => '',
             'public_token'  => null,
-        ]);
+        ], $schema_failed);
+        if ($schema_failed) { return paintops_privacy_erase_db_failure($removed); }
 
         if (!empty($fields)) {
             foreach ($job_ids as $jid) {
                 $ids = $wpdb->get_col($wpdb->prepare(
                     "SELECT estID FROM %i WHERE jobID = %d", $etable, $jid));
+                if ($wpdb->last_error !== '') { return paintops_privacy_erase_db_failure($removed); }
                 foreach ((array) $ids as $eid) {
-                    if ($wpdb->update($etable, $fields, ['estID' => (int) $eid], null, ['%d'])) {
-                        $removed = true;
-                    }
+                    $changed = $wpdb->update($etable, $fields, ['estID' => (int) $eid], null, ['%d']);
+                    if ($changed === false) { return paintops_privacy_erase_db_failure($removed); }
+                    if ($changed > 0) { $removed = true; }
                     $quote_n++;
                 }
             }
@@ -795,16 +818,18 @@ function paintops_privacy_eraser($email_address, $page = 1) {
         $fields = paintops_privacy_filter_columns($itable, [
             'customer_name' => PAINTOPS_PRIVACY_REDACTED,
             'public_token'  => null,
-        ]);
+        ], $schema_failed);
+        if ($schema_failed) { return paintops_privacy_erase_db_failure($removed); }
 
         if (!empty($fields)) {
             foreach ($job_ids as $jid) {
                 $ids = $wpdb->get_col($wpdb->prepare(
                     "SELECT id FROM %i WHERE job_id = %d", $itable, $jid));
+                if ($wpdb->last_error !== '') { return paintops_privacy_erase_db_failure($removed); }
                 foreach ((array) $ids as $iid) {
-                    if ($wpdb->update($itable, $fields, ['id' => (int) $iid], null, ['%d'])) {
-                        $removed = true;
-                    }
+                    $changed = $wpdb->update($itable, $fields, ['id' => (int) $iid], null, ['%d']);
+                    if ($changed === false) { return paintops_privacy_erase_db_failure($removed); }
+                    if ($changed > 0) { $removed = true; }
                     $inv_n++;
                 }
             }
@@ -827,7 +852,8 @@ function paintops_privacy_eraser($email_address, $page = 1) {
     // site owner assume the erase was exhaustive.
     if (!empty($job_ids)) {
         $nt = paintops_table('jobs');
-        $nc = paintops_privacy_table_columns($nt);
+        $nc = paintops_privacy_table_columns($nt, $schema_failed);
+        if ($schema_failed) { return paintops_privacy_erase_db_failure($removed); }
         $parts = [];
         foreach (['scope_notes', 'master_notes'] as $col) {
             if (in_array($col, $nc, true)) {
@@ -839,6 +865,7 @@ function paintops_privacy_eraser($email_address, $page = 1) {
             $n_notes = (int) $wpdb->get_var(
                 "SELECT COUNT(*) FROM `" . esc_sql($nt) . "` WHERE id IN ({$id_csv}) AND (" . implode(' OR ', $parts) . ")"
             );
+            if ($wpdb->last_error !== '') { return paintops_privacy_erase_db_failure($removed); }
             if ($n_notes > 0) {
                 $retained   = true;
                 $messages[] = sprintf(
@@ -856,6 +883,7 @@ function paintops_privacy_eraser($email_address, $page = 1) {
         $ph_count = (int) $wpdb->get_var(
             "SELECT COUNT(*) FROM `" . esc_sql($phtable) . "` WHERE job_id IN ({$ph_ids})"
         );
+        if ($wpdb->last_error !== '') { return paintops_privacy_erase_db_failure($removed); }
 
         if ($ph_count > 0) {
             $retained   = true;
@@ -863,6 +891,58 @@ function paintops_privacy_eraser($email_address, $page = 1) {
                 'PaintClarity did not delete %d job photo%s attached to this customer\'s work. Site photos are the contractor\'s own work record, they can show the property, and some carry GPS coordinates from the camera that took them, so removing them is a judgment call rather than an automatic one. Review them under Jobs if they need to go.',
                 $ph_count, ($ph_count === 1 ? '' : 's')
             );
+        }
+    }
+
+    // Clear retry identifiers only after dependent records have been handled.
+    /* ---- Jobs: anonymize the denormalized customer copy ------------ */
+    $jtable = paintops_table('jobs');
+    if ($jtable !== '' && !empty($job_ids)) {
+        $fields = paintops_privacy_filter_columns($jtable, [
+            'custFirst'          => '',
+            'custLast'           => PAINTOPS_PRIVACY_REDACTED,
+            'custEmail'          => '',
+            'custPhone'          => '',
+            'custServiceAddress' => '',
+            'custServiceCity'    => '',
+            'custServiceZip'     => '',
+            'custServiceState'   => '',
+        ], $schema_failed);
+        if ($schema_failed) { return paintops_privacy_erase_db_failure($removed); }
+
+        if (!empty($fields)) {
+            $fields['updated_on'] = paintops_db_now();
+            foreach ($job_ids as $jid) {
+                $changed = $wpdb->update($jtable, $fields, ['id' => $jid], null, ['%d']);
+                if ($changed === false) { return paintops_privacy_erase_db_failure($removed); }
+                if ($changed > 0) { $removed = true; }
+            }
+        }
+    }
+
+    /* ---- Customer records: anonymize ------------------------------- */
+    $ctable = paintops_table('customers');
+    if ($ctable !== '' && !empty($customer_ids)) {
+        $fields = paintops_privacy_filter_columns($ctable, [
+            'first_name'      => '',
+            'last_name'       => PAINTOPS_PRIVACY_REDACTED,
+            'email'           => '',
+            'phone'           => '',
+            'phone_digits'    => '',
+            'service_address' => '',
+            'service_city'    => '',
+            'service_zip'     => '',
+            'service_state'   => '',
+            'notes'           => '',
+        ], $schema_failed);
+        if ($schema_failed) { return paintops_privacy_erase_db_failure($removed); }
+
+        if (!empty($fields)) {
+            foreach ($customer_ids as $cid) {
+                $changed = $wpdb->update($ctable, $fields, ['id' => $cid], null, ['%d']);
+                if ($changed === false) { return paintops_privacy_erase_db_failure($removed); }
+                if ($changed > 0) { $removed = true; }
+            }
         }
     }
 
@@ -959,7 +1039,7 @@ function paintops_privacy_settings(): array {
         // so the acceptance record itself survives.
         //
         // ALSO covers the IP recorded against a quote request from the
-        // website form (includes/lead-capture.php, which reads this same
+        // website form (includes/lead-privacy.php, which reads this same
         // number and does its own clearing, because it owns that table).
         // One control rather than two: a shop that wants to stop keeping
         // one kind of visitor IP wants to stop keeping the other, and the
@@ -1169,7 +1249,7 @@ function paintops_render_privacy_settings_section(): void {
     echo '<tr><th scope="row"><label for="paintops_privacy_link_expiry_days">Quote and invoice links stop working after</label></th><td>';
     echo '<input type="number" min="0" max="3650" step="1" id="paintops_privacy_link_expiry_days" name="paintops_privacy_link_expiry_days" value="' . esc_attr((string) $s['link_expiry_days']) . '" class="small-text"> days ';
     echo '<span class="description">(0 = never expire)</span>';
-    echo '<p class="description"><strong>Be careful with this one.</strong> It applies to links you have <em>already</em> sent, not just new ones, so a low number can break a quote a customer is looking at right now. It is measured from when the quote or invoice was created. A customer who opens an expired link is told to get in touch for a current copy, and nothing about them or the amount is shown. Note this is separate from the quote validity window under Business settings, which only stops the Accept button and still lets the customer see the quote.</p>';
+    echo '<p class="description"><strong>Be careful with this one.</strong> It applies to links you have <em>already</em> sent, not just new ones, so a low number can break a quote a customer is looking at right now. It is measured from the last time the quote or invoice was emailed (or from its creation if it was never sent), so sending a fresh copy starts the clock again. A customer who opens an expired link is told to get in touch for a current copy, and nothing about them or the amount is shown. Note this is separate from the quote validity window under Business settings, which only stops the Accept button and still lets the customer see the quote.</p>';
     echo '</td></tr>';
 
     echo '</tbody></table>';
@@ -1180,3 +1260,19 @@ function paintops_render_privacy_settings_section(): void {
 
     echo '</div></details>';
 }
+
+/** A stripped Free install must not treat an unavailable private link as its home page. */
+function paintops_handle_missing_shared_colors(): void {
+    if (function_exists('paintops_handle_shared_colors') || !isset($_GET['paintops_colors'])) { return; }
+    nocache_headers();
+    header('Cache-Control: no-store, private, max-age=0', true);
+    header('X-Robots-Tag: noindex, nofollow, noarchive', true);
+    header('Referrer-Policy: no-referrer', true);
+    header('X-Content-Type-Options: nosniff', true);
+    header("Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'", true);
+    header('Content-Type: text/html; charset=' . get_bloginfo('charset'), true);
+    status_header(404);
+    echo '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Link unavailable</title></head><body><p>This link is unavailable. Please ask your painter for a new link.</p></body></html>';
+    exit;
+}
+add_action('template_redirect', 'paintops_handle_missing_shared_colors', -11);

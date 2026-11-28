@@ -257,6 +257,8 @@ function paintops_install(): void {
         company_id BIGINT UNSIGNED NOT NULL DEFAULT 1,
         upsell_accepted_total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
         import_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        accepted_by INT(11) NULL,
+        accepted_how VARCHAR(20) NULL,
         PRIMARY KEY (estID),
         KEY jobID (jobID),
         KEY status (status),
@@ -475,9 +477,11 @@ function paintops_install(): void {
     ) {$charset};");
 
     // Job photos and expense receipts, both are just images attached to
-    // a job, stored as real WordPress media attachments (so they show up
-    // in the Media Library, survive backups, and work with any offload-
-    // to-S3 plugin) with this table only tracking which job/expense each
+    // a job. Since 1.2.058 (receipts) and 1.2.081 (photos) the file is in
+    // the plugin's private folder under the generated name in
+    // private_file, served through a permission-checked route; rows from
+    // before are media-library attachments (attachment_id) until the
+    // Checkup card moves them. This table tracks which job/expense each
     // one belongs to and which of the two buckets it's in. "context"
     // separates general job photos (before/after, progress shots, an
     // operational feature, not gated behind Pro, same reasoning as Paint
@@ -884,8 +888,75 @@ function paintops_install(): void {
         paintops_migrate_retired_themes();
     }
     paintops_migrate_1099_threshold();
+    if (function_exists('paintops_convert_db_clock_stamps') && !paintops_convert_db_clock_stamps()) {
+        // Very large history: the time fix stopped between batches to stay
+        // inside the page's time limit. The version stays unsaved so the
+        // next page load carries on where it stopped (upgrade audit F2).
+        return;
+    }
 
     update_option('paintops_db_version', PAINTOPS_VERSION);
+}
+
+if (!defined('PAINTOPS_UPGRADE_LOCK_TTL')) {
+    define('PAINTOPS_UPGRADE_LOCK_TTL', 600);
+}
+
+/**
+ * Short-lived upgrade lock (upgrade audit F1, 1.2.095), safe on MySQL,
+ * MariaDB, SQLite and multisite (each site has its own options table).
+ * The claim is one INSERT IGNORE on the options table's unique
+ * option_name, so only one request can win, with or without an object
+ * cache; add_option() is not used because it falls back to ON DUPLICATE
+ * KEY UPDATE, which lets two requests both "add" the row. The value is
+ * "unix time:random token". A lock older than PAINTOPS_UPGRADE_LOCK_TTL
+ * seconds is from a load that died and is taken over with a compare and
+ * swap on its old value, so only one request can take it over. Returns
+ * the token, or '' when another load holds the lock (the caller skips the
+ * upgrade, it never waits).
+ */
+function paintops_upgrade_lock_claim(): string {
+    global $wpdb;
+    $key = 'paintops_upgrade_lock';
+    try {
+        $rand = bin2hex(random_bytes(8));
+    } catch (\Throwable $e) {
+        $rand = str_replace('.', '', uniqid('', true));
+    }
+    $token = time() . ':' . $rand;
+    for ($try = 0; $try < 2; $try++) {
+        $inserted = $wpdb->query($wpdb->prepare('INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)', $wpdb->options, $key, $token, 'no'));
+        wp_cache_delete($key, 'options');
+        wp_cache_delete('notoptions', 'options');
+        if ($inserted === 1) {
+            return $token;
+        }
+        // get_row, not get_var: get_var() turns an empty value into null.
+        $row = $wpdb->get_row($wpdb->prepare('SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $key));
+        if (!$row) {
+            continue; // released between the two queries: try once more
+        }
+        $held = (string) $row->option_value;
+        $since = (int) strtok((string) $held, ':');
+        if ($since > 0 && (time() - $since) < (int) PAINTOPS_UPGRADE_LOCK_TTL && $since <= time() + 60) {
+            return '';
+        }
+        $taken = $wpdb->query($wpdb->prepare('UPDATE %i SET option_value = %s WHERE option_name = %s AND option_value = %s', $wpdb->options, $token, $key, $held));
+        wp_cache_delete($key, 'options');
+        return $taken === 1 ? $token : '';
+    }
+    return '';
+}
+
+/** Releases the upgrade lock, only if this request still holds it. */
+function paintops_upgrade_lock_release(string $token): void {
+    global $wpdb;
+    if ($token === '') {
+        return;
+    }
+    $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE option_name = %s AND option_value = %s', $wpdb->options, 'paintops_upgrade_lock', $token));
+    wp_cache_delete('paintops_upgrade_lock', 'options');
+    wp_cache_delete('notoptions', 'options');
 }
 
 /**
@@ -949,6 +1020,13 @@ function paintops_seed_default_options(): void {
     if (get_option('paintops_jobs_view', null) === null
         && get_option('paintops_db_version', false) === false) {
         update_option('paintops_jobs_view', 'rows');
+    }
+    // Larger text, the per-person switch's site default (2026-10-26, Mike:
+    // "Default for new installs 'larger'"): ON for a true first install,
+    // OFF for a site updating into this version. Same new-vs-upgrade test
+    // as the app-chrome block above. A person's own switch always wins.
+    if (get_option('paintops_text_large_default', null) === null) {
+        update_option('paintops_text_large_default', (get_option('paintops_db_version', false) === false) ? '1' : '0');
     }
     // Sidebar app-shell layout is ON by default (Mike 2026-09-10). New
     // installs start with it enabled.
@@ -1157,6 +1235,13 @@ function paintops_migrate_missing_columns(): void {
         // after the owner renames or retires a rate.
         'tax_rate'       => $wpdb->prepare("ALTER TABLE %i ADD COLUMN tax_rate DECIMAL(7,4) NOT NULL DEFAULT 0.0000", $jobs),
         'tax_label'      => $wpdb->prepare("ALTER TABLE %i ADD COLUMN tax_label VARCHAR(60) NOT NULL DEFAULT ''", $jobs),
+        // Second tax line (1.2.079, GST + PST): provinces that charge two
+        // taxes on the same work. tax_rate stays the COMBINED percent every
+        // money figure is computed with; tax2_rate is the part of it that
+        // belongs to the second label, so a document can print the two
+        // lines and the remittance report can split them. 0 = one line.
+        'tax2_rate'      => $wpdb->prepare("ALTER TABLE %i ADD COLUMN tax2_rate DECIMAL(7,4) NOT NULL DEFAULT 0.0000", $jobs),
+        'tax2_label'     => $wpdb->prepare("ALTER TABLE %i ADD COLUMN tax2_label VARCHAR(60) NOT NULL DEFAULT ''", $jobs),
     ];
     // A refund is a NEGATIVE row in the payments log (see the Payments
     // section of paintops_render_job_financial_box()), which is what makes
@@ -1292,6 +1377,13 @@ function paintops_migrate_missing_columns(): void {
         // predates the flow) records when. Both cleared if the customer
         // later accepts (re-accept allowed, Mike's pick).
         'declined_reason'            => $wpdb->prepare("ALTER TABLE %i ADD COLUMN declined_reason TEXT NULL", $estimates),
+        // An acceptance the office recorded by hand (audit 2026-10-26,
+        // decision 1b): the staff user who recorded it and how the
+        // customer gave it (phone, in_person, paper, email). NULL on an
+        // acceptance the customer made online, so the quote screen and
+        // the history can say which it was.
+        'accepted_by'                => $wpdb->prepare("ALTER TABLE %i ADD COLUMN accepted_by INT(11) NULL", $estimates),
+        'accepted_how'               => $wpdb->prepare("ALTER TABLE %i ADD COLUMN accepted_how VARCHAR(20) NULL", $estimates),
     ];
     foreach ($estimate_columns as $column => $sql) {
         if (!$column_exists($estimates, $column)) {
@@ -1564,11 +1656,11 @@ function paintops_migrate_missing_columns(): void {
         // either side can be looked up directly without a join.
         'photo_role'      => $wpdb->prepare("ALTER TABLE %i ADD COLUMN photo_role VARCHAR(10) NULL", $photos),
         'paired_photo_id' => $wpdb->prepare("ALTER TABLE %i ADD COLUMN paired_photo_id BIGINT UNSIGNED NULL", $photos),
-        // PRIVATE RECEIPT STORAGE (2026-09-24). A receipt row carries
-        // either this file name or the old attachment_id, never both
-        // once it has been moved. See includes/receipt-storage.php and
-        // the batched migration on the Checkup screen. Job PHOTOS are
-        // untouched and keep using attachment_id.
+        // PRIVATE STORAGE (receipts 2026-09-24, job photos 1.2.081). A
+        // row carries either this file name or the old attachment_id,
+        // never both once it has been moved. See includes/receipt-storage.php,
+        // includes/photo-storage.php and the batched migration on the
+        // Checkup screen.
         'private_file'    => $wpdb->prepare("ALTER TABLE %i ADD COLUMN private_file VARCHAR(190) NULL", $photos),
     ];
     foreach ($photo_columns as $column => $sql) {

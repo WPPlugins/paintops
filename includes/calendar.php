@@ -43,6 +43,23 @@ if (
     $calendarTokenNotice = '<div class="notice notice-success" style="margin:12px 0;padding:8px 12px;background:#d7f5d7;color:#14532d;border-radius:4px;display:inline-block;">Calendar feed setting saved. Subscribed apps pick it up on their next refresh.</div>';
 }
 
+// GRID OR LIST, THE VIEWER'S CHOICE (Mike 2026-10-19, 1.2.082). The list
+// (one card per day, one row per job) was the phone's layout only; on a
+// busy month the desktop grid runs out of room in a day's cell, so the
+// toggle above the calendar offers the list on a desktop as well. The
+// choice is kept per user in user meta, so it follows them between
+// devices and months; the phone keeps forcing the list whatever is
+// stored. The links carry a nonce: without one a link somebody was
+// handed could flip their preference, which is harmless but not theirs.
+$calendarViewPref  = (string) get_user_meta(get_current_user_id(), 'paintops_calendar_view', true);
+$calendarViewAsked = isset($_GET['cview']) && is_string($_GET['cview']) ? sanitize_key(wp_unslash($_GET['cview'])) : '';
+$calendarViewNonceIn = isset($_GET['_wpnonce']) && is_string($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
+if (in_array($calendarViewAsked, ['grid', 'list'], true) && $calendarViewNonceIn !== '' && wp_verify_nonce($calendarViewNonceIn, 'paintops_calendar_view')) {
+    $calendarViewPref = $calendarViewAsked;
+    update_user_meta(get_current_user_id(), 'paintops_calendar_view', $calendarViewPref);
+}
+$calendarViewList = ($calendarViewPref === 'list');
+
 // --- Configuration ---
 $dateToday = gmdate("j", current_time('timestamp'));
 $currentMonth = isset($_GET['cmonth']) ? (int)$_GET['cmonth'] : (int)gmdate("m", current_time('timestamp'));
@@ -116,13 +133,23 @@ $calendarCrewId = isset($_GET['crew']) ? (int) $_GET['crew'] : 0;
 // Crew narrowing is part of the one static query: with no crew selected
 // the (%d = 0) side is true for every row, so no SQL is ever assembled
 // conditionally.
+// The month as yyyymmdd integers against the three date columns, instead
+// of TO_DAYS / LPAD / DATE_ADD: plain arithmetic that every database runs,
+// including the SQLite hosts (WordPress Playground, Studio) where TO_DAYS
+// and LPAD do not exist and the calendar came back empty in every month.
+// The floor reaches back by the longest job on file, so a job that started
+// last month and runs into this one is still fetched; the loop below keeps
+// only the days that fall inside the month being viewed.
+$calendarJobsTable = paintops_table('jobs');
+$calendarMaxDays = max(1, (int) $wpdb->get_var($wpdb->prepare("SELECT MAX(reqDays) FROM %i", $calendarJobsTable)));
+$calendarFloor = (int) gmdate('Ymd', strtotime($monthStart . ' -' . $calendarMaxDays . ' days'));
+$calendarCeil = (int) str_replace('-', '', $monthEnd);
 $jobs = $wpdb->get_results($wpdb->prepare(
   "SELECT * FROM %i
-  WHERE TO_DAYS(DATE_ADD(CONCAT(startYear, '-', LPAD(startMonth, 2, '0'), '-', LPAD(startDay, 2, '0')), INTERVAL reqDays DAY)) >= TO_DAYS(%s)
-    AND TO_DAYS(CONCAT(startYear, '-', LPAD(startMonth, 2, '0'), '-', LPAD(startDay, 2, '0'))) <= TO_DAYS(%s)
+  WHERE (startYear * 10000 + startMonth * 100 + startDay) BETWEEN %d AND %d
     AND not_won != 1
     AND (crew_id = %d OR %d = 0)",
-  paintops_table('jobs'), $monthStart, $monthEnd, $calendarCrewId, $calendarCrewId
+  $calendarJobsTable, $calendarFloor, $calendarCeil, $calendarCrewId, $calendarCrewId
 ));
 
 $jobsByDay = [];
@@ -207,7 +234,8 @@ $paintopsHolidays = function_exists('paintops_calendar_holiday_labels')
 // Crew filter chips (v1.0.105), shown only when crews exist: "Everyone"
 // plus one chip per active crew (its color as a dot), preserving the
 // month being viewed. Shown on both desktop and mobile (part of the
-// wrapper, above whichever calendar layout renders).
+// wrapper, above whichever calendar layout renders). Since 1.2.082 they
+// share a toolbar row with the grid/list toggle.
 $calendarCrewChips = '';
 $calendarCrews = function_exists('paintops_get_crews') ? paintops_get_crews() : [];
 if ($calendarCrews) {
@@ -218,12 +246,12 @@ if ($calendarCrews) {
         }
         $url = paintops_admin_url($url_args);
         $style = $active
-            ? 'background:var(--po-accent,#4682B4);color:#fff;border-color:var(--po-accent,#4682B4);'
+            ? 'background:var(--po-accent,#4682B4);color:var(--po-on-accent,#fff);border-color:var(--po-accent,#4682B4);'
             : 'background:var(--po-card-bg,#fff);color:var(--po-text,#333);border-color:var(--po-card-border,#ddd);';
         $dot = ($id > 0 && $color !== '') ? "<span style='display:inline-block;width:10px;height:10px;border-radius:50%;background:" . esc_attr($color) . ";margin-right:6px;vertical-align:middle;'></span>" : '';
         return "<a href='" . esc_url($url) . "' style='display:inline-block;padding:6px 14px;border:1px solid;border-radius:20px;text-decoration:none;font-size:13px;font-weight:600;$style'>" . $dot . esc_html($label) . "</a>";
     };
-    $calendarCrewChips = "<div style='display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;'>";
+    $calendarCrewChips = "<div class='calendar-crew-chips'>";
     $calendarCrewChips .= $chip(0, 'Everyone', '', $calendarCrewId === 0);
     foreach ($calendarCrews as $cc) {
         $calendarCrewChips .= $chip((int) $cc->id, (string) $cc->name, paintops_sanitize_crew_color((string) $cc->color), $calendarCrewId === (int) $cc->id);
@@ -231,8 +259,27 @@ if ($calendarCrews) {
     $calendarCrewChips .= "</div>";
 }
 
-$calendar = "<div class='calendar-wrapper'>";
-$calendar .= $calendarCrewChips;
+// The grid/list toggle: two links that keep the month and crew being
+// viewed. Hidden by the stylesheet on a phone, where the list is the
+// only layout. aria-current marks the one in use.
+$calendarViewNonce = wp_create_nonce('paintops_calendar_view');
+$calendarViewBtn = function (string $view, string $label, string $icon) use ($currentMonth, $currentYear, $calendarCrewId, $calendarViewList, $calendarViewNonce): string {
+    $args = ['calendar' => 1, 'cmonth' => $currentMonth, 'cyear' => $currentYear, 'cview' => $view, '_wpnonce' => $calendarViewNonce];
+    if ($calendarCrewId > 0) {
+        $args['crew'] = $calendarCrewId;
+    }
+    $active = ($view === 'list') === $calendarViewList;
+    return "<a class='calendar-view-btn" . ($active ? " is-active" : "") . "' href='" . paintops_href($args) . "'" . ($active ? " aria-current='true'" : "") . " title='" . esc_attr($view === 'list' ? 'One card per day, one row per job' : 'The month as a grid') . "'>" . $icon . esc_html($label) . "</a>";
+};
+$calendarGridIcon = "<svg viewBox='0 0 24 24' aria-hidden='true' focusable='false'><rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/></svg>";
+$calendarListIcon = "<svg viewBox='0 0 24 24' aria-hidden='true' focusable='false'><path d='M4 6h16M4 12h16M4 18h16'/></svg>";
+$calendarViewToggle = "<div class='calendar-view-toggle' role='group' aria-label='Calendar layout'>"
+    . $calendarViewBtn('grid', 'Grid', $calendarGridIcon)
+    . $calendarViewBtn('list', 'List', $calendarListIcon)
+    . "</div>";
+
+$calendar = "<div class='calendar-wrapper" . ($calendarViewList ? " calendar-view-list" : "") . "'>";
+$calendar .= "<div class='calendar-toolbar'>" . $calendarCrewChips . $calendarViewToggle . "</div>";
 $calendar .= $calendarNavHtml;
 
 $calendar .= "<div class='calendar-desktop'><table class='calendar-table'><thead><tr>";
@@ -316,8 +363,11 @@ $calendar .= "<div class='calendar-mobile-scroll'>" . $calendarNavHtml . "<div c
 for ($i = 1; $i <= $days_in_month; $i++) {
     $dayName = date('l', mktime(0, 0, 0, $currentMonth, $i, $currentYear));
     $dateKey = $currentYear . '-' . str_pad($currentMonth, 2, '0', STR_PAD_LEFT) . '-' . str_pad($i, 2, '0', STR_PAD_LEFT);
-    $todayScrollId = ($i == $dateToday && $currentMonth == gmdate("m", current_time('timestamp')) && $currentYear == gmdate("Y", current_time('timestamp'))) ? " id='scrollToToday'" : "";
-	$calendar .= "<div class='calendar-mobile-day'$todayScrollId><div class='calendar-mobile-header'>$dayName, $i</div>";
+    $isTodayCard = ($i == $dateToday && $currentMonth == gmdate("m", current_time('timestamp')) && $currentYear == gmdate("Y", current_time('timestamp')));
+    $todayScrollId = $isTodayCard ? " id='scrollToToday'" : "";
+    // Today's card is marked the way the grid marks today's number (the
+    // amber chip), so the eye lands on it in the list as well (1.2.082).
+	$calendar .= "<div class='calendar-mobile-day" . ($isTodayCard ? " calendar-mobile-today" : "") . "'$todayScrollId><div class='calendar-mobile-header'>$dayName, $i" . ($isTodayCard ? " <span class='calendar-today-pill'>Today</span>" : "") . "</div>";
 
     $holidayLabelM = $paintopsHolidays[$i] ?? '';
     if ($holidayLabelM !== '') {
@@ -388,7 +438,9 @@ paintops_enqueue_script('calendar');
 echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), paintops_kses_protocols());
 ?>
 <?php echo wp_kses($calendarTokenNotice, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
-<a class="paintops-btn paintops-btn-primary" style="margin:24px 0 12px;" href="<?php echo esc_url($paintops_timeoff_url); ?>">Manage Time Off</a><br><br>
+<div class="calendar-output"><?php echo wp_kses($calendar, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
+
+<a class="paintops-btn paintops-btn-primary" style="margin:20px 0 12px;" href="<?php echo esc_url($paintops_timeoff_url); ?>">Manage Time Off</a><br><br>
 
 <details style="max-width:640px;margin-bottom:20px;">
   <summary style="cursor:pointer;font-weight:600;font-size:15px;color:var(--po-accent, #4682B4);display:inline-flex;align-items:center;gap:6px;"><span class="dashicons dashicons-calendar-alt" aria-hidden="true" style="font-size:18px;width:18px;height:18px;"></span>Subscribe to this calendar (Google, Apple, Outlook)</summary>
@@ -406,7 +458,6 @@ echo wp_kses(paintops_screen_title('Calendar'), paintops_kses_allowed_html(), pa
     </form>
   </div>
 </details>
-<div class="calendar-output"><?php echo wp_kses($calendar, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
 <?php
 ?>
 <?php

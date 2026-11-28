@@ -1,6 +1,6 @@
 (function(){
     function run(){
-        var tables = document.querySelectorAll('table.cs-fin-table, table.veh-table');
+        var tables = document.querySelectorAll('table.cs-fin-table, table.veh-table, .paintops-app-canvas-inner table.widefat');
         for (var t = 0; t < tables.length; t++) {
             var table = tables[t];
             var heads = [];
@@ -70,12 +70,15 @@
         for (var col = 0; col < colCount; col++) {
             if (!ok[col] || seen[col] === 0) { continue; }
             if (ths[col]) { ths[col].classList.add('po-num'); }
+            // Numeric cells are identifiers (money, counts, dates): keep browser
+            // and plugin translators off them (2026-10-03, see paintops_nt()).
+
             for (var r2 = 0; r2 < rows.length; r2++) {
                 var cs = rows[r2].children, k = 0;
                 for (var c2 = 0; c2 < cs.length; c2++) {
                     if (cs[c2].tagName !== 'TD') { continue; }
                     var sp = cs[c2].colSpan || 1;
-                    if (sp === 1 && k === col) { cs[c2].classList.add('po-num'); }
+                    if (sp === 1 && k === col) { cs[c2].classList.add('po-num'); cs[c2].classList.add('notranslate'); cs[c2].setAttribute('translate', 'no'); }
                     k += sp;
                 }
             }

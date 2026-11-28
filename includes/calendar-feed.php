@@ -148,11 +148,11 @@ function paintops_ics_event_for_job($job, string $site_host): string {
     // tells a painter which end of town the day is on.
     $private   = (int) get_option('paintops_calendar_feed_private', 0) === 1;
     $cust_name = $private ? '' : trim($job->custFirst . ' ' . $job->custLast);
-    $label = $is_job ? 'Job' : 'Quote';
+    $label = $is_job ? 'Job' : paintops_doc_type_label($job);
 
     $summary = trim($label . ': ' . paintops_job_display_title($category, $job->jobTitle));
     if ($cust_name !== '') {
-        $summary .= ' - ' . $cust_name;
+        $summary .= ': ' . $cust_name;
     }
 
     $address = $private
@@ -196,11 +196,16 @@ function paintops_build_calendar_ics(): string {
     $window_start = gmdate('Y-m-d', strtotime('-60 days'));
     $window_end = gmdate('Y-m-d', strtotime('+365 days'));
 
+    // The window as one integer per bound (yyyymmdd) against the three
+    // date columns, instead of STR_TO_DATE: plain arithmetic that every
+    // database runs, including the SQLite hosts (WordPress Playground,
+    // Studio) where STR_TO_DATE does not exist and the feed came back
+    // empty (audit 2026-10-13).
     $jobs = $wpdb->get_results($wpdb->prepare(
         "SELECT * FROM %i
-         WHERE STR_TO_DATE(CONCAT(startYear,'-',startMonth,'-',startDay), '%%Y-%%c-%%e') BETWEEN %s AND %s
+         WHERE (startYear * 10000 + startMonth * 100 + startDay) BETWEEN %d AND %d
          ORDER BY startYear, startMonth, startDay
-         LIMIT 1000", $jobs_table, $window_start, $window_end));
+         LIMIT 1000", $jobs_table, (int) str_replace('-', '', $window_start), (int) str_replace('-', '', $window_end)));
 
     $site_host = wp_parse_url(home_url(), PHP_URL_HOST) ?: 'paintops.local';
 
@@ -245,7 +250,7 @@ function paintops_handle_calendar_feed_request(): void {
     // check directly below against the per-install secret token; the value
     // read here feeds only that check.
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-    $token = isset($_GET['token']) ? sanitize_text_field(wp_unslash((string) $_GET['token'])) : '';
+    $token = (isset($_GET['token']) && is_string($_GET['token'])) ? sanitize_text_field(wp_unslash((string) $_GET['token'])) : '';
     $expected = paintops_calendar_feed_token();
 
     if ($token === '' || !hash_equals($expected, $token)) {

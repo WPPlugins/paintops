@@ -282,15 +282,17 @@ function paintops_import_parse_date(string $raw): array {
 }
 
 /**
- * Parse a money value into WHOLE DOLLARS, or null when it is not a number.
+ * Parse a money value, to the cent, or null when it is not a number.
  *
- * cs_estimates.estTotal and estTax are INT. Cents cannot be stored, so they
- * are rounded rather than truncated, and the screens say so.
+ * Whole dollars until 1.2.080: estTotal and estTax became DECIMAL in
+ * 1.2.064 and the importer kept rounding, so a $1,234.56 quote imported as
+ * $1,235.00 and the screen still said "stored in whole dollars" (audit
+ * 2026-10-13, P2-14). Cents are kept now.
  *
  * Returns null rather than 0 for unparseable input, because 0 is a real
  * amount and a silent 0 is a fabricated one.
  */
-function paintops_import_parse_money(string $raw): ?int {
+function paintops_import_parse_money(string $raw): ?float {
     $raw = trim($raw);
     if ($raw === '') {
         return null;
@@ -313,7 +315,7 @@ function paintops_import_parse_money(string $raw): ?int {
         $value = -$value;
     }
 
-    return (int) round($value);
+    return round($value, 2);
 }
 
 /* =====================================================================
@@ -601,7 +603,7 @@ function paintops_import_request_title(array $mapped): string {
     foreach (['title', 'address'] as $field) {
         $value = trim((string) ($mapped[$field] ?? ''));
         if ($value !== '') {
-            return mb_strcut($value, 0, 180);
+            return paintops_strcut($value, 180);
         }
     }
 
@@ -796,9 +798,16 @@ function paintops_import_request_insert_job(array $mapped, int $customer_id, int
         'startYear'          => $date['y'],
         'startTime'          => '',
         'exclude_from_reports' => $exclude,
+        // The site default, not the column default (online card deposit):
+        // an imported request on Free starts with no deposit, like one
+        // typed in by hand (setup audit 1.2.092).
+        'payment_plan'       => function_exists('paintops_default_payment_plan') ? paintops_default_payment_plan() : 'no_deposit',
         'addedBy'            => get_current_user_id(),
         'created_on'         => current_time('mysql'),
-        'updated_on'         => current_time('mysql'),
+        // No updated_on: that column follows the DATABASE clock (DEFAULT
+        // CURRENT_TIMESTAMP, read back through paintops_db_stamp_to_site_ts),
+        // and writing site time into it put "Last Updated On" hours before
+        // "Job Added On" on every imported request (audit 2026-10-13, P2-6).
         'company_id'         => 1,
         'import_id'          => $import_id,
     ];
@@ -909,12 +918,38 @@ function paintops_import_request_insert_quote(array $mapped, int $job_id, int $i
         // rate the figures imply (tax over the pre-tax amount, four
         // decimals, same precision as the column) and stamp it with the
         // business's current label. A file with no tax stamps nothing.
-        $po_tax_i = (int) ($tax ?? 0); $po_tot_i = (int) ($total ?? 0);
-        if ($po_tax_i > 0 && $po_tot_i > $po_tax_i) {
-            $job_upd['tax_rate']  = round($po_tax_i / ($po_tot_i - $po_tax_i) * 100, 4);
-            $job_upd['tax_label'] = function_exists('paintops_tax_label') ? (string) paintops_tax_label() : 'Tax';
-            $job_fmt[] = '%f'; $job_fmt[] = '%s';
+        // MATCHED TO A CONFIGURED RATE WHEN ONE FITS (audit 2026-10-13,
+        // decision 12a): the implied rate is compared with every offered
+        // rate (within a quarter of a percent, which covers a rounded tax
+        // figure on a small quote); a match stamps that rate's lines, so a
+        // two-tax shop's import carries GST + PST and the year report files
+        // each under its own name. No match stamps the implied rate as one
+        // line under the business's first label, as before.
+        $po_tax_f = (float) ($tax ?? 0); $po_tot_f = (float) ($total ?? 0);
+        if ($po_tax_f > 0 && $po_tot_f > $po_tax_f) {
+            $po_implied = round($po_tax_f / ($po_tot_f - $po_tax_f) * 100, 4);
+            $po_match   = null;
+            if (function_exists('paintops_tax_rates')) {
+                foreach (paintops_tax_rates() as $po_rate) {
+                    if (abs((float) $po_rate['percent'] - $po_implied) <= 0.25 && ($po_match === null || abs((float) $po_rate['percent'] - $po_implied) < abs((float) $po_match['percent'] - $po_implied))) {
+                        $po_match = $po_rate;
+                    }
+                }
+            }
+            if ($po_match !== null) {
+                $job_upd['tax_rate']   = (float) $po_match['percent'];
+                $job_upd['tax_label']  = (string) $po_match['label'];
+                $job_upd['tax2_rate']  = (float) ($po_match['percent2'] ?? 0);
+                $job_upd['tax2_label'] = (float) ($po_match['percent2'] ?? 0) > 0 ? (string) ($po_match['label2'] ?? '') : '';
+                $job_fmt[] = '%f'; $job_fmt[] = '%s'; $job_fmt[] = '%f'; $job_fmt[] = '%s';
+            } else {
+                $job_upd['tax_rate']  = $po_implied;
+                $job_upd['tax_label'] = function_exists('paintops_tax_label') ? (string) paintops_tax_label() : 'Tax';
+                $job_fmt[] = '%f'; $job_fmt[] = '%s';
+            }
         }
+        $job_upd['updated_on'] = paintops_db_now();
+        $job_fmt[]             = '%s';
         $wpdb->update($jobs, $job_upd, ['id' => $job_id], $job_fmt, ['%d']);
     }
 

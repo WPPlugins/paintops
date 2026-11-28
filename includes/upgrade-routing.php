@@ -1,4 +1,5 @@
 <?php
+
 // Rescue for "Sorry, you are not allowed to access this page." on
 // PaintClarity admin pages (2026-07-24). The licensing SDK registers its
 // pricing and account pages only in SOME license states, so an Upgrade
@@ -14,37 +15,25 @@
 // admin page instead. That page always exists, and whenever the SDK
 // wants a license entered it shows its license screen right there, so
 // the unlicensed-Pro user lands exactly where they can fix things.
-
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only GET routing: this file only READS which admin page was requested to decide where to send the user; nothing is written or changed.
-
-if (!defined('ABSPATH')) {
+if ( !defined( 'ABSPATH' ) ) {
+    exit;
+}
+function paintops_admin_access_denied_rescue() : void {
+    $paintops_denied_page = ( isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '' );
+    if ( strpos( $paintops_denied_page, 'paintops' ) !== 0 ) {
+        return;
+        // some other plugin's page, none of our business
+    }
+    if ( !current_user_can( 'manage_options' ) ) {
+        return;
+        // non-admins are legitimately denied, keep the default error
+    }
+    wp_safe_redirect( admin_url( 'admin.php?page=paintops' ) );
     exit;
 }
 
-function paintops_admin_access_denied_rescue(): void {
-    $paintops_denied_page = isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
-    if (strpos($paintops_denied_page, 'paintops') !== 0) {
-        return; // some other plugin's page, none of our business
-    }
-    if (!current_user_can('manage_options')) {
-        return; // non-admins are legitimately denied, keep the default error
-    }
-    // Pro build without an active license: the reliable license entry
-    // point in EVERY state is the Activate License link the SDK puts on
-    // the Plugins page row (the admin.php?page=paintops route only shows
-    // the license screen in some states and otherwise continues to the
-    // app, which stranded Mike on 2026-07-24). Licensed or free: the
-    // main PaintClarity page is the right landing.
-    if (function_exists('paintops_pro_code_present')
-        && function_exists('paintops_pro_active') && !paintops_pro_active()) {
-        wp_safe_redirect(admin_url('plugins.php'));
-        exit;
-    }
-    wp_safe_redirect(admin_url('admin.php?page=paintops'));
-    exit;
-}
-add_action('admin_page_access_denied', 'paintops_admin_access_denied_rescue');
-
+add_action( 'admin_page_access_denied', 'paintops_admin_access_denied_rescue' );
 /**
  * On a PRO build that is waiting for its license key, the free-tier cap
  * banners and teasers still say "Upgrade to Pro", but the honest action
@@ -56,23 +45,34 @@ add_action('admin_page_access_denied', 'paintops_admin_access_denied_rescue');
  * footer script relabels the upgrade buttons and points them at the
  * PaintClarity admin page, where the license screen is showing.
  */
-function paintops_relabel_upgrade_buttons_for_reactivation(): void {
-    if (!function_exists('paintops_pro_code_present')) {
-        return; // free build: nothing to relabel, no upgrade buttons render
+function paintops_relabel_upgrade_buttons_for_reactivation() : void {
+    if ( !function_exists( 'paintops_pro_code_present' ) ) {
+        return;
+        // free build: nothing to relabel, no upgrade buttons render
     }
-    if (function_exists('paintops_pro_active') && paintops_pro_active()) {
-        return; // licensed: the upgrade buttons are not rendered anyway
+    // ONLY WHERE UPGRADE BUTTONS RENDER (Mike 2026-10-03, same sweep as
+    // resource-links.js): the app page on the front end, and the plugin's
+    // own wp-admin screens. The site's other pages and admin screens never
+    // show an upgrade button, so they never need the relabel script.
+    if ( is_admin() ) {
+        $paintops_screen_page = ( isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '' );
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing check
+        if ( strpos( $paintops_screen_page, 'paintops' ) !== 0 ) {
+            return;
+        }
+    } elseif ( !function_exists( 'paintops_is_app_page_request' ) || !paintops_is_app_page_request() ) {
+        return;
     }
-    $paintops_license_page = admin_url('plugins.php');
+    $paintops_license_page = admin_url( 'plugins.php' );
     // This runs on wp_footer/admin_footer at the default priority (10),
     // which is still before the footer scripts print (priority 20 /
     // admin_print_footer_scripts), so enqueueing here is safe. The static
     // relabel logic lives in assets/js/upgrade-reactivate-relabel.js; only
     // the target URL is passed as config.
-    paintops_enqueue_script(
-        'upgrade-reactivate-relabel',
-        'var paintopsReactivateCfg = ' . wp_json_encode(['url' => $paintops_license_page]) . ';'
-    );
+    paintops_enqueue_script( 'upgrade-reactivate-relabel', 'var paintopsReactivateCfg = ' . wp_json_encode( [
+        'url' => $paintops_license_page,
+    ] ) . ';' );
 }
-add_action('wp_footer', 'paintops_relabel_upgrade_buttons_for_reactivation');
-add_action('admin_footer', 'paintops_relabel_upgrade_buttons_for_reactivation');
+
+add_action( 'wp_footer', 'paintops_relabel_upgrade_buttons_for_reactivation' );
+add_action( 'admin_footer', 'paintops_relabel_upgrade_buttons_for_reactivation' );

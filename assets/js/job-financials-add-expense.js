@@ -1,5 +1,8 @@
 (function() {
     var cfg = window.paintopsAddExpenseCfg || {};
+    // Wording comes from PHP in the painter's language (cfg.i18n); the English here is the fallback.
+    var I18N = cfg.i18n || {};
+    function t(key, fallback) { return (I18N && typeof I18N[key] === 'string' && I18N[key] !== '') ? I18N[key] : fallback; }
 
     // Same "+ New Vendor reveals a text box" behavior as the full
     // Financials expense table.
@@ -139,7 +142,7 @@
             var fileInput = document.getElementById('workerReceiptFile');
             if (!fileInput || !fileInput.files || !fileInput.files[0]) {
                 aiStatus.style.color = '#a94442';
-                aiStatus.textContent = 'Choose or take a receipt photo first.';
+                aiStatus.textContent = t('choosePhoto', 'Choose or take a receipt photo first.');
                 return;
             }
             var formData = new FormData();
@@ -150,7 +153,7 @@
 
             if (aiBtn) aiBtn.disabled = true;
             aiStatus.style.color = '#555';
-            aiStatus.textContent = 'Analyzing receipt... this can take up to 30 seconds.';
+            aiStatus.textContent = t('analyzing', 'Analyzing receipt... this can take up to 30 seconds.');
 
             fetch(ajaxUrl, { method: 'POST', body: formData, credentials: 'same-origin' })
                 .then(function(res) { return res.json(); })
@@ -158,7 +161,7 @@
                     if (aiBtn) aiBtn.disabled = false;
                     if (!json.success) {
                         aiStatus.style.color = '#a94442';
-                        aiStatus.textContent = (json.data && json.data.message) ? json.data.message : 'Something went wrong, please try again.';
+                        aiStatus.textContent = (json.data && json.data.message) ? json.data.message : t('wentWrong', 'Something went wrong, please try again.');
                         return;
                     }
                     var data = json.data;
@@ -191,12 +194,12 @@
                     // perfect fill alarm-red; red now only means the
                     // scan actually FAILED, handled above).
                     aiStatus.style.color = data.notes ? '#8a5a00' : 'green';
-                    aiStatus.textContent = 'Details filled in, double-check before saving.' + (data.notes ? ' Note: ' + data.notes : '');
+                    aiStatus.textContent = t('filledIn', 'Details filled in, double-check before saving.') + (data.notes ? ' ' + t('notePrefix', 'Note:') + ' ' + data.notes : '');
                 })
                 .catch(function() {
                     if (aiBtn) aiBtn.disabled = false;
                     aiStatus.style.color = '#a94442';
-                    aiStatus.textContent = 'Could not reach the server, check your connection and try again.';
+                    aiStatus.textContent = t('noServer', 'Could not reach the server, check your connection and try again.');
                 });
         }
 

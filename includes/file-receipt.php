@@ -61,7 +61,7 @@ if ( !defined( 'ABSPATH' ) ) {
 }
 global $wpdb;
 if ( !is_user_logged_in() ) {
-    echo '<div class="cs-financial-box"><p>Please log in to file a receipt.</p></div>';
+    echo '<div class="cs-financial-box"><p>' . esc_html__( 'Please log in to file a receipt.', 'paintops' ) . '</p></div>';
     return;
 }
 $fr_is_manager = function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage();
@@ -88,11 +88,11 @@ $fr_job = ( isset( $_GET['job'] ) ? (int) $_GET['job'] : 0 );
  * ------------------------------------------------------------------ */
 if ( $fr_count === 0 ) {
     echo '<div class="cs-financial-box">';
-    echo '<h3 style="margin-top:0;font-size:15px;">Nothing to file a receipt against yet</h3>';
+    echo '<h3 style="margin-top:0;font-size:15px;">' . esc_html__( 'Nothing to file a receipt against yet', 'paintops' ) . '</h3>';
     if ( !$fr_is_manager ) {
-        echo '<p style="color:var(--po-text-muted,#6b7480);">Receipts attach to a job you are assigned to. Once the office puts you on a job it will show up here.</p>';
+        echo '<p style="color:var(--po-text-muted,#6b7480);">' . esc_html__( 'Receipts attach to a job you are assigned to. Once the office puts you on a job it will show up here.', 'paintops' ) . '</p>';
     } else {
-        echo '<p style="color:var(--po-text-muted,#6b7480);">Create a job first and you can file receipts against it.</p>';
+        echo '<p style="color:var(--po-text-muted,#6b7480);">' . esc_html__( 'Create a job first and you can file receipts against it.', 'paintops' ) . '</p>';
     }
     echo '</div>';
     return;
@@ -214,9 +214,18 @@ if ( $fr_can_business && isset( $_POST['paintops_add_business_expense'] ) && $fr
             $fr_notice = '<div class="paintops-notice is-success">Business expense saved.' . (( !empty( $fr_receipt_err ) ? ' <span style="color:#b00;">Receipt not attached: ' . esc_html( $fr_receipt_err ) . '</span>' : '' )) . '</div>';
         }
     } else {
-        $fr_notice = '<div class="paintops-notice is-error">Enter an amount greater than 0.</div>';
+        $fr_notice = '<div class="paintops-notice is-error">' . esc_html__( 'Enter an amount greater than 0.', 'paintops' ) . '</div>';
     }
     $fr_posted = 'business';
+}
+// Redirect after a save that worked (2026-10-26): back to this page by GET
+// with the notice and the same door open, so Back and refresh never offer
+// to send the receipt again. A failed save stays inline with its values.
+if ( $fr_posted !== '' && strpos( $fr_notice, 'is-success' ) !== false && function_exists( 'paintops_save_and_go' ) ) {
+    paintops_save_and_go( [
+        'newReceipt' => 1,
+        'type'       => $fr_posted,
+    ], wp_kses( $fr_notice, paintops_kses_allowed_html(), paintops_kses_protocols() ) );
 }
 /* ---------------------------------------------------------------------
  * WHICH ONE IS OPEN
@@ -244,7 +253,9 @@ $fr_blurb = 'margin:0 0 12px;color:var(--po-text-muted,#6b7480);font-size:12.5px
 ?>
 <div class="cs-financial-box">
     <p class="banner-info" style="background:#eef4fb;border:1px solid #d6e4f3;border-radius:10px;padding:12px 14px;color:#2b4a68;font-size:13.5px;margin:0 0 16px;">
-        Where does this receipt go? Open the one it belongs to.
+        <?php 
+esc_html_e( 'Where does this receipt go? Open the one it belongs to.', 'paintops' );
+?>
     </p>
 
     <?php 
@@ -313,8 +324,12 @@ if ( $fr_can_job ) {
         <summary class="po-receipt-sum">
             <span class="po-receipt-icon"><span class="dashicons dashicons-hammer" aria-hidden="true"></span></span>
             <span class="po-receipt-head">
-                <strong>Job Cost</strong>
-                <span class="po-receipt-note">Paint, sundries, a rental, a sub. Charged to one job, so it lands in that job's costs and profit.</span>
+                <strong><?php 
+    esc_html_e( 'Job Cost', 'paintops' );
+    ?></strong>
+                <span class="po-receipt-note"><?php 
+    esc_html_e( 'Paint, sundries, a rental, a sub. Charged to one job, so it lands in that job\'s costs and profit.', 'paintops' );
+    ?></span>
             </span>
         </summary>
         <div class="po-receipt-body">
@@ -326,8 +341,12 @@ if ( $fr_can_job ) {
         $fr_title = trim( (string) $fr_job_row->jobTitle );
         ?>
                 <p style="margin:0 0 10px;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;">
-                    <strong>Job #<?php 
-        echo (int) $fr_job_row->id;
+                    <strong><?php 
+        echo esc_html( sprintf( 
+            /* translators: %d: job number */
+            __( 'Job #%d', 'paintops' ),
+            (int) $fr_job_row->id
+         ) );
         echo ( $fr_title !== '' ? ' &middot; ' . esc_html( $fr_title ) : '' );
         ?></strong>
                     <?php 
@@ -342,7 +361,9 @@ if ( $fr_can_job ) {
             'newReceipt' => 1,
             'type'       => 'job',
         ] ) );
-        ?>" style="margin-left:auto;">Pick a different job</a>
+        ?>" style="margin-left:auto;"><?php 
+        esc_html_e( 'Pick a different job', 'paintops' );
+        ?></a>
                 </p>
                 <?php 
         // The same renderer ?jobAddReceipt= uses. Its form posts back
@@ -358,12 +379,18 @@ if ( $fr_can_job ) {
             <?php 
     } else {
         ?>
-                <p class="description" style="margin:0 0 10px;">Which job is this receipt for?</p>
+                <p class="description" style="margin:0 0 10px;"><?php 
+        esc_html_e( 'Which job is this receipt for?', 'paintops' );
+        ?></p>
                 <?php 
         if ( count( $fr_jobs ) > 6 ) {
             ?>
                 <p style="margin:0 0 10px;">
-                    <input type="text" id="frJobSearch" placeholder="Search by customer or title..." aria-label="Search jobs by customer or title" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--po-line,#e3e6ea);border-radius:8px;">
+                    <input type="text" id="frJobSearch" placeholder="<?php 
+            esc_attr_e( 'Search by customer or title...', 'paintops' );
+            ?>" aria-label="<?php 
+            esc_attr_e( 'Search jobs by customer or title', 'paintops' );
+            ?>" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--po-line,#e3e6ea);border-radius:8px;">
                 </p>
                 <?php 
         }
@@ -373,7 +400,7 @@ if ( $fr_can_job ) {
         foreach ( $fr_jobs as $j ) {
             $name = trim( (string) ($j->custFirst ?? '') . ' ' . (string) ($j->custLast ?? '') );
             if ( $name === '' ) {
-                $name = 'Customer';
+                $name = __( 'Customer', 'paintops' );
             }
             $title = trim( (string) ($j->jobTitle ?? '') );
             ?>
@@ -385,15 +412,19 @@ if ( $fr_can_job ) {
             ] ) );
             ?>" style="display:flex;align-items:center;gap:10px;padding:13px;border-bottom:1px solid var(--po-line,#eef0f2);text-decoration:none;color:inherit;">
                             <span style="min-width:0;">
-                                <span style="font-weight:600;display:block;"><?php 
+                                <span style="font-weight:600;display:block;" translate="no" class="notranslate"><?php 
             echo esc_html( $name );
             ?></span>
-                                <span style="color:var(--po-text-muted,#8a929c);font-size:12px;">Job #<?php 
+                                <span style="color:var(--po-text-muted,#8a929c);font-size:12px;"><?php 
+            esc_html_e( 'Job', 'paintops' );
+            ?> <span translate="no" class="notranslate">#<?php 
             echo (int) $j->id;
             echo ( $title !== '' ? ' &middot; ' . esc_html( $title ) : '' );
-            ?></span>
+            ?></span></span>
                             </span>
-                            <span style="margin-left:auto;color:var(--po-accent,#4682B4);font-weight:700;font-size:12px;white-space:nowrap;">Open &rarr;</span>
+                            <span style="margin-left:auto;color:var(--po-accent,#4682B4);font-weight:700;font-size:12px;white-space:nowrap;"><?php 
+            esc_html_e( 'Open', 'paintops' );
+            ?> &rarr;</span>
                         </a>
                     <?php 
         }

@@ -7,7 +7,8 @@ function rlStopEmbed(wrap, btn) {
     wrap.classList.add("hidden");
     wrap.innerHTML = "";
     if (btn) {
-        btn.innerHTML = "&#9654; Play here";
+        // The button's own labels (data-play / data-hide) carry the painter's language; English is the fallback.
+        btn.innerHTML = "&#9654; " + (btn.getAttribute("data-play") || "Play here");
     }
 }
 
@@ -28,7 +29,7 @@ function rlPlayEmbed(wrap, btn) {
     wrap.appendChild(iframe);
     wrap.classList.remove("hidden");
     if (btn) {
-        btn.innerHTML = "&#10006; Hide player";
+        btn.innerHTML = "&#10006; " + (btn.getAttribute("data-hide") || "Hide player");
     }
 }
 

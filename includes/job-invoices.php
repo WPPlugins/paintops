@@ -115,7 +115,7 @@ function paintops_void_invoice(  int $invoice_id, string $reason = ''  ) {
             'status'      => 'void',
             'voided_at'   => current_time( 'mysql' ),
             'voided_by'   => get_current_user_id(),
-            'void_reason' => mb_strcut( $reason, 0, 190 ),
+            'void_reason' => paintops_strcut( $reason, 190 ),
         ],
         [
             'id' => (int) $invoice->id,
@@ -206,7 +206,18 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     $sel_notes = [];
     foreach ( $photo_ids as $pid ) {
         if ( isset( $rows_by_id[$pid] ) && ($rows_by_id[$pid]['url'] ?? '') !== '' ) {
-            $sel_photos[] = $rows_by_id[$pid];
+            $item = $rows_by_id[$pid];
+            // A photo in private storage opens only for a signed-in viewer
+            // on the job. The customer reading this invoice is signed out
+            // and holds the invoice token, so the public document carries
+            // links that name the invoice; the photo route lets a photo
+            // this invoice lists through on that token (1.2.081,
+            // includes/photo-storage.php).
+            if ( $public && !empty( $item['private'] ) && function_exists( 'paintops_photo_public_url' ) ) {
+                $item['url'] = paintops_photo_public_url( $pid, $invoice, 'thumb' );
+                $item['full_url'] = paintops_photo_public_url( $pid, $invoice, 'full' );
+            }
+            $sel_photos[] = $item;
         }
     }
     foreach ( $note_ids as $nid ) {
@@ -237,14 +248,20 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
         $reminder_ai_ok = (string) $invoice->status !== 'paid' && function_exists( 'paintops_ai_ready' ) && paintops_ai_ready();
         $inv_more_id = 'po-inv-more-' . (int) $invoice->id;
         paintops_enqueue_script( 'po-toggles' );
+        paintops_enqueue_script( 'po-copy' );
+        // Copy customer link and the reminder's Copy buttons (1.2.079)
         ?>
         <div class="po-inv-noprint po-inv-print-btn" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <button type="button" onclick="window.print();" class="paintops-btn paintops-btn-primary">Print / Save as PDF</button>
-            <form method="post" style="margin:0;" onsubmit="return confirm('Email this invoice to the customer now? It sends immediately, using the standard invoice email with their secure pay link.');">
+            <form method="post" style="margin:0;" onsubmit="return confirm(<?php 
+        echo ( (string) $invoice->status === 'paid' ? "'Email a receipt for this paid invoice to the customer now? It sends immediately.'" : "'Email this invoice to the customer now? It sends immediately, using the standard invoice email with their secure pay link.'" );
+        ?>);">
                 <?php 
         paintops_nonce_field( 'paintops_invoice_action_' . (int) $invoice->id, 'paintops_invoice_action_nonce' );
         ?>
-                <button type="submit" name="paintops_send_invoice" value="1" class="paintops-btn paintops-btn-secondary">Email to customer</button>
+                <button type="submit" name="paintops_send_invoice" value="1" class="paintops-btn paintops-btn-secondary"><?php 
+        echo ( (string) $invoice->status === 'paid' ? 'Email receipt to customer' : 'Email to customer' );
+        ?></button>
             </form>
             <?php 
         if ( (string) $invoice->status !== 'paid' ) {
@@ -293,9 +310,16 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
             <?php 
             if ( $pub_url !== '' ) {
                 ?>
-            <button type="button" class="pv-more-item" onclick="navigator.clipboard&amp;&amp;navigator.clipboard.writeText('<?php 
-                echo esc_js( $pub_url );
-                ?>');this.textContent='Link copied';"><span class="dashicons dashicons-admin-links" aria-hidden="true"></span>Copy customer link</button>
+            <?php 
+                // Copy goes through po-copy.js (1.2.079): the clipboard API
+                // exists only on https, so on a plain-http site this button
+                // used to say "Link copied" over an empty clipboard. The
+                // helper falls back to execCommand and, failing that, shows
+                // the link in a field to copy by hand.
+                ?>
+            <button type="button" class="pv-more-item" data-po-copy="<?php 
+                echo esc_attr( $pub_url );
+                ?>" data-po-copied="Link copied" data-po-copy-fail="Could not copy. Select the link below:"><span class="dashicons dashicons-admin-links" aria-hidden="true"></span>Copy customer link</button>
             <?php 
                 // .po-act-link is what every other panel's rows carry, and it
                 // is load-bearing here, not decoration: the app's generic
@@ -383,7 +407,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     ?>
 
         <div class="po-inv-head">
-            <div class="po-inv-biz"><?php 
+            <div class="po-inv-biz notranslate" translate="no"><?php 
     if ( !empty( $company['logo'] ) ) {
         echo wp_kses( '<img src="' . esc_url( (string) $company['logo'] ) . '" alt="" style="max-height:60px;margin-bottom:8px;display:block;">', paintops_kses_allowed_html(), paintops_kses_protocols() );
     }
@@ -400,7 +424,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     ?></div>
             <div class="po-inv-meta">
                 <div class="po-inv-title">INVOICE</div>
-                <div><strong><?php 
+                <div><strong translate="no" class="notranslate"><?php 
     echo esc_html( (string) $invoice->invoice_number );
     ?></strong></div>
                 <div>Date: <?php 
@@ -415,7 +439,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
         <div class="po-inv-parties">
             <div>
                 <h4>Bill To</h4>
-                <?php 
+                <span translate="no" class="notranslate"><?php 
     echo esc_html( ( $cust_name !== '' ? $cust_name : 'Customer' ) );
     echo wp_kses( ( $cust_addr !== '' ? '<br>' . esc_html( $cust_addr ) : '' ), paintops_kses_allowed_html(), paintops_kses_protocols() );
     ?>
@@ -430,7 +454,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
         ?><br><?php 
         echo esc_html( (string) $job->custEmail );
     }
-    ?>
+    ?></span>
             </div>
             <div style="text-align:right;">
                 <h4>Job</h4>
@@ -446,16 +470,133 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
                 <tr><th>Description</th><th class="amt">Amount</th></tr>
             </thead>
             <tbody>
+                <?php 
+    // THE BALANCE INVOICE CARRIES THE WHOLE JOB (audit 2026-10-13,
+    // P2-11, decision 3a). An invoice raised after a deposit (or
+    // earlier progress payments) for exactly what is left prints
+    // the job's full amount, the money received before it as its
+    // own deduction, and the tax on the WHOLE job, so one document
+    // in the customer's hands carries the tax figure a property
+    // manager or a GST registrant needs; it used to show only its
+    // own share and the deposit receipt said nothing about tax. A
+    // first invoice, or a progress invoice for part of what is
+    // left, is unchanged.
+    $po_inv_before = max( 0.0, (float) (int) ($invoice->paid_before_cents ?? 0) / 100 );
+    $po_inv_job_gross = 0.0;
+    if ( $po_inv_before > 0.005 && function_exists( 'paintops_job_financial_summary' ) ) {
+        $po_inv_job_gross = round( (float) (paintops_job_financial_summary( (int) $invoice->job_id )['gross'] ?? 0), 2 );
+    }
+    $po_inv_whole = $po_inv_job_gross > 0.005 && abs( $po_inv_job_gross - $po_inv_before - $invoice_amount ) < 0.011;
+    $po_inv_shown = ( $po_inv_whole ? $po_inv_job_gross : $invoice_amount );
+    $po_inv_before_label = ( $job && strpos( (string) ($job->payment_plan ?? ''), 'deposit' ) === 0 ? 'Deposit received, applied to the balance' : 'Received before this invoice, applied to the balance' );
+    // ONE LINE PER THING RECEIVED (audit 2026-10-26 P2-12, decision
+    // 7a). The deduction used to be one line named after the
+    // payment plan ("Deposit received"), covering a deposit AND a
+    // progress invoice the customer had paid; and the balance
+    // invoice stated the whole job's tax while that progress
+    // invoice had already stated its share, so the customer held
+    // two documents adding to more tax than the job carries. Now
+    // each earlier paid invoice, the online deposit and any other
+    // money received before this invoice is its own line (they
+    // add to the same deduction), and the tax line says how much
+    // of the whole-job figure was already shown on which invoice.
+    $po_inv_prior = [];
+    $po_inv_prior_tax = 0.0;
+    $po_inv_prior_nums = [];
+    if ( $po_inv_whole ) {
+        $po_inv_rate_for_prior = ( function_exists( 'paintops_job_tax_rate' ) ? (float) paintops_job_tax_rate( (int) $invoice->job_id ) : 0.0 );
+        $po_inv_attr = 0.0;
+        $po_inv_this_ts = ( !empty( $invoice->created_on ) ? strtotime( (string) $invoice->created_on ) : 0 );
+        $po_inv_sessions = [];
+        foreach ( paintops_get_job_invoices( (int) $invoice->job_id ) as $po_inv_o ) {
+            if ( (int) $po_inv_o->id === (int) $invoice->id ) {
+                continue;
+            }
+            $po_inv_o_ts = ( !empty( $po_inv_o->created_on ) ? strtotime( (string) $po_inv_o->created_on ) : 0 );
+            if ( $po_inv_this_ts > 0 && $po_inv_o_ts >= $po_inv_this_ts ) {
+                continue;
+            }
+            // raised after this one
+            if ( !in_array( (string) $po_inv_o->status, ['sent', 'paid'], true ) ) {
+                continue;
+            }
+            $po_inv_o_face = (int) $po_inv_o->amount_cents / 100;
+            if ( !empty( $po_inv_o->stripe_checkout_session_id ) ) {
+                $po_inv_sessions[] = (string) $po_inv_o->stripe_checkout_session_id;
+            }
+            if ( (string) $po_inv_o->status === 'paid' && $po_inv_o_face > 0.005 && $po_inv_attr + $po_inv_o_face <= $po_inv_before + 0.005 ) {
+                $po_inv_prior[] = [
+                    'label'  => 'Invoice ' . (string) $po_inv_o->invoice_number . ' paid' . (( !empty( $po_inv_o->paid_at ) ? ' on ' . paintops_fmt_date( strtotime( (string) $po_inv_o->paid_at ) ) : '' )),
+                    'amount' => $po_inv_o_face,
+                ];
+                $po_inv_attr += $po_inv_o_face;
+            }
+            if ( $po_inv_rate_for_prior > 0 && function_exists( 'paintops_tax_from_inclusive' ) ) {
+                $po_inv_prior_tax += (float) paintops_tax_from_inclusive( $po_inv_o_face, $po_inv_rate_for_prior );
+                $po_inv_prior_nums[] = (string) $po_inv_o->invoice_number;
+            }
+        }
+        // The online deposit: Stripe rows that are not an invoice's own payment.
+        $po_inv_dep = 0.0;
+        $po_inv_dep_date = '';
+        foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT amount, payment_date, stripe_checkout_session_id FROM %i WHERE job_id = %d AND method = 'Stripe' AND amount > 0 ORDER BY payment_date ASC, id ASC", paintops_table( 'job_payments' ), (int) $invoice->job_id ) ) as $po_inv_pr ) {
+            if ( in_array( (string) $po_inv_pr->stripe_checkout_session_id, $po_inv_sessions, true ) ) {
+                continue;
+            }
+            $po_inv_dep += (float) $po_inv_pr->amount;
+            if ( $po_inv_dep_date === '' ) {
+                $po_inv_dep_date = (string) $po_inv_pr->payment_date;
+            }
+        }
+        if ( $po_inv_dep > 0.005 && $po_inv_attr + $po_inv_dep <= $po_inv_before + 0.005 ) {
+            // First in the list: the deposit came before any invoice.
+            array_unshift( $po_inv_prior, [
+                'label'  => 'Deposit received' . (( $po_inv_dep_date !== '' ? ' on ' . paintops_fmt_date( strtotime( $po_inv_dep_date ) ) : '' )),
+                'amount' => round( $po_inv_dep, 2 ),
+            ] );
+            $po_inv_attr += $po_inv_dep;
+        }
+        $po_inv_rest = round( $po_inv_before - $po_inv_attr, 2 );
+        if ( $po_inv_rest > 0.005 ) {
+            $po_inv_prior[] = [
+                'label'  => ( $po_inv_prior ? 'Other payments received before this invoice' : $po_inv_before_label ),
+                'amount' => $po_inv_rest,
+            ];
+        }
+        if ( !$po_inv_prior ) {
+            $po_inv_prior[] = [
+                'label'  => $po_inv_before_label,
+                'amount' => $po_inv_before,
+            ];
+        }
+    }
+    ?>
                 <tr>
                     <td><?php 
     echo esc_html( ( $job && trim( (string) $job->jobTitle ) !== '' ? (string) $job->jobTitle : 'Painting services' ) );
     ?> (Job #<?php 
     echo (int) $invoice->job_id;
     ?>)</td>
-                    <td class="amt"><?php 
-    echo esc_html( $currency . number_format( $invoice_amount, 2 ) );
+                    <td class="amt notranslate" translate="no"><?php 
+    echo esc_html( $currency . number_format( $po_inv_shown, 2 ) );
     ?></td>
                 </tr>
+                <?php 
+    if ( $po_inv_whole ) {
+        foreach ( $po_inv_prior as $po_inv_pl ) {
+            ?>
+                <tr>
+                    <td><?php 
+            echo esc_html( (string) $po_inv_pl['label'] );
+            ?></td>
+                    <td class="amt notranslate" translate="no">&minus;<?php 
+            echo esc_html( $currency . number_format( (float) $po_inv_pl['amount'], 2 ) );
+            ?></td>
+                </tr>
+                <?php 
+        }
+    }
+    ?>
                 <?php 
     // The deduction row used to appear only when the whole
     // invoice was settled, so a part-paid invoice printed a
@@ -473,7 +614,7 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
                     <td><?php 
         echo esc_html( ( $is_paid ? 'Paid' . (( !empty( $invoice->paid_at ) ? ' on ' . paintops_fmt_date( strtotime( (string) $invoice->paid_at ) ) : '' )) : 'Payments received' ) );
         ?></td>
-                    <td class="amt">&minus;<?php 
+                    <td class="amt notranslate" translate="no">&minus;<?php 
         echo esc_html( $currency . number_format( $po_inv_received, 2 ) );
         ?></td>
                 </tr>
@@ -489,24 +630,48 @@ function paintops_render_invoice_document(  object $invoice, bool $public = fals
     // and Financials do, so all three agree to the cent.
     $po_inv_tax_rate = ( function_exists( 'paintops_job_tax_rate' ) ? (float) paintops_job_tax_rate( (int) $invoice->job_id ) : 0.0 );
     $po_inv_tax_label = ( function_exists( 'paintops_job_tax_label' ) ? (string) paintops_job_tax_label( (int) $invoice->job_id ) : 'Tax' );
-    $po_inv_tax_amt = ( $po_inv_tax_rate > 0 && function_exists( 'paintops_tax_from_inclusive' ) ? (float) paintops_tax_from_inclusive( $invoice_amount, $po_inv_tax_rate ) : 0.0 );
+    // On the balance invoice the tax is the whole job's (see above).
+    $po_inv_tax_amt = ( $po_inv_tax_rate > 0 && function_exists( 'paintops_tax_from_inclusive' ) ? (float) paintops_tax_from_inclusive( $po_inv_shown, $po_inv_tax_rate ) : 0.0 );
     ?>
                 <?php 
     if ( $po_inv_tax_amt > 0.005 ) {
-        ?>
+        // One "Includes" line per tax line: a GST + PST job prints
+        // two (1.2.079), split by rate, adding up to the tax inside
+        // the face amount. The before-tax figure follows the last.
+        $po_inv_lines = ( function_exists( 'paintops_job_tax_lines' ) ? paintops_job_tax_lines( (int) $invoice->job_id, $po_inv_tax_amt ) : [] );
+        if ( count( $po_inv_lines ) < 2 ) {
+            $po_inv_lines = [[
+                'label'  => ( $po_inv_tax_label !== '' ? $po_inv_tax_label : 'Tax' ),
+                'rate'   => $po_inv_tax_rate,
+                'amount' => $po_inv_tax_amt,
+            ]];
+        }
+        $po_inv_last = count( $po_inv_lines ) - 1;
+        foreach ( $po_inv_lines as $po_inv_i => $po_inv_line ) {
+            ?>
                 <tr>
                     <td style="color:#666;font-size:12px;">Includes <?php 
-        echo esc_html( ( $po_inv_tax_label !== '' ? $po_inv_tax_label : 'Tax' ) );
-        ?> (<?php 
-        echo esc_html( ( function_exists( 'paintops_format_tax_percent' ) ? paintops_format_tax_percent( $po_inv_tax_rate ) : (string) $po_inv_tax_rate ) );
-        ?>%) of <?php 
-        echo esc_html( $currency . number_format( $po_inv_tax_amt, 2 ) );
-        ?>; amount before tax <?php 
-        echo esc_html( $currency . number_format( $invoice_amount - $po_inv_tax_amt, 2 ) );
-        ?></td>
+            echo esc_html( (string) $po_inv_line['label'] );
+            ?> (<?php 
+            echo esc_html( ( function_exists( 'paintops_format_tax_percent' ) ? paintops_format_tax_percent( (float) $po_inv_line['rate'] ) : (string) $po_inv_line['rate'] ) );
+            ?>%) of <?php 
+            echo esc_html( $currency . number_format( (float) $po_inv_line['amount'], 2 ) );
+            if ( $po_inv_i === $po_inv_last ) {
+                ?>; amount before tax <?php 
+                echo esc_html( $currency . number_format( $po_inv_shown - $po_inv_tax_amt, 2 ) );
+                if ( $po_inv_whole && $po_inv_prior_tax > 0.005 ) {
+                    ?>. This is the tax on the whole job; <?php 
+                    echo esc_html( $currency . number_format( round( $po_inv_prior_tax, 2 ), 2 ) );
+                    ?> of it was already shown on <?php 
+                    echo esc_html( implode( ', ', $po_inv_prior_nums ) );
+                    ?>, so the two are not added together<?php 
+                }
+            }
+            ?></td>
                     <td class="amt"></td>
                 </tr>
                 <?php 
+        }
     }
     ?>
                 <tr>
@@ -612,12 +777,22 @@ function paintops_reconcile_paid_invoices_for_job(  int $job_id  ) : void {
     $fin = paintops_job_financial_summary( $job_id );
     $gross = (float) ($fin['gross'] ?? 0);
     $remaining = round( (float) ($fin['remaining_balance'] ?? 0), 2 );
-    if ( $gross <= 0 || $remaining > 0.005 ) {
+    if ( $gross <= 0 ) {
         return;
-        // no contract, or still money owed: leave invoices as they are
+        // no contract: leave invoices as they are
     }
-    $ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE job_id = %d AND status = 'sent'", paintops_table( 'job_invoices' ), $job_id ) );
-    foreach ( (array) $ids as $iid ) {
+    // EACH INVOICE ON ITS OWN (audit 2026-10-13, P1-1). An invoice flips to
+    // paid as soon as the payments recorded since it was raised cover its
+    // face, oldest first, the way payments retire invoices; the whole job
+    // being settled is just the case where every one of them is covered.
+    // It used to flip only when the job's balance hit zero, so a paid $600
+    // progress invoice sat at "Sent, Balance Due $0.00" until the final
+    // invoice was paid too, and blocked that final invoice meanwhile.
+    $sent = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d AND status = 'sent' ORDER BY id ASC", paintops_table( 'job_invoices' ), $job_id ) );
+    foreach ( (array) $sent as $inv ) {
+        if ( $remaining > 0.005 && paintops_invoice_balance_due( $inv ) > 0.005 ) {
+            continue;
+        }
         $wpdb->update(
             paintops_table( 'job_invoices' ),
             [
@@ -625,7 +800,7 @@ function paintops_reconcile_paid_invoices_for_job(  int $job_id  ) : void {
                 'paid_at' => current_time( 'mysql' ),
             ],
             [
-                'id' => (int) $iid,
+                'id' => (int) $inv->id,
             ],
             ['%s', '%s'],
             ['%d']
@@ -646,32 +821,15 @@ function paintops_reconcile_paid_invoices_for_job(  int $job_id  ) : void {
  * nothing downstream reads a payment date on an unpaid invoice.
  */
 function paintops_reopen_invoices_for_job(  int $job_id  ) : void {
-    if ( $job_id <= 0 || !function_exists( 'paintops_job_financial_summary' ) ) {
-        return;
-    }
-    global $wpdb;
-    $fin = paintops_job_financial_summary( $job_id );
-    $gross = (float) ($fin['gross'] ?? 0);
-    $remaining = round( (float) ($fin['remaining_balance'] ?? 0), 2 );
-    if ( $gross <= 0 || $remaining <= 0.005 ) {
-        return;
-        // nothing owed: the invoices are right as they stand
-    }
-    $ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM %i WHERE job_id = %d AND status = 'paid'", paintops_table( 'job_invoices' ), $job_id ) );
-    foreach ( (array) $ids as $iid ) {
-        $wpdb->update(
-            paintops_table( 'job_invoices' ),
-            [
-                'status'  => 'sent',
-                'paid_at' => null,
-            ],
-            [
-                'id' => (int) $iid,
-            ],
-            ['%s', '%s'],
-            ['%d']
-        );
-    }
+    // RETIRED (audit 2026-10-13, Mike's decision 10). A refund no longer
+    // reopens a paid invoice: a refund on a settled job put the invoice back
+    // to "Sent, Balance Due $500" with a live pay link in the customer's
+    // emailed copy, as though they owed the money again. A refund is a
+    // refund; when the scope actually shrank, the office lowers Billable
+    // on Financials, and the Payments page says so. Kept as a no-op so the
+    // callers in job-payments.php and job-financials-addon.php need no
+    // guard.
+    unset($job_id);
 }
 
 /**
@@ -775,6 +933,9 @@ function paintops_mark_invoice_paid(
     if ( (string) $inv->status === 'paid' && $session_id === '' ) {
         return;
     }
+    // What THIS invoice still has owing before the flip, for the manual
+    // path below (the balance helper reads 0 once the status is paid).
+    $po_own_due = paintops_invoice_balance_due( $inv );
     // Two callers since 2026-07-19 (pre-launch audit P0 #3): the Stripe
     // webhook (with a checkout session id) and the owner's manual
     // "Mark as Paid" button (empty session id, method 'Check / Cash').
@@ -839,21 +1000,76 @@ function paintops_mark_invoice_paid(
             if ( (float) ($po_fin['gross'] ?? 0) > 0 ) {
                 $po_amount = min( $po_face, max( 0.0, round( (float) ($po_fin['remaining_balance'] ?? 0), 2 ) ) );
             }
+            // And never more than the invoice's OWN balance (audit
+            // 2026-10-13, P1-1): a progress invoice the customer already
+            // paid, pressed Mark as Paid to clear it, used to log its face
+            // a second time (Paid $1,200 on a $600 invoice). Covered
+            // already: the status flips above and nothing is logged.
+            $po_amount = min( $po_amount, max( 0.0, $po_own_due ) );
         }
         if ( $po_amount > 0.005 ) {
+            // Site time and the person, like every other payment row
+            // (audit 2026-10-26 P2-11, decision 10): this path used to leave
+            // both to the database, so the history showed the same money
+            // at 11:02 pm and 4:02 pm. The webhook has no user; NULL then.
+            $po_by = get_current_user_id();
             $wpdb->insert( $payments_table, [
                 'job_id'                     => (int) $inv->job_id,
                 'payment_date'               => current_time( 'Y-m-d' ),
                 'amount'                     => $po_amount,
                 'method'                     => $method,
                 'stripe_checkout_session_id' => $session_id,
+                'created_at'                 => current_time( 'mysql' ),
+                'created_by'                 => ( $po_by > 0 ? $po_by : null ),
             ], [
                 '%d',
                 '%s',
                 '%f',
                 '%s',
-                '%s'
+                '%s',
+                '%s',
+                '%d'
             ] );
+        }
+        // PAID ONLINE: TELL PEOPLE (audit 2026-10-26 P2-14, decision 10).
+        // The deposit path emails the office and the customer and writes a
+        // history line; this one flipped the invoice and said nothing.
+        // Same three things now, on the Stripe path only (a manual Mark as
+        // Paid is the office's own doing and already answers on screen).
+        if ( $session_id !== '' ) {
+            $po_inv_now = ( paintops_get_invoice( $invoice_id ) ?: $inv );
+            $po_job = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), (int) $inv->job_id ) );
+            $po_sym = ( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' );
+            $po_amt_txt = $po_sym . number_format( (float) $po_amount, 2 );
+            if ( $po_job ) {
+                $po_profile = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [
+                    'email' => '',
+                ] );
+                $po_to = ( !empty( $po_profile['email'] ) ? $po_profile['email'] : get_option( 'admin_email' ) );
+                $po_subject = "Invoice paid online: {$po_job->custFirst} {$po_job->custLast} (Job #{$po_job->id})";
+                $po_message = "Good news, an invoice was just paid online.\n\n" . "Customer: {$po_job->custFirst} {$po_job->custLast}\n" . "Address: {$po_job->custServiceAddress}\n" . "Invoice: {$inv->invoice_number}\n" . "Paid: {$po_amt_txt} by card\n\n" . 'Open the job: ' . paintops_admin_url( [
+                    'jobFinancials' => (int) $inv->job_id,
+                    'fin'           => 'invoices',
+                ] );
+                wp_mail(
+                    $po_to,
+                    $po_subject,
+                    $po_message,
+                    ( function_exists( 'paintops_mail_headers' ) ? paintops_mail_headers() : [] )
+                );
+                // The customer's receipt from the business (the same email
+                // the Email button sends on a paid invoice).
+                paintops_send_invoice_email( $po_inv_now );
+            }
+            if ( function_exists( 'paintops_log_communication' ) ) {
+                paintops_log_communication( [
+                    'job_id'     => (int) $inv->job_id,
+                    'invoice_id' => (int) $invoice_id,
+                    'comm_type'  => 'invoice_paid',
+                    'recipient'  => (string) ($po_job->custEmail ?? ''),
+                    'subject'    => 'Invoice ' . $inv->invoice_number . ' paid online, ' . $po_amt_txt . ' (Stripe)',
+                ] );
+            }
         }
     }
 }
@@ -876,7 +1092,17 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
     $amount = $currency . number_format( paintops_invoice_balance_due( $invoice ), 2 );
     $cust = trim( (string) ($job->custFirst ?? '') );
     $subject = 'Invoice ' . $invoice->invoice_number . ' from ' . $biz;
-    $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Here's your invoice from {$biz} for {$amount}.\n\n" . (( function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() ? "You can view it and pay online here:\n{$url}\n\n" : "You can view it here:\n{$url}\n\n" )) . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "Thank you!\n{$biz}";
+    if ( (string) $invoice->status === 'paid' ) {
+        // A RECEIPT, not a bill (audit 2026-10-13, decision 6a). The Email
+        // button on a paid invoice used to send "your invoice for $0.00.
+        // You can view it and pay online here".
+        $po_paid_on = ( !empty( $invoice->paid_at ) ? paintops_fmt_date( strtotime( (string) $invoice->paid_at ) ) : '' );
+        $po_face_txt = $currency . number_format( (int) $invoice->amount_cents / 100, 2 );
+        $subject = 'Receipt for invoice ' . $invoice->invoice_number . ' from ' . $biz;
+        $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Invoice {$invoice->invoice_number} from {$biz} is paid in full" . (( $po_paid_on !== '' ? " as of {$po_paid_on}" : '' )) . ". We received {$po_face_txt}. Thank you!\n\n" . "You can view the paid invoice here:\n{$url}\n\n" . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "{$biz}";
+    } else {
+        $body = 'Hi ' . (( $cust !== '' ? $cust : 'there' )) . ",\n\n" . "Here's your invoice from {$biz} for {$amount}.\n\n" . (( function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() ? "You can view it and pay online here:\n{$url}\n\n" : "You can view it here:\n{$url}\n\n" )) . (( trim( (string) $invoice->message ) !== '' ? $invoice->message . "\n\n" : '' )) . "Thank you!\n{$biz}";
+    }
     // Opt-in credit at the very bottom (plain text; shown only when the
     // admin enabled it, see paintops_show_powered_by()).
     if ( function_exists( 'paintops_powered_by_footer_text' ) ) {
@@ -904,7 +1130,7 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
             paintops_log_communication( [
                 'job_id'     => (int) $invoice->job_id,
                 'invoice_id' => (int) $invoice->id,
-                'comm_type'  => 'invoice_email',
+                'comm_type'  => ( (string) $invoice->status === 'paid' ? 'invoice_receipt_email' : 'invoice_email' ),
                 'recipient'  => (string) $job->custEmail,
                 'subject'    => $subject,
             ] );
@@ -945,13 +1171,14 @@ function paintops_send_invoice_email(  object $invoice  ) : bool {
  * reflects the action.
  */
 function paintops_process_invoice_owner_action(  object $invoice  ) : string {
+    global $wpdb;
     if ( !paintops_user_can_manage_invoices() ) {
         return '';
     }
     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- presence check only, compared against fixed values, the raw value is never output or stored
     if ( isset( $_POST['paintops_send_invoice'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_invoice_action_nonce'] ?? '' ) ), 'paintops_invoice_action_' . (int) $invoice->id ) ) {
         if ( paintops_send_invoice_email( $invoice ) ) {
-            return '<div class="paintops-notice is-success">Invoice emailed to the customer.</div>';
+            return '<div class="paintops-notice is-success">' . (( (string) $invoice->status === 'paid' ? 'Receipt emailed to the customer.' : 'Invoice emailed to the customer.' )) . '</div>';
         }
         return '<div class="paintops-notice is-error">Could not email the invoice. Check that the customer has a valid email address on the job.</div>';
     }
@@ -959,8 +1186,10 @@ function paintops_process_invoice_owner_action(  object $invoice  ) : string {
     // P0 #3). Logs the payment too, so the job's balance and Paid pill
     // agree without a separate Financials entry.
     if ( isset( $_POST['paintops_mark_invoice_paid_manual'] ) && (string) $invoice->status !== 'paid' && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_invoice_action_nonce'] ?? '' ) ), 'paintops_invoice_action_' . (int) $invoice->id ) ) {
+        $po_before_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE job_id = %d", paintops_table( 'job_payments' ), (int) $invoice->job_id ) );
         paintops_mark_invoice_paid( (int) $invoice->id, '', 'Check / Cash' );
-        return '<div class="paintops-notice is-success">Invoice marked paid and the payment was logged to Job Financials.</div>';
+        $po_after_rows = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE job_id = %d", paintops_table( 'job_payments' ), (int) $invoice->job_id ) );
+        return '<div class="paintops-notice is-success">' . (( $po_after_rows > $po_before_rows ? 'Invoice marked paid and the payment was logged to Job Financials.' : 'Invoice marked paid. The payments already recorded on this job cover it, so nothing new was logged.' )) . '</div>';
     }
     return '';
 }
@@ -1029,7 +1258,7 @@ function paintops_ajax_send_invoice_reminder() : void {
         ] );
     }
     wp_send_json_success( [
-        'message' => 'Reminder sent to ' . $to . '.',
+        'message' => 'Reminder passed to your email service for ' . $to . '. We cannot confirm it arrived.',
     ] );
 }
 
@@ -1050,7 +1279,7 @@ function paintops_handle_public_invoice_request() : void {
     paintops_noindex_header();
     $inv_id = (int) $po_invoice_param;
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-    $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
+    $token = ( isset( $_GET['token'] ) && is_string( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     $invoice = paintops_get_invoice( $inv_id );
     $valid = $invoice && !empty( $invoice->public_token ) && $token !== '' && hash_equals( (string) $invoice->public_token, $token );
     if ( !$valid ) {
@@ -1145,7 +1374,7 @@ function paintops_handle_public_invoice_request() : void {
                 'job_id'         => (int) $invoice->job_id,
                 'amount_cents'   => $po_pay_cents,
                 'fee_cents'      => ( function_exists( 'paintops_card_fee_on' ) ? (int) round( paintops_card_fee_on( $po_pay_due ) * 100 ) : 0 ),
-                'description'    => 'Invoice ' . $invoice->invoice_number . ' - ' . $biz,
+                'description'    => 'Invoice ' . $invoice->invoice_number . ': ' . $biz,
                 'customer_email' => ( $job ? (string) $job->custEmail : '' ),
                 'success_url'    => add_query_arg( 'paid', '1', $url ),
                 'cancel_url'     => add_query_arg( 'cancelled', '1', $url ),
@@ -1226,7 +1455,9 @@ add_action( 'init', 'paintops_handle_public_invoice_request' );
 function paintops_render_invoice_shell(  string $body_html, bool $wide = false  ) : void {
     ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?php 
+    echo esc_attr( get_bloginfo( 'language' ) );
+    ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1240,7 +1471,7 @@ function paintops_render_invoice_shell(  string $body_html, bool $wide = false  
     paintops_customer_doc_styles();
     wp_register_style(
         'paintops-invoice-doc',
-        plugins_url( 'assets/css/invoice-doc.css', PAINTOPS_PLUGIN_FILE ),
+        plugins_url( ( function_exists( 'paintops_css_path' ) ? paintops_css_path( 'invoice-doc' ) : 'assets/css/invoice-doc.css' ), PAINTOPS_PLUGIN_FILE ),
         [],
         PAINTOPS_VERSION
     );

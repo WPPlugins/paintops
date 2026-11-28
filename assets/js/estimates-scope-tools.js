@@ -79,7 +79,7 @@
         var html = '<div style="background:var(--po-tile-bg,#fff8e5);color:var(--po-text,#111);border:1px solid var(--po-card-border,#f0d99b);border-radius:6px;padding:10px 14px;margin:6px 0;">';
         html += '<strong>Possible scope wording to clarify:</strong>';
         matches.forEach(function(t, i) {
-            html += '<div style="margin-top:6px;"><em>&ldquo;' + t.term + '&rdquo;</em> - <button type="button" class="button button-small scope-add-btn" data-index="' + i + '">+ Add disclaimer</button></div>';
+            html += '<div style="margin-top:6px;"><em>&ldquo;' + t.term + '&rdquo;</em>: <button type="button" class="button button-small scope-add-btn" data-index="' + i + '">+ Add disclaimer</button></div>';
         });
         html += '</div>';
         suggestBox.innerHTML = html;

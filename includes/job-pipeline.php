@@ -50,11 +50,102 @@ function paintops_pipeline_notice(string $set = ''): string {
 }
 
 /**
+ * HTML that rides under the move notice (Mike and Codex, 2026-10-03): a
+ * "Paintable area is missing" line with a show/hide holding one field and
+ * a Save button, set by the completed move below when the job has no
+ * area, so the owner can type it right there instead of opening Edit Job.
+ * Same set-then-read shape as paintops_pipeline_notice().
+ */
+function paintops_pipeline_notice_extra(string $set = ''): string {
+    static $extra = '';
+    if ($set !== '') {
+        $extra = $set;
+        return '';
+    }
+    $out = $extra;
+    $extra = '';
+    return $out;
+}
+
+/**
+ * The one-field form under a completion notice. Rendered by the handler
+ * below (board and rows both print the notice), posted back to the same
+ * page, saved by paintops_handle_area_quick_save().
+ */
+function paintops_area_quick_form(int $job_id): string {
+    $id   = 'po-area-quick-' . $job_id;
+    $out  = '<div class="po-area-quick">';
+    $out .= '<span class="po-area-quick-msg">Paintable area is missing. Add it to include this job in Production Rates.</span> ';
+    $out .= paintops_area_quick_toggle($id);
+    $out .= paintops_area_quick_panel($job_id, $id);
+    $out .= '</div>';
+    return $out;
+}
+
+/**
+ * The two halves of that form, separately, because the Production Rates
+ * rows (Mike 2026-10-03) put the "Add area" toggle in the row's Area cell
+ * and the field itself under the whole row: a 96px column cannot hold a
+ * number field and a Save button. po-toggles.js finds the panel by id,
+ * so the two need not be adjacent.
+ */
+function paintops_area_quick_toggle(string $id): string {
+    return '<button type="button" class="po-area-quick-toggle" data-po-toggle="' . esc_attr($id) . '" data-open-label="Hide" data-closed-label="Add area" aria-expanded="false" aria-controls="' . esc_attr($id) . '"><span class="po-toggle-label">Add area</span></button>';
+}
+
+function paintops_area_quick_panel(int $job_id, string $id, string $extra_class = ''): string {
+    $unit = function_exists('paintops_area_unit_label') ? paintops_area_unit_label() : 'sq ft';
+    $out  = '<div id="' . esc_attr($id) . '" class="hidden-box po-area-quick-panel' . ($extra_class !== '' ? ' ' . esc_attr($extra_class) : '') . '">';
+    $out .= '<form method="post" class="po-area-quick-form">';
+    // No referer field, and no id on the nonce input: a Production Rates page
+    // prints one of these per incomplete job, and ids must be unique.
+    $out .= str_replace(' id="paintops_area_quick_nonce"', '', wp_nonce_field('paintops_area_quick_' . $job_id, 'paintops_area_quick_nonce', false, false));
+    $out .= '<input type="hidden" name="paintops_area_quick" value="' . (int) $job_id . '">';
+    $out .= '<label for="' . esc_attr($id . '-field') . '">Paintable area (' . esc_html($unit) . ')</label> ';
+    $out .= '<input type="number" step="any" min="0" inputmode="decimal" id="' . esc_attr($id . '-field') . '" name="paintops_area_value" placeholder="e.g. 1500" required> ';
+    $out .= '<button type="submit" class="paintops-btn paintops-btn-primary">Save</button>';
+    $out .= '</form></div>';
+    return $out;
+}
+
+/**
+ * Save the area typed into the completion notice, or into a Production
+ * Rates row. Runs wherever paintops_handle_pipeline_action() runs (board
+ * and rows) and at the top of the Production Rates page, before any HTML,
+ * so the job shows its area on this same load. Returns '' when there was
+ * nothing to do, 'saved', or 'error' (the message is in
+ * paintops_pipeline_notice() either way).
+ */
+function paintops_handle_area_quick_save(): string {
+    if (!isset($_POST['paintops_area_quick']) || !paintops_user_can_manage()) {
+        return '';
+    }
+    $job_id = (int) $_POST['paintops_area_quick']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- cast to a number
+    if ($job_id <= 0 || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_area_quick_nonce'] ?? '')), 'paintops_area_quick_' . $job_id)) {
+        return '';
+    }
+    $raw  = str_replace(',', '', sanitize_text_field(wp_unslash($_POST['paintops_area_value'] ?? '')));
+    $area = (float) $raw;
+    if ($area <= 0) {
+        paintops_pipeline_notice('Enter the paintable area as a number greater than zero.');
+        paintops_pipeline_notice_extra(paintops_area_quick_form($job_id));
+        return 'error';
+    }
+    global $wpdb;
+    $stored = function_exists('paintops_area_to_storage') ? round(paintops_area_to_storage($area), 2) : round($area, 2);
+    $wpdb->update(paintops_table('jobs'), ['paintable_sqft' => $stored, 'updated_on' => paintops_db_now()], ['id' => $job_id], ['%f', '%s'], ['%d']);
+    $unit = function_exists('paintops_area_unit_label') ? paintops_area_unit_label() : 'sq ft';
+    paintops_pipeline_notice('Paintable area saved for job #' . $job_id . ': ' . number_format($area, ($area == floor($area)) ? 0 : 2) . ' ' . $unit . '. It will count in Production Rates.');
+    return 'saved';
+}
+
+/**
  * Handle a pipeline "move" action (change jobType and/or completed on a
  * single job). Runs before any HTML is echoed so the board that renders
  * right after always reflects the change.
  */
 function paintops_handle_pipeline_action(): void {
+    paintops_handle_area_quick_save();
     if (!isset($_POST['paintops_pipeline_move']) || !paintops_user_can_manage()) {
         return;
     }
@@ -98,6 +189,8 @@ function paintops_handle_pipeline_action(): void {
             return;
     }
 
+    $updates['updated_on'] = paintops_db_now();
+    $update_formats[]      = '%s';
     $wpdb->update(paintops_table('jobs'), $updates, ['id' => $job_id], $update_formats, ['%d']);
 
     // Completion date follows the column the card was dropped into
@@ -130,7 +223,7 @@ function paintops_handle_pipeline_action(): void {
     // row means the write went somewhere unexpected, and in that case it is
     // better to say nothing than to confirm something that did not happen.
     $moved = $wpdb->get_row($wpdb->prepare(
-        "SELECT id, jobTitle, custFirst, custLast FROM %i WHERE id = %d LIMIT 1",
+        "SELECT id, jobTitle, custFirst, custLast, paintable_sqft FROM %i WHERE id = %d LIMIT 1",
         paintops_table('jobs'), $job_id));
     if ($moved) {
         $said = [
@@ -146,7 +239,30 @@ function paintops_handle_pipeline_action(): void {
             . ($who !== '' ? ', ' . $who : '') . ' '
             . ($said[$target] ?? 'was moved') . '.'
         );
+        // A completed job with no paintable area never reaches Production
+        // Rates (Codex 2026-10-03). Completion stays one tap; the notice
+        // just carries the field so the number can be added right here.
+        if ($target === 'completed' && (float) ($moved->paintable_sqft ?? 0) <= 0) {
+            paintops_pipeline_notice_extra(paintops_area_quick_form((int) $moved->id));
+        }
     }
+}
+
+/**
+ * The move notice plus its optional area form, as one block, for the
+ * board and the rows view to print. Empty string when there is nothing
+ * to say. The toggle inside uses po-toggles.js, enqueued here.
+ */
+function paintops_render_pipeline_notice_block(): string {
+    $text  = paintops_pipeline_notice();
+    $extra = paintops_pipeline_notice_extra();
+    if ($text === '' && $extra === '') {
+        return '';
+    }
+    if ($extra !== '') {
+        paintops_enqueue_script('po-toggles');
+    }
+    return '<div class="paintops-notice is-success" style="margin:0 0 14px;">' . esc_html($text) . $extra . '</div>';
 }
 
 /**
@@ -268,7 +384,7 @@ function paintops_pipeline_view_icon(): string {
  * where one was captured and the two moves that revive a lead.
  *
  * PULLED OUT OF paintops_render_job_pipeline() 2026-09-20 (Mike: "Not Won
- * (x) - lost leads, click to review is not shown when viewing row view").
+ * (x): lost requests, click to review is not shown when viewing row view").
  * It had been written inline at the foot of the board, so switching to the
  * rows view made every lost lead unreachable: a Not Won record appears in
  * no board column and no row section, and this drawer is the only route
@@ -315,7 +431,7 @@ function paintops_render_not_won_drawer(): string {
              WHERE j.not_won = 1 ORDER BY j.created_on DESC, j.id DESC LIMIT 50", $jobs_table, paintops_table('estimates')) );
         if ($not_won_rows) : ?>
         <details style="margin-top:16px;border:1px solid var(--po-card-border,#ddd);border-radius:var(--po-radius,8px);padding:10px 14px;background:var(--po-tile-bg,#fafbfc);">
-            <summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Not Won (<?php echo (int) count($not_won_rows); ?>) - lost leads, click to review</summary>
+            <summary style="cursor:pointer;font-weight:600;color:var(--po-text-muted,#667581);">Not Won (<?php echo (int) count($not_won_rows); ?>): lost requests, click to review</summary>
             <div style="margin-top:10px;">
                 <?php foreach ($not_won_rows as $nw) :
                     $nw_name = trim((string) $nw->custFirst . ' ' . (string) $nw->custLast);
@@ -438,7 +554,7 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
     // and the Starts/Started wording below.
     $start_day_diff = null;
     if ($has_start) {
-        $pipe_today = function_exists('paintops_today_local') ? paintops_today_local() : (function_exists('current_time') ? current_time('Y-m-d') : date('Y-m-d'));
+        $pipe_today = current_time('Y-m-d');
         $pipe_parts = array_map('intval', explode('-', $pipe_today));
         $pipe_today_ts = mktime(0, 0, 0, $pipe_parts[1], $pipe_parts[2], $pipe_parts[0]);
         $pipe_start_ts = mktime(0, 0, 0, (int) $row->startMonth, (int) $row->startDay, (int) $row->startYear);
@@ -446,7 +562,7 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
     }
 
     // ONE stripe across the top of EVERY card (Mike 2026-07-23, round 2:
-    // the date folded INTO the stripe, e.g. "Upcoming - Starts Tomorrow
+    // the date folded INTO the stripe, e.g. "Upcoming: Starts Tomorrow
     // Jul 24th", and the separate "Starts ..." meta line dropped). The
     // year only shows when it isn't this year; the full date stays as a
     // hover title. Colors: green = crew is (or should be) on it, blue =
@@ -464,17 +580,17 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
     $is_upcoming  = ($current_stage === 'active' && $start_day_diff !== null && $start_day_diff > 0);
     if ($current_stage === 'active') {
         if ($is_upcoming) {
-            $stripe_text  = 'Upcoming - ' . ($start_day_diff === 1 ? 'Starts Tomorrow' : 'Starts in ' . $start_day_diff . ' Days') . ' ' . $pipe_short_date;
+            $stripe_text  = 'Upcoming: ' . ($start_day_diff === 1 ? 'Starts Tomorrow' : 'Starts in ' . $start_day_diff . ' Days') . ' ' . $pipe_short_date;
             $stripe_class = 'po-stripe-upcoming';
         } else {
             if ($start_day_diff === null) {
                 $stripe_text = 'Active';
             } elseif ($start_day_diff === 0) {
-                $stripe_text = 'Active - Started Today';
+                $stripe_text = 'Active: Started Today';
             } elseif ($start_day_diff === -1) {
-                $stripe_text = 'Active - Started Yesterday ' . $pipe_short_date;
+                $stripe_text = 'Active: Started Yesterday ' . $pipe_short_date;
             } else {
-                $stripe_text = 'Active - Started ' . abs($start_day_diff) . ' Days Ago ' . $pipe_short_date;
+                $stripe_text = 'Active: Started ' . abs($start_day_diff) . ' Days Ago ' . $pipe_short_date;
             }
             $stripe_class = 'po-stripe-active';
         }
@@ -554,13 +670,13 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
         <a class="paintops-pipeline-cardlink" href="<?php echo esc_url($view_url); ?>">
             <?php echo wp_kses($stripe_html, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
             <div class="paintops-pipeline-card-title">
-                <span><?php echo esc_html($name !== '' ? $name : 'Job #' . $row->id); ?></span><?php
+                <span translate="no" class="notranslate"><?php echo esc_html($name !== '' ? $name : 'Job #' . $row->id); ?></span><?php
                 // Callback/Punch List/Add-On pill on board cards too (Mike
                 // 2026-07-23), same badge as the job view header.
                 echo wp_kses(function_exists('paintops_visit_type_badge_html') ? paintops_visit_type_badge_html((string) ($row->visit_type ?? 'original')) : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
             </div>
             <?php if ($address !== '') : ?>
-                <div class="paintops-pipeline-card-meta"><?php echo esc_html($address); ?></div>
+                <div class="paintops-pipeline-card-meta notranslate" translate="no"><?php echo esc_html($address); ?></div>
             <?php endif; ?>
             <div class="paintops-pipeline-card-meta"><?php echo esc_html($cat_name); ?></div>
             <?php if ($card_sent_line !== '') : ?>
@@ -619,7 +735,7 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
                 }
             } elseif ($has_start) {
                 $visit_date = sprintf('%04d-%02d-%02d', (int) $row->startYear, (int) $row->startMonth, (int) $row->startDay);
-                $today = function_exists('paintops_today_local') ? paintops_today_local() : (function_exists('current_time') ? current_time('Y-m-d') : date('Y-m-d'));
+                $today = current_time('Y-m-d');
                 if ($visit_date >= $today) {
                     $tag_html = '<span class="paintops-pipeline-tag po-tag-pending">Pending Visit</span>';
                 } else {
@@ -646,13 +762,13 @@ function paintops_render_pipeline_card($row, string $current_stage): string {
                     // work actually starts. Paid-in-full still shows,
                     // money in hand is good news at any stage.
                     if (!$is_upcoming) {
-                        $tag_html = '<span class="paintops-pipeline-tag po-tag-due">' . esc_html($card_cur . number_format($card_balance, 2)) . ' Balance Due</span>';
+                        $tag_html = '<span class="paintops-pipeline-tag po-tag-due">' . paintops_nt(esc_html($card_cur . number_format($card_balance, 2))) . ' Balance Due</span>';
                     }
                 } elseif (!empty($card_fin['overpaid'])) {
                     // Checked before the paid pill, which would otherwise
                     // claim this job is settled while the owner is holding
                     // money that is not theirs.
-                    $tag_html = '<span class="paintops-pipeline-tag po-tag-due">Overpaid ' . esc_html($card_cur . number_format((float) $card_fin['overpaid_amount'], 2)) . '</span>';
+                    $tag_html = '<span class="paintops-pipeline-tag po-tag-due">Overpaid ' . paintops_nt(esc_html($card_cur . number_format((float) $card_fin['overpaid_amount'], 2))) . '</span>';
                 } else {
                     $tag_html = '<span class="paintops-pipeline-tag po-tag-paid">Paid in full</span>';
                 }
@@ -678,7 +794,7 @@ function paintops_render_job_pipeline(): string {
     }
 
     paintops_handle_pipeline_action();
-    $po_pipe_notice = paintops_pipeline_notice();
+    $po_pipe_notice = paintops_render_pipeline_notice_block();
 
     global $wpdb;
     $jobs_table = paintops_table('jobs');
@@ -724,7 +840,7 @@ function paintops_render_job_pipeline(): string {
     ?>
     <?php paintops_enqueue_style('job-pipeline-board'); ?>
     <?php if ($po_pipe_notice !== '') : ?>
-        <div class="paintops-notice is-success" style="margin:0 0 14px;"><?php echo esc_html($po_pipe_notice); ?></div>
+        <?php echo wp_kses($po_pipe_notice, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
     <?php endif; ?>
     <?php
     /*
@@ -874,7 +990,7 @@ function paintops_render_job_pipeline(): string {
                         }
                     }
                     if ($cp_unpaid > 0) {
-                        $col_meta_parts[] = $cp_unpaid . ' unpaid &middot; ' . esc_html($board_cur . number_format($cp_outstanding, 2)) . ' outstanding';
+                        $col_meta_parts[] = $cp_unpaid . ' unpaid &middot; ' . esc_html(function_exists('paintops_money_tidy') ? paintops_money_tidy((float) $cp_outstanding, $board_cur) : $board_cur . number_format($cp_outstanding, 2)) . ' outstanding';
                     }
                 }
                 $col_meta = implode(' &middot; ', $col_meta_parts);

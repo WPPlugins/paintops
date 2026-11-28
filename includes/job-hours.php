@@ -48,6 +48,10 @@ function paintops_handle_job_hours_post(): void {
         if (!wp_verify_nonce(sanitize_text_field(wp_unslash((string) ($_POST['paintops_hours_nonce'] ?? ''))), 'paintops_job_hours_' . $job_id)) {
             return;
         }
+        // One render, one row (audit 2026-10-26 P3, decision 12a).
+        if (function_exists('paintops_once_check') && !paintops_once_check()) {
+            $back('again');
+        }
         $user_id = (int) ($_POST['hours_user_id'] ?? 0);
         $date    = sanitize_text_field(wp_unslash((string) ($_POST['hours_date'] ?? '')));
         $hours   = (float) str_replace(',', '.', sanitize_text_field(wp_unslash((string) ($_POST['hours_hours'] ?? '0'))));
@@ -90,7 +94,7 @@ add_action('template_redirect', 'paintops_handle_job_hours_post', 1);
 function paintops_render_job_hours_page(int $job_id): void {
     global $wpdb;
     if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
-        echo wp_kses(function_exists('paintops_permission_denied_box') ? paintops_permission_denied_box('this job\'s hours') : '<p>You do not have access to this page.</p>', paintops_kses_allowed_html(), paintops_kses_protocols());
+        echo wp_kses(function_exists('paintops_permission_denied_box') ? paintops_permission_denied_box(__('this job\'s hours', 'paintops')) : '<p>You do not have access to this page.</p>', paintops_kses_allowed_html(), paintops_kses_protocols());
         return;
     }
     $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $job_id));
@@ -98,15 +102,17 @@ function paintops_render_job_hours_page(int $job_id): void {
         echo '<p>Job not found.</p>';
         return;
     }
-    echo wp_kses(paintops_screen_title('Hours'), paintops_kses_allowed_html(), paintops_kses_protocols());
+    // The card first, then the title (decision 16a).
     if (function_exists('paintops_render_job_actions_bar')) {
         echo wp_kses(paintops_render_job_actions_bar($row, 'hours'), paintops_kses_allowed_html(), paintops_kses_protocols());
     }
+    echo wp_kses(paintops_screen_title('Hours'), paintops_kses_allowed_html(), paintops_kses_protocols());
 
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a one-word notice key from our own redirect
     $notice = isset($_GET['hoursNotice']) ? sanitize_key(wp_unslash($_GET['hoursNotice'])) : '';
     $notices = [
         'added'    => ['ok', 'Hours added.'],
+        'again'    => ['ok', 'Those hours were already added once, so nothing was added. They are in the list below.'],
         'removed'  => ['ok', 'Row removed.'],
         'nouser'   => ['err', 'Pick who did the work.'],
         'badhours' => ['err', 'Hours must be more than 0 and no more than 24 for one day.'],
@@ -120,6 +126,10 @@ function paintops_render_job_hours_page(int $job_id): void {
         "SELECT id, user_id, work_date, hours, notes FROM %i WHERE job_id = %d ORDER BY work_date DESC, id DESC",
         paintops_table('job_worker_hours'), $job_id)) ?: [];
     $total = 0.0;
+    // Per person per date, every row counted, so a second entry on the same
+    // day is caught even when each row is under the 24-hour cap (2026-10-01).
+    $po_day_tot = [];
+    foreach ($rows as $po_r) { $po_k = $po_r->user_id . '|' . $po_r->work_date; $po_day_tot[$po_k] = ($po_day_tot[$po_k] ?? 0) + (float) $po_r->hours; }
     foreach ($rows as $r) {
         $total += (float) $r->hours;
     }
@@ -144,6 +154,7 @@ function paintops_render_job_hours_page(int $job_id): void {
         <p class="description" style="margin:0 0 10px;">One row per person per day. Hours logged here feed the job's labor figures the moment Pro is on; on the Free plan they are the crew's timesheet for this job.</p>
         <form method="post" class="po-comm-form">
             <?php paintops_nonce_field('paintops_job_hours_' . $job_id, 'paintops_hours_nonce'); ?>
+            <?php echo wp_kses(function_exists('paintops_once_field') ? paintops_once_field() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
             <div class="po-comm-grid">
                 <label class="po-comm-field"><span>Date</span><input type="date" name="hours_date" value="<?php echo esc_attr(current_time('Y-m-d')); ?>"></label>
                 <label class="po-comm-field"><span>Who</span><select name="hours_user_id">
@@ -170,7 +181,7 @@ function paintops_render_job_hours_page(int $job_id): void {
                     <tr>
                         <td><?php echo esc_html(paintops_fmt_date((int) strtotime((string) $r->work_date))); ?></td>
                         <td><?php echo esc_html($name_of((int) $r->user_id)); ?></td>
-                        <td><?php echo esc_html(number_format((float) $r->hours, 2)); ?></td>
+                        <td><?php echo esc_html(number_format((float) $r->hours, 2)); ?><?php if (isset($po_day_tot[$r->user_id . '|' . $r->work_date]) && $po_day_tot[$r->user_id . '|' . $r->work_date] > 16) : ?> <span class="job-badge" style="background:#fff4d6;color:#8a5a00;" title="More than 16 hours for one person on one date, counting every row for that day">check</span><?php endif; ?></td>
                         <td><?php echo esc_html((string) ($r->notes ?? '')); ?></td>
                         <td>
                             <form method="post" style="display:inline;" onsubmit="return confirm('Remove this row?');">

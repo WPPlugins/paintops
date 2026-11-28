@@ -112,6 +112,17 @@ function paintops_default_job_categories(): array {
                 11 => ['label' => 'Front Door',         'text' => 'Repaint front entry door, both sides, including frame and threshold trim.', 'applies_to' => 'exterior'],
                 12 => ['label' => 'Garage Door',        'text' => 'Repaint garage door exterior face, excluding hardware and tracks.', 'applies_to' => 'exterior'],
                 13 => ['label' => 'Gates & Fencing',    'text' => 'Repaint gates and attached fencing visible from the street-facing elevation.', 'applies_to' => 'exterior'],
+                // 14-19 (1.2.083): the items the five retired template
+                // categories had that these defaults did not (Mike,
+                // 2026-10-19), so a new install keeps them without the
+                // duplicate categories. Appended, never renumbered: ids
+                // are what saved quotes point at.
+                14 => ['label' => 'Staining',             'text' => 'Apply stain and topcoat to specified wood surfaces, matching the sample approved by the customer.', 'applies_to' => 'interior'],
+                15 => ['label' => 'Brick',                'text' => 'Paint or seal exterior brick surfaces as specified, using a breathable masonry-grade coating.', 'applies_to' => 'exterior'],
+                16 => ['label' => 'Shutters & Trim',      'text' => 'Repaint shutters and exterior trim, removed and re-hung if needed for full coverage.', 'applies_to' => 'exterior'],
+                17 => ['label' => 'New Drywall Primer',   'text' => 'Apply one coat of PVA primer to all new drywall surfaces prior to finish coats.', 'applies_to' => 'interior'],
+                18 => ['label' => 'Bare Surface Primer',  'text' => 'Apply one coat of exterior-grade primer to all bare/new exterior surfaces.', 'applies_to' => 'exterior'],
+                19 => ['label' => 'Caulk Windows & Doors', 'text' => 'Caulk windows and doors as needed. Caulk will be applied to inner joints only.', 'applies_to' => 'exterior'],
             ],
         ],
         2 => [
@@ -138,6 +149,10 @@ function paintops_default_job_categories(): array {
                 5 => ['label' => 'Common Areas / Hallways', 'text' => 'Repaint common areas and hallways, coordinated to maintain a clear path of travel during work hours.', 'applies_to' => 'interior'],
                 6 => ['label' => 'Ceilings',                'text' => 'Repaint drop or drywall ceilings in specified areas with a flat finish.', 'applies_to' => 'interior'],
                 7 => ['label' => 'Doors & Frames',          'text' => 'Repaint interior doors and frames throughout the specified suite(s).', 'applies_to' => 'interior'],
+                // 8-9 (1.2.083): from the retired New Construction
+                // templates, see the Residential note above.
+                8 => ['label' => 'New Drywall Primer',      'text' => 'Apply one coat of PVA primer to all new drywall surfaces prior to finish coats.', 'applies_to' => 'interior'],
+                9 => ['label' => 'Bare Surface Primer',     'text' => 'Apply one coat of exterior-grade primer to all bare/new exterior surfaces.', 'applies_to' => 'exterior'],
             ],
         ],
     ];
@@ -151,9 +166,10 @@ function paintops_default_job_categories(): array {
  * Maintenance), left over from Coastal Standard FL's original painting +
  * home-services business. A dedicated painting shop never sees them
  * unless they choose to. A small painter who also does other work can
- * add any of these from Business Settings with one click, fully
+ * add either of these from Business Settings with one click, fully
  * pre-filled with standards/resource tips/supply hints, instead of
- * typing a category from scratch.
+ * typing a category from scratch. (Two remain; see the note at the end
+ * of the list for the five retired in 1.2.082.)
  *
  * Keyed by a stable slug rather than a numeric ID, a numeric category
  * ID is only assigned once a template is actually added to a business's
@@ -206,153 +222,77 @@ function paintops_category_template_library(): array {
         //   cabinet_trim      doors/drawers/boxes per unit, trim per foot
         //   labor_days        crew days and cost from area, before a crew exists
         //   deck_fence_stain  deck by area, fence by length x height
-        // Residential and Interior Repaint get cabinet_trim because those
-        // quotes routinely include doors and cabinets (Residential even
-        // ships a "Cabinets" scope component). Exterior Repaint gets
-        // deck_fence_stain because an exterior job so often picks up a
-        // deck or a fence.
+        // Residential gets cabinet_trim because those quotes routinely
+        // include doors and cabinets (it ships a "Cabinets" scope
+        // component).
         //
         // LABOR DAYS IS ON EVERY CATEGORY (Mike, 2026-09-22), not just the
-        // commercial and new-construction ones. It is where the production
-        // rate lives, and that rate is now a setting the owner keeps per
-        // category (see paintops_category_production_rate()) with the
-        // measured evidence on its own screen (Production Rates). A tool
-        // that only appears on some categories leaves the rest quoting
-        // from memory, so it belongs everywhere.
+        // commercial one. It is where the production rate lives, and that
+        // rate is a setting the owner keeps per category (see
+        // paintops_category_production_rate()) with the measured evidence
+        // on its own screen (Production Rates). A tool that only appears
+        // on some categories leaves the rest quoting from memory, so it
+        // belongs everywhere.
         //
         // THIS CHANGES NEW INSTALLS ONLY. Saved categories are left alone:
         // an unchecked box is a legitimate choice and re-checking it under
         // someone would be worse than leaving their toolbox as they set it.
         //
-        // The five templates below are more specific slices of painting
-        // work than the broad "Residential Painting"/"Commercial
-        // Painting" categories a new install starts with. Each one's
-        // real value is its 'scope_components' checklist, a punch
-        // list of common line items for that kind of job. Checking one
-        // on the New/Edit Quote screen inserts its 'text' into the
-        // Description of Work, while the short 'label' is all that
-        // shows in the checklist itself (see paintops_normalize_job_category()).
-        // Every label/text pair is fully editable after the template is
-        // added, these are just a starting point so a painter isn't
-        // staring at a blank list.
-        'repaint_interior' => [
-            'name'                => 'Interior Repaint',
-            'email_phrase'        => 'interior repaint quote for your home',
-            'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Furniture and flooring in active work areas will be covered or protected. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-            'calculators'         => ['paint_sqft', 'paint_materials', 'cabinet_trim', 'labor_days'],
-            'default_quote_title' => 'Interior Repaint',
-            'supply_hints'        => [
-                'i.e. 2 painters on-site',
-                'i.e. 5 Gallons SW Interior Primer',
-                'i.e. Drywall patch compound',
-                'i.e. 10 Tubes Caulking',
-                'i.e. 8 Gallons SW Emerald Interior Paint',
-            ],
-            'scope_components' => [
-                1 => ['label' => 'Walls',              'text' => 'Repaint all specified interior walls with primer as needed and two finish coats.', 'applies_to' => 'interior'],
-                2 => ['label' => 'Ceilings',            'text' => 'Repaint ceilings in specified areas with a flat finish, one coat over existing color or two coats for a color change.', 'applies_to' => 'interior'],
-                3 => ['label' => 'Doors',               'text' => 'Repaint interior doors, both sides, including door edges.', 'applies_to' => 'interior'],
-                4 => ['label' => 'Trim',                'text' => 'Repaint trim throughout the specified areas, caulked and sanded as needed.', 'applies_to' => 'interior'],
-                5 => ['label' => 'Baseboards',           'text' => 'Repaint baseboards throughout the specified areas, caulked to the wall as needed. Caulk will be applied to the top joint only, not the floor gap.', 'applies_to' => 'interior'],
-                6 => ['label' => 'Crown Molding',        'text' => 'Repaint crown molding throughout the specified areas.', 'applies_to' => 'interior'],
-                7 => ['label' => 'Cabinets',             'text' => 'Repaint cabinet doors, drawer fronts, and face frames. Cabinet interiors and hardware are not included unless listed separately.', 'applies_to' => 'interior'],
-                8 => ['label' => 'Staining',              'text' => 'Apply stain and topcoat to specified wood surfaces, matching the sample approved by the customer.', 'applies_to' => 'interior'],
-            ],
-        ],
-        'repaint_exterior' => [
-            'name'                => 'Exterior Repaint',
-            'email_phrase'        => 'exterior repaint quote for your home',
-            'standards'           => "Work areas will be professionally maintained and managed throughout the project, with attention to cleanliness and safety. Landscaping and walkways near work areas will be protected during prep and painting. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-            'calculators'         => ['paint_sqft', 'paint_materials', 'deck_fence_stain', 'labor_days'],
-            'default_quote_title' => 'Exterior Repaint',
-            'supply_hints'        => [
-                'i.e. 2 painters on-site',
-                'i.e. 5 Gallons SW Exterior Primer',
-                'i.e. Stucco Patch',
-                'i.e. 10 Tubes Caulking',
-                'i.e. 8 Gallons SW Exterior Paint',
-            ],
-            'scope_components' => [
-                1 => ['label' => 'Stucco',              'text' => 'Repaint all accessible exterior stucco surfaces. Minor crack patching is included; larger structural cracks are billed separately.', 'applies_to' => 'exterior'],
-                2 => ['label' => 'Siding',               'text' => 'Repaint all accessible exterior siding, including visible seams and edges.', 'applies_to' => 'exterior'],
-                3 => ['label' => 'Brick',                'text' => 'Paint or seal exterior brick surfaces as specified, using a breathable masonry-grade coating.', 'applies_to' => 'exterior'],
-                4 => ['label' => 'Gates & Fencing',       'text' => "Repaint gates and attached fencing visible from the street-facing elevation.", 'applies_to' => 'exterior'],
-                5 => ['label' => 'Soffits & Fascia',      'text' => 'Repaint soffits and fascia boards along the roofline.', 'applies_to' => 'exterior'],
-                6 => ['label' => 'Shutters & Trim',       'text' => 'Repaint shutters and exterior trim, removed and re-hung if needed for full coverage.', 'applies_to' => 'exterior'],
-                7 => ['label' => 'Front Door',           'text' => 'Repaint front entry door, both sides, including frame and threshold trim.', 'applies_to' => 'exterior'],
-                8 => ['label' => 'Garage Door',          'text' => 'Repaint garage door exterior face, excluding hardware and tracks.', 'applies_to' => 'exterior'],
-            ],
-        ],
-        'new_construction_interior' => [
-            'name'                => 'New Construction - Interior',
-            'email_phrase'        => 'new construction interior painting quote',
-            'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-            'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-            'default_quote_title' => 'New Construction Interior Painting',
-            'supply_hints'        => [
-                'i.e. 3 painters on-site',
-                'i.e. 10 Gallons PVA Primer',
-                'i.e. Drywall patch compound',
-                'i.e. 20 Tubes Caulking',
-                'i.e. 12 Gallons Interior Paint',
-            ],
-            'scope_components' => [
-                1 => ['label' => 'Caulk',                'text' => 'Caulk all interior joints, gaps, and nail holes prior to priming as needed for a finish-ready surface.', 'applies_to' => 'interior'],
-                2 => ['label' => 'PVA Primer',            'text' => 'Apply one coat of PVA primer to all new drywall surfaces prior to finish coats.', 'applies_to' => 'interior'],
-                3 => ['label' => 'Ceilings',              'text' => 'Apply flat finish paint to all ceilings, one coat over primer.', 'applies_to' => 'interior'],
-                4 => ['label' => 'Baseboards',            'text' => 'Prime and paint baseboards throughout, caulked to the wall prior to the finish coat.', 'applies_to' => 'interior'],
-                5 => ['label' => 'Trim',                  'text' => 'Prime and paint door/window casing and trim throughout.', 'applies_to' => 'interior'],
-                6 => ['label' => 'Doors',                 'text' => 'Prime and paint all interior doors, both sides and edges, prior to hardware installation.', 'applies_to' => 'interior'],
-                7 => ['label' => 'Walls',                 'text' => 'Apply two finish coats of paint to all interior walls per the approved color schedule.', 'applies_to' => 'interior'],
-            ],
-        ],
-        'new_construction_exterior' => [
-            'name'                => 'New Construction - Exterior',
-            'email_phrase'        => 'new construction exterior painting quote',
-            'standards'           => "Work is scheduled and coordinated with the builder/GC's timeline and is weather-dependent. Surfaces are prepped and inspected prior to painting to confirm they're finish-ready. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-            'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-            'default_quote_title' => 'New Construction Exterior Painting',
-            'supply_hints'        => [
-                'i.e. 3 painters on-site',
-                'i.e. 10 Gallons Exterior Primer',
-                'i.e. Stucco Patch',
-                'i.e. 20 Tubes Caulking',
-                'i.e. 12 Gallons Exterior Paint',
-            ],
-            'scope_components' => [
-                1 => ['label' => 'Caulk Windows & Doors', 'text' => 'Caulk windows and doors as needed. Caulk will be applied to inner joints only.', 'applies_to' => 'exterior'],
-                2 => ['label' => 'Primer',                'text' => 'Apply one coat of exterior-grade primer to all bare/new exterior surfaces.', 'applies_to' => 'exterior'],
-                3 => ['label' => 'Paint',                  'text' => 'Apply two finish coats of exterior paint per the approved color schedule.', 'applies_to' => 'exterior'],
-                4 => ['label' => 'Soffits & Fascia',       'text' => 'Prime and paint soffits and fascia boards along the full roofline.', 'applies_to' => 'exterior'],
-                5 => ['label' => 'Roof Eaves',             'text' => 'Prime and paint exposed roof eaves and rafter tails as accessible.', 'applies_to' => 'exterior'],
-                6 => ['label' => 'Garage Door',            'text' => 'Prime and paint garage door exterior face prior to final walkthrough.', 'applies_to' => 'exterior'],
-                7 => ['label' => 'Exterior Doors',         'text' => 'Prime and paint all exterior doors, both sides, including frames and thresholds.', 'applies_to' => 'exterior'],
-            ],
-        ],
-        'commercial' => [
-            'name'                => 'Commercial Repaint',
-            'email_phrase'        => 'commercial painting quote',
-            'standards'           => "Work is scheduled around business hours to minimize disruption to operations, tenants, or customers, per prior agreement. Work areas will be professionally maintained and managed throughout the project. All waste, including excess paint, materials, and packaging, will be cleaned up and either recycled or disposed of properly.",
-            'calculators'         => ['paint_sqft', 'paint_materials', 'labor_days'],
-            'default_quote_title' => 'Commercial Repaint',
-            'supply_hints'        => [
-                'i.e. 3 painters on-site',
-                'i.e. 5 Gallons Commercial-Grade Primer',
-                'i.e. Drywall patch compound',
-                'i.e. 10 Tubes Caulking',
-                'i.e. 10 Gallons Commercial-Grade Paint',
-            ],
-            'scope_components' => [
-                1 => ['label' => 'Office Interiors',        'text' => 'Repaint office interior walls, two coats over existing color, during after-hours or scheduled off-peak times.', 'applies_to' => 'interior'],
-                2 => ['label' => 'Storefront',               'text' => 'Repaint storefront exterior facade, including trim and entry doors, coordinated with business hours to minimize disruption.', 'applies_to' => 'exterior'],
-                3 => ['label' => 'Utility Room',              'text' => 'Repaint utility/mechanical rooms with a durable, easy-clean finish.', 'applies_to' => 'interior'],
-                4 => ['label' => 'Restrooms',                 'text' => 'Repaint restroom walls with a moisture-resistant, scrubbable finish.', 'applies_to' => 'interior'],
-                5 => ['label' => 'Common Areas / Hallways',   'text' => 'Repaint common areas and hallways, coordinated to maintain a clear path of travel during work hours.', 'applies_to' => 'interior'],
-                6 => ['label' => 'Ceilings',                  'text' => 'Repaint drop or drywall ceilings in specified areas with a flat finish.', 'applies_to' => 'interior'],
-                7 => ['label' => 'Doors & Frames',            'text' => 'Repaint interior doors and frames throughout the specified suite(s).', 'applies_to' => 'interior'],
-            ],
-        ],
+        // FIVE TEMPLATES WERE RETIRED HERE IN 1.2.082 (Mike 2026-10-19):
+        // Interior Repaint, Exterior Repaint, New Construction - Interior,
+        // New Construction - Exterior and Commercial Repaint. Each was a
+        // slice the job form already describes with its other two fields:
+        // Work Areas (the Interior / Exterior boxes, which filter the
+        // category's checklist) and Job Classification (Repaint, New
+        // Construction, ...). Adding "Interior Repaint" as a category lost
+        // the residential/commercial distinction and still asked
+        // interior or exterior, and Commercial Repaint was the default
+        // Commercial category again. The two that remain are genuinely
+        // other kinds of work.
+        //
+        // NOTHING SAVED CHANGES. A category added from one of the retired
+        // templates lives in the paintops_job_categories option like any
+        // hand-made one, with no mark saying where it came from, and keeps
+        // working exactly as before; only the card offering it again is
+        // gone. No migration, by decision: the customer-facing quote reads
+        // the category's name and standards when it is opened, so merging
+        // or renaming categories under an owner would change quotes
+        // already in customers' hands.
     ];
+}
+
+/**
+ * The id of the category that came from a template, or 0 when none did.
+ *
+ * A category added from a card carries its template's slug under
+ * 'template' (1.2.082). Categories added before that have no mark, so a
+ * name that equals the template's name counts too: that is the name the
+ * card gave it, and a shop that renamed it has, for this purpose, made it
+ * its own. The card uses this for its "Added" state and the add handler
+ * to refuse a second copy.
+ *
+ * @param array<int, array<string, mixed>> $categories paintops_job_categories()
+ */
+function paintops_category_from_template(string $template_key, array $categories): int {
+    $library = paintops_category_template_library();
+    if (!isset($library[$template_key])) {
+        return 0;
+    }
+    foreach ($categories as $id => $cat) {
+        if ((string) ($cat['template'] ?? '') === $template_key) {
+            return (int) $id;
+        }
+    }
+    $template_name = strtolower(trim((string) ($library[$template_key]['name'] ?? '')));
+    if ($template_name === '') {
+        return 0;
+    }
+    foreach ($categories as $id => $cat) {
+        if (strtolower(trim((string) ($cat['name'] ?? ''))) === $template_name) {
+            return (int) $id;
+        }
+    }
+    return 0;
 }
 
 /**
@@ -593,6 +533,12 @@ function paintops_default_pricing_rules(): array {
         // The default is the neutral word. See paintops_calc_tax_amount().
         'tax_label'              => 'Tax',
         'tax_percent'            => 0,
+        // Second tax on the default rate (1.2.079): for a province that
+        // charges two taxes on the same work (GST + PST). The job is
+        // stamped with the two rates added together and the documents
+        // print the two lines separately. Blank or 0 = one line.
+        'tax2_label'             => '',
+        'tax2_percent'           => 0,
         // Additional named tax rates, for a shop that works across more
         // than one taxing jurisdiction (a contractor near a state or
         // county line). Each entry is ['label' => 'Los Angeles County',

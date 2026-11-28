@@ -84,7 +84,6 @@
 	color: var(--po-on-nav, rgba(255,255,255,.80)) !important;
 	font-weight: 500; font-size: var(--po-fs-body, 14px); text-decoration: none;
 	line-height: 1.3;
-	box-shadow: inset 3px 0 0 transparent;
 	transition: background-color .12s ease;
 }
 .paintops-shell .po-side-nav a:hover { background: var(--po-on-nav-hover, rgba(255,255,255,.07)); color: var(--po-on-nav-strong, #fff) !important; }
@@ -96,7 +95,6 @@
 	background: var(--po-on-nav-active, rgba(255,255,255,.12));
 	color: var(--po-on-nav-strong, #fff) !important;
 	font-weight: 600;
-	box-shadow: inset 3px 0 0 var(--po-nav-marker, #98C1D9);
 }
 .paintops-shell .po-side-ic { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
 .paintops-shell .po-side-nav a.is-active .po-side-ic { opacity: 1; }
@@ -202,6 +200,38 @@
  * footer stays quiet. */
 .po-side-foot a.po-side-logout{color:var(--po-on-nav,rgba(255,255,255,.80));text-decoration:none;font-weight:600;}
 .po-side-foot a.po-side-logout:hover{text-decoration:underline;}
+/* Hover ink pinned (Mike 2026-10-01: "hovering over WP Admin and Sign out
+ * is dark and makes the text almost invisible"). The two rules above set
+ * the resting colour only, so a theme's own a:hover (dark ink on a light
+ * page) won on hover and painted dark text on the dark rail. Same !important
+ * the nav links use, since the theme's rule can be arbitrarily specific. */
+.paintops-shell .po-side-foot a:hover,
+.paintops-shell .po-side-foot a:focus { color: var(--po-on-nav-strong, #fff) !important; text-decoration: underline; }
+
+/* The two per-person switches in the sidebar foot (audit 2026-10-26,
+ * decision 4): Larger text (for the person's phone) and the maps app.
+ * Folded under "Page Settings" (Mike 2026-10-28): the toggle sits beside
+ * Settings in the foot's link row and reads like the links around it. */
+.po-side-foot .po-side-links { display: inline-flex; align-items: center; gap: 4px; }
+.po-side-foot .po-side-prefs-toggle { display: inline-flex; align-items: center; gap: 3px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--po-on-nav, rgba(255,255,255,.80)); font: inherit; font-weight: 600; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.po-side-foot .po-side-prefs-toggle:hover, .po-side-foot .po-side-prefs-toggle:focus-visible { color: var(--po-on-nav-strong, #fff); text-decoration: underline; }
+.po-side-foot .po-side-prefs-toggle:focus-visible { outline: 2px solid var(--po-nav-marker, #98C1D9); outline-offset: 2px; }
+.po-side-foot .po-side-chev { width: 12px; height: 12px; transition: transform .15s ease; }
+.po-side-foot .po-side-prefs-toggle[aria-expanded="true"] .po-side-chev { transform: rotate(180deg); }
+.paintops-shell .po-side-prefs { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; margin-top: 2px; border-top: 1px solid var(--po-on-nav-line, rgba(255,255,255,.13)); }
+.paintops-shell .po-side-prefs[hidden] { display: none; }
+.paintops-shell .po-side-prefs .po-text-size-form { display: block; }
+.paintops-shell .po-side-prefs .po-text-size-btn { width: 100%; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--po-on-nav, rgba(255,255,255,.80)); padding: 4px 0; min-height: 28px; }
+.paintops-shell .po-side-prefs .po-text-size-btn .dashicons { display: none; }
+.paintops-shell .po-side-prefs .po-text-size-btn strong { color: var(--po-nav-marker, #98C1D9); }
+.paintops-shell .po-side-prefs .po-text-size-btn:hover { color: var(--po-on-nav-strong, #fff); }
+.paintops-shell .po-side-prefs .po-dir-choice { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+.paintops-shell .po-side-prefs .po-dir-choice-label { color: var(--po-on-nav-muted, rgba(255,255,255,.56)); font-size: 11px; font-weight: 600; }
+.paintops-shell .po-side-prefs .po-dir-choice-label .dashicons { display: none; }
+.paintops-shell .po-side-prefs .po-dir-choice-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.paintops-shell .po-side-prefs .po-dir-choice-btn { font-size: 11px; padding: 5px 8px; min-height: 26px; background: transparent; color: var(--po-on-nav, rgba(255,255,255,.80)); border-color: var(--po-on-nav-line, rgba(255,255,255,.28)); }
+.paintops-shell .po-side-prefs .po-dir-choice-btn:hover { color: var(--po-on-nav-strong, #fff); border-color: var(--po-on-nav, rgba(255,255,255,.8)); }
+.paintops-shell .po-side-prefs .po-dir-choice-btn.is-current { background: var(--po-nav-marker, #98C1D9); color: #0d2233; border-color: transparent; }
 
 /* Phones keep the bottom bar, even in shell mode (Mike 2026-09-13) ----------
  * The rule at the top of this file hid the bottom nav on EVERY device on the
@@ -224,6 +254,7 @@
 	/* The "More" sheet and its backdrop manage their own [hidden] attribute
 	 * (app-nav.js), so only un-hide the shown state. */
 	.paintops-shell .pbn-sheet:not([hidden]) { display: block !important; }
+	.paintops-shell .pbn-sheet-more:not([hidden]) { display: grid !important; } /* the tiles (1.2.084) */
 	.paintops-shell .pbn-sheet-backdrop:not([hidden]) { display: block !important; }
 	/* Clear the fixed bar. body.paintops-nav-bottom-active already gets
 	 * --pbn-clear padding (app-nav.css), but in shell mode the scrolling

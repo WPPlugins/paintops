@@ -104,6 +104,17 @@
   }
 }
 
+/* Review ask card at the foot of Checkup (1.2.078). The buttons sit in one
+ * wrapping row with the link styled as the primary button; the account note
+ * is a closed <details> so the card stays short for the owner who already
+ * has an account. */
+.po-review-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 0; }
+.po-review-ask-actions .paintops-btn { margin: 0; }
+.po-review-ask .po-review-ask-fine { font-size: 0.92em; opacity: 0.85; }
+.po-review-ask-account { margin-top: 10px; }
+.po-review-ask-account summary { cursor: pointer; font-weight: 600; }
+.po-review-ask-account ol { margin: 8px 0 0 20px; }
+
 /* Sub-headings inside a screen (2026-09-13, second look). 26 bare <h3> and
  * 6 bare <h4> across the app carried no size at all, so like the body copy
  * above they rendered at whatever the host theme puts on a heading, which
@@ -410,6 +421,8 @@
   margin: 0 0 14px;
   font-size: 14px;
   font-weight: 600;
+  /* A regular 1px border, never a thick accent bar on the left or top
+   * (Mike 2026-09-29). */
   border: 1px solid transparent;
   line-height: 1.4;
   animation: paintops-notice-in .18s ease-out;
@@ -516,6 +529,7 @@ body .po-page-head {
   align-items: end; /* line up inputs */
 }
 
+.addr-row-2 { grid-template-columns: 1fr 1fr; align-items: start; } /* Date | Workers | Days | Area; the phone rule below stacks it (1.2.084: it used to be an inline style no rule could override) */
 .addr-row label {
   display: block;
   font-weight: 600;
@@ -596,7 +610,6 @@ body .po-page-head {
   padding: 10px 12px;
   background: var(--po-tile-bg, #f6f8fa);
   border: 1px solid var(--po-card-border, #e3e6ea);
-  border-left: 3px solid var(--po-accent, #4682B4);
   border-radius: var(--po-radius-xs, 4px);
   color: var(--po-heading, #293241);
   font-size: var(--po-fs-label, 11px);
@@ -728,9 +741,12 @@ body .po-page-head {
   letter-spacing: .07em;
   color: var(--po-text-muted, #5b6673);
   margin-bottom: var(--po-s1, 4px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Wraps onto a second line rather than clipping ("GST + PST (...",
+   * "PROFIT / HO..." at 1280px, audit 2026-10-13); the figure below keeps
+   * its place because the tiles share a row. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .cs-fin-stat strong {
@@ -1355,6 +1371,89 @@ details.cs-fin-acc > summary .cs-fin-acc-meta {
  * beside it agree. */
 .cs-fin-warn { color: #8a6d3b; }
 details.cs-fin-acc > .cs-fin-acc-body { padding: 2px 18px 18px; }
+/* The "?" beside a section heading and the help it opens (2026-10-28).
+ * The icon is 22px with a 44px hit area; the panel is a block under the
+ * heading that pushes the content down, never a floating tooltip. */
+.po-help-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin: 0 0 0 8px; padding: 0; flex: 0 0 auto;
+  border: 0; border-radius: 50%; background: transparent;
+  color: #9aa5b1; /* a soft grey ring and mark, not a dark one */
+  cursor: pointer; vertical-align: middle; -webkit-appearance: none; appearance: none;
+}
+.po-help-btn svg { width: 22px; height: 22px; display: block; }
+.po-help-btn::after { content: ""; position: absolute; inset: -11px; }
+.po-help-btn:hover, .po-help-btn:focus-visible, .po-help-btn[aria-expanded="true"] {
+  color: var(--po-accent, #437bab);
+}
+/* Pinned against the form-button and theme hover rules (Mike 2026-10-28:
+ * "Hovering over the help icon turns it solid blue"): `.job-form button`
+ * paints a solid accent fill and a theme's button:hover does the same, and
+ * each outranks the single class above. Body class plus the button's class
+ * beats both without !important; the icon is only ever a grey ring that
+ * turns accent, never a filled button. */
+body.paintops-app-canvas .po-help-btn,
+body.paintops-app-canvas .po-help-btn:hover,
+body.paintops-app-canvas .po-help-btn:focus,
+body.paintops-app-canvas .po-help-btn:active,
+body.paintops-app-canvas .job-form .po-help-btn,
+body.paintops-app-canvas .job-form .po-help-btn:hover {
+  background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 0 0 8px;
+  width: 22px !important; height: 22px !important; min-height: 0 !important; line-height: 1; border-radius: 50%;
+}
+/* !important is safe here, unlike on .button (see the note above the
+ * .button:hover rule): this icon carries no inline style and never wants a
+ * fill, so a theme's !important hover cannot be allowed to win either. */
+body.paintops-app-canvas .po-help-btn { color: #9aa5b1 !important; }
+body.paintops-app-canvas .po-help-btn:hover,
+body.paintops-app-canvas .po-help-btn:focus-visible,
+body.paintops-app-canvas .po-help-btn[aria-expanded="true"] { color: var(--po-accent, #437bab) !important; }
+.po-help-btn:focus-visible { outline: 2px solid var(--po-heading, #2f5aae); outline-offset: 2px; }
+details.cs-fin-acc > summary .po-help-btn { margin-left: 2px; }
+.po-help-pop {
+  margin: 6px 0 14px; padding: 10px 14px;
+  border-radius: var(--po-radius-xs, 6px); /* no left rule: the tint alone marks it (Mike 2026-10-28, "do not use left borders") */
+  background: var(--po-tile-bg, #f3f6f9);
+  font-size: var(--po-fs-meta, 13px); line-height: 1.5; color: var(--po-text, #333);
+}
+.po-help-pop[hidden] { display: none; }
+.po-help-pop p { margin: 0 0 8px; }
+.po-help-pop p:last-child { margin-bottom: 0; }
+
+/* Row actions as text links (2026-10-30, Mike: the expenses table's five
+ * buttons per row "are cluttered"): Edit and Remove on an expense row, Edit
+ * and Remove on a saved hours row. A link reads as a small, secondary act;
+ * a button beside a button beside a button reads as a form. Pinned with the
+ * body class and !important for the same reason as the help icon: a theme
+ * that fills every button on hover must not reach these. */
+.po-rowlinks { display: inline-flex; align-items: center; gap: 14px; white-space: nowrap; }
+.po-rowlinks form { margin: 0; display: inline; }
+body.paintops-app-canvas .po-rowlink,
+body.paintops-app-canvas .po-rowlink:hover,
+body.paintops-app-canvas .po-rowlink:focus,
+body.paintops-app-canvas .po-rowlink:active,
+body.paintops-app-canvas .job-form .po-rowlink,
+body.paintops-app-canvas .job-form .po-rowlink:hover {
+  display: inline; background: transparent !important; border: 0 !important; box-shadow: none !important;
+  padding: 0 !important; margin: 0; min-height: 0 !important; height: auto !important; line-height: 1.4 !important;
+  font: inherit; font-size: var(--po-fs-meta, 12.5px) !important; font-weight: 600 !important;
+  color: var(--po-accent, #437bab) !important; text-decoration: none !important; cursor: pointer; text-transform: none !important;
+}
+body.paintops-app-canvas .po-rowlink:hover,
+body.paintops-app-canvas .po-rowlink:focus-visible { text-decoration: underline !important; }
+body.paintops-app-canvas .po-rowlink.po-rowlink-danger,
+body.paintops-app-canvas .po-rowlink.po-rowlink-danger:hover,
+body.paintops-app-canvas .po-rowlink.po-rowlink-danger:focus { color: var(--po-negative, #b3591e) !important; }
+/* The expenses table's receipt cell: one Add Receipt button, then the two
+ * picker choices in its place. The attribute alone loses to the button rules. */
+.po-receipt-add[hidden], .po-receipt-pick[hidden] { display: none !important; }
+.po-receipt-pick .paintops-photo-picker { gap: 6px; }
+/* Hours (Financials): saved rows are text, the line under the table after a
+ * save says what is on file (2026-10-30). */
+#cs-hours-table .cs-hours-text { font-variant-numeric: tabular-nums; }
+#cs-hours-table tr.is-saved > td { padding-top: 11px; padding-bottom: 11px; }
+.cs-fin-savednote { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--po-positive, #1a7a43); font-weight: 600; font-size: var(--po-fs-body, 14px); }
+.cs-fin-savednote .dashicons { font-size: 20px; width: 20px; height: 20px; }
 /* Sections that render their own .cs-financial-box inside an accordion
  * (Invoices, Expenses) shed the inner card chrome so it doesn't double. */
 details.cs-fin-acc .cs-financial-box {
@@ -1605,7 +1704,6 @@ details.po-biz-acc > .cs-fin-acc-body { padding: 0 22px 20px; }
   margin: 0 0 20px;
   padding: 14px 16px;
   border: 1px solid #e6b3b0;
-  border-left: 4px solid #c0392b;
   border-radius: var(--po-radius-xs, 4px);
   background: #fdecea;
   color: #9b1c17;
@@ -1969,6 +2067,9 @@ input[type="checkbox"] {
 .pv-glance-inline { display:flex; flex-wrap:wrap; gap:2px 36px; align-items:baseline; }
 .pv-glance-inline .pv-glance-row { padding:2px 0; white-space:nowrap; }
 .pv-glance-inline .pv-glance-row strong { min-width:0; margin-right:6px; }
+/* On a phone a long schedule ("31 de diciembre de 2026 8:00 AM por 3 días",
+   1.2.083) ran past the card's edge; the row may wrap there. */
+@media (max-width: 480px) { .pv-glance-inline .pv-glance-row { white-space:normal; } }
 
 /* Assigned team members in the "Workers:" glance row, with opt-in
    Call/Text links (job-view.php). Links only render when a teammate has
@@ -2380,7 +2481,6 @@ input[type="checkbox"] {
   background: var(--po-accent-soft, rgba(70,130,180,0.10));
   font-weight: 700;
   color: var(--po-accent, #4682B4);
-  box-shadow: inset 3px 0 0 var(--po-accent, #4682B4);
 }
 .pv-more-actions a.po-act-active .po-act-ic { color: var(--po-accent, #4682B4); }
 
@@ -2398,7 +2498,7 @@ input[type="checkbox"] {
   padding: 9px 12px;
   border-radius: 8px;
   background: var(--po-accent-soft, rgba(70,130,180,0.10));
-  box-shadow: inset 3px 0 0 var(--po-accent, #4682B4);
+  border: 1px solid var(--po-accent, #4682B4);
   color: var(--po-text, #2b3440);
   font-size: 13px;
   line-height: 1.45;
@@ -2751,9 +2851,10 @@ header.entry-header h1,
  * strip's empty sixth cell resolved to 0px while a row's Actions toggle
  * resolved to ~63px, and the 1fr title column swallowed the difference.
  * The result was a header whose CREW and VALUE labels sat 63px to the right
- * of the values they named. A fixed track makes every row agree; 76px
- * holds "Actions" plus its caret with room for a theme's larger font. */
-.po-jrow { position: relative; display: grid; grid-template-columns: 130px 120px minmax(0, 1fr) 130px 110px 76px; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
+ * of the values they named. A fixed track makes every row agree; 104px
+ * holds "Job actions" (1.2.079, was "Actions" at 76px) plus its caret with
+ * room for a theme's larger font. */
+.po-jrow { position: relative; display: grid; grid-template-columns: 130px 120px minmax(0, 1fr) 130px 110px 128px; gap: var(--po-s3, 12px); align-items: center; padding: var(--po-s3, 12px) var(--po-s4, 16px); border-top: 1px solid var(--po-line, #f1f4f7); }
 .po-jrow:hover { background: var(--po-hover, #f6f9fb); }
 
 /* COLUMN HEADER STRIP (Mike 2026-09-19). Same grid as .po-jrow so the
@@ -3112,17 +3213,38 @@ header.entry-header h1,
  * now (see the rule above), so a selector naming just this one would only
  * out-specify the collapsed layouts' display:block and keep the date label
  * off on a phone, where it is needed. Removed 2026-09-19. */
-.po-jrow-crew { display: inline-flex; }
+.po-jrow-crew { display: block; }
+/* The crew button is a plain control, not a theme button: every theme
+   default (background, border, shadow, padding, min-height, transform) is
+   reset here with !important because front-end themes style bare <button>
+   elements with high-specificity rules of their own. */
+.po-jrow-crew .po-jrow-crewbtn,
+.po-jrow-crew .po-jrow-crewbtn:hover,
+.po-jrow-crew .po-jrow-crewbtn:focus,
+.po-jrow-crew .po-jrow-crewbtn:active { display: inline-flex !important; align-items: center !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; min-width: 0 !important; height: auto !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: inherit !important; font: inherit !important; line-height: 1 !important; text-align: left !important; text-transform: none !important; text-decoration: none !important; letter-spacing: normal !important; cursor: pointer !important; transform: none !important; appearance: none !important; -webkit-appearance: none !important; }
+.po-jrow-crew .po-jrow-crewbtn:focus-visible { outline: 2px solid var(--po-accent, #2f6fed) !important; outline-offset: 2px !important; border-radius: 4px !important; }
+.po-jrow-crewnames { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; color: var(--po-text, #2b3440); }
+.po-jrow-crewnames li { display: block; margin: 0; padding: 1px 0; }
+.po-jrow-crewnames[hidden] { display: none; }
 .po-jrow-avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--po-accent, #3D5A80); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--po-card-bg, #fff); }
-.po-jrow-avatar + .po-jrow-avatar { margin-left: -8px; }
+/* A light overlap with a ring, so each person's two letters stay readable
+ * (audit 2026-10-13: "MB DS SO" read as "MEDSSO" at -8px). */
+.po-jrow-avatar + .po-jrow-avatar { margin-left: -4px; }
+.po-jrow-avatar { box-shadow: 0 0 0 2px var(--po-card-bg, #fff); }
 .po-jrow-avatar-more { background: var(--po-tile-bg, #eef2f6); color: var(--po-text-muted, #667581); }
 
 /* Per-row Actions menu (Mike 2026-09-10): a compact "Actions" toggle in the
  * row's trailing cell, and a full-width panel that expands under the row with
  * the stage moves (Mark Completed, Back to Request, ...) and the standard job
  * actions. Text-link toggle, not a pill, to match the row look. */
-.po-jrow-actions { justify-self: end; }
-.po-jrow-actions-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--po-accent, #4682B4) !important; white-space: nowrap; text-decoration: none; }
+.po-jrow-actions { justify-self: end; max-width: 100%; min-width: 0; }
+.po-jrow-actions-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--po-accent, #4682B4) !important; white-space: nowrap; text-decoration: none; max-width: 100%; min-width: 0; }
+/* A translated label can be far longer than "Actions" (Chrome's Spanish
+ * gave "Comportamiento", Mike 2026-10-04) and it used to grow leftwards
+ * across the money cell. The toggle is capped at its 104px track and the
+ * label ellipsises; the chevron keeps its place. */
+.po-jrow-actions-toggle .po-toggle-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.po-jrow-actions-toggle .pv-more-chevron { flex: none; }
 .po-jrow-actions-toggle:hover { text-decoration: underline; }
 .po-jrow-actions-toggle .pv-more-chevron { font-size: 10px; }
 /* Collapsed by default via display:none (not just max-height) so nothing
@@ -3335,7 +3457,6 @@ header.entry-header h1,
   padding: var(--po-s3, 12px) var(--po-s4, 16px);
   background: var(--po-card-bg, #ffffff);
   border: 1px solid var(--po-card-border, #d7e3ec);
-  border-left: 3px solid var(--po-nav-bg, #293241);
   border-radius: var(--po-radius-xs, 4px);
   font-size: var(--po-fs-body, 14px);
   line-height: 1.45;
@@ -3343,7 +3464,7 @@ header.entry-header h1,
 }
 /* Blocked-channel variant. Amber, not red: nothing is broken right now, but
    the site has stopped receiving fixes and that gets worse with time. */
-.po-update-banner.is-blocked { border-left-color: #d68000; }
+.po-update-banner.is-blocked { background: #fdf4e3; }
 .po-update-banner.is-blocked .po-update-mark { background: #d68000; }
 .po-update-banner.is-blocked .po-update-go,
 .po-update-banner.is-blocked .po-update-go:hover,
@@ -3488,6 +3609,7 @@ header.entry-header h1,
    * `order` governs below it, so changing one alone makes the same page
    * read differently on a phone than on a laptop. */
   .po-vis-panel-tol  { order: 3; }
+  .po-vis-panel-brush { order: 4; }
   .po-vis-hint       { order: 4; }
   .po-vis-side       { order: 5; }
   .po-vis-panel-list { order: 6; }
@@ -3497,6 +3619,9 @@ header.entry-header h1,
  * sits full width under the canvas, so the slider gets the whole width to
  * work with instead of 300px. */
 .po-vis-panel-tol { margin-top: var(--po-s3, 10px); }
+.po-vis-panel-brush { margin-top: var(--po-s3, 10px); }
+.po-vis-panel-brush[hidden] { display: none !important; }
+.po-vis-brushnote { font-size: 12px; color: var(--po-text-muted, #6b7684); margin-top: 6px; line-height: 1.45; }
 .po-vis-panel-tol input[type="range"] { width: 100%; }
 
 .po-vis-stagewrap { min-width: 0; }
@@ -3605,8 +3730,8 @@ header.entry-header h1,
 .po-vis-hint {
   margin-top: var(--po-s3);
   padding: var(--po-s3) var(--po-s4);
-  border-left: 3px solid var(--po-accent, #437bab);
-  border-radius: 0 6px 6px 0;
+  border: 0;
+  border-radius: 6px;
   background: var(--po-tile-bg, #f6f8fa);
   font-size: var(--po-fs-body);
   line-height: 1.55;
@@ -4133,7 +4258,6 @@ header.entry-header h1,
  * situations the reader is in. */
 .po-pulse-banner {
   border: 1px solid var(--po-card-border, #e3e8ee);
-  border-left-width: 4px;
   border-radius: var(--po-radius, 12px);
   background: var(--po-card-bg, #fff);
   color: var(--po-text, #2b3440);
@@ -4143,9 +4267,9 @@ header.entry-header h1,
 }
 .po-pulse-banner p { margin: 0; }
 .po-pulse-banner p + p { margin-top: 6px; }
-.po-pulse-banner.is-good { border-left-color: #1a7a43; background: #e6f6ec; color: #16532f; }
-.po-pulse-banner.is-warn { border-left-color: #a8710a; background: #fdf4e3; color: #6d4a06; }
-.po-pulse-banner.is-bad  { border-left-color: #a3271f; background: #fbeceb; color: #7a1d17; }
+.po-pulse-banner.is-good { background: #e6f6ec; color: #16532f; }
+.po-pulse-banner.is-warn { background: #fdf4e3; color: #6d4a06; }
+.po-pulse-banner.is-bad  { background: #fbeceb; color: #7a1d17; }
 
 /* auto-fit, not a fixed 4-up like .po-biz-tiles: these screens carry
  * four, five or six tiles depending on what the job actually supports,
@@ -4227,11 +4351,12 @@ header.entry-header h1,
   font-variant-numeric: tabular-nums;
 }
 .po-pulse-tile-note { font-size: 12.5px; color: var(--po-text-muted, #6b7684); margin-top: 2px; }
-/* Tone colors the LEFT EDGE, never the figure: a number that changes
- * color as it changes value is hard to read across a row of tiles. */
-.po-pulse-tile.is-good { border-left: 3px solid #1a7a43; }
-.po-pulse-tile.is-warn { border-left: 3px solid #a8710a; }
-.po-pulse-tile.is-bad  { border-left: 3px solid #a3271f; }
+/* Tone colors the tile's 1px border, never the figure: a number that
+ * changes color as it changes value is hard to read across a row of tiles.
+ * No wide accent bars anywhere (Mike, 2026-09-30). */
+.po-pulse-tile.is-good { border-color: #1a7a43; }
+.po-pulse-tile.is-warn { border-color: #a8710a; }
+.po-pulse-tile.is-bad  { border-color: #a3271f; }
 
 .po-pulse-note {
   font-size: 13px;
@@ -4240,6 +4365,7 @@ header.entry-header h1,
   max-width: 70ch;
   line-height: 1.5;
 }
+.po-pulse-note.is-warn { color: #8a5a00; }
 
 /* The Pulse tables ARE .cs-fin-table tables (same treatment, same phone
  * stacking, same automatic column heads and right-aligned money from
@@ -4268,7 +4394,6 @@ header.entry-header h1,
   align-items: flex-start;
   padding: 14px 18px;
   border-bottom: 1px solid var(--po-line, #eee);
-  border-left: 4px solid transparent;
 }
 .po-pulse-read:last-child { border-bottom: 0; }
 .po-pulse-read-mark { flex: 0 0 auto; line-height: 0; margin-top: 1px; }
@@ -4286,16 +4411,16 @@ header.entry-header h1,
   font-size: 14.5px;
   line-height: 1.6;
 }
-.po-pulse-read.is-good { border-left-color: #1a7a43; background: #f2faf5; }
+.po-pulse-read.is-good { background: #f2faf5; }
 .po-pulse-read.is-good .po-pulse-read-mark,
 .po-pulse-read.is-good .po-pulse-read-label { color: #1a7a43; }
-.po-pulse-read.is-warn { border-left-color: #a8710a; background: #fdf8ef; }
+.po-pulse-read.is-warn { background: #fdf8ef; }
 .po-pulse-read.is-warn .po-pulse-read-mark,
 .po-pulse-read.is-warn .po-pulse-read-label { color: #8a5c07; }
-.po-pulse-read.is-bad  { border-left-color: #a3271f; background: #fdf4f3; }
+.po-pulse-read.is-bad  { background: #fdf4f3; }
 .po-pulse-read.is-bad .po-pulse-read-mark,
 .po-pulse-read.is-bad .po-pulse-read-label { color: #a3271f; }
-.po-pulse-read.is-note { border-left-color: var(--po-card-border, #cfd6de); }
+.po-pulse-read.is-note { }
 .po-pulse-read.is-note .po-pulse-read-mark,
 .po-pulse-read.is-note .po-pulse-read-label { color: var(--po-text-muted, #667581); }
 .po-pulse-readout strong {
@@ -4545,7 +4670,6 @@ header.entry-header h1,
 .po-biz-about[open] > summary { margin-bottom: 6px; }
 .po-biz-about-body {
   padding: 10px 14px;
-  border-left: 3px solid var(--po-card-border, #dfe4e9);
   color: var(--po-text-muted, #6b7480);
   font-size: 13px;
   line-height: 1.6;
@@ -4573,3 +4697,207 @@ header.entry-header h1,
 .po-comm-chip.po-comm-stage.is-done { background: #e4f0e6; color: #1f5b2c; }
 .po-comm-chip.po-comm-stage.is-declined { background: #f7e1df; color: #8a2a22; }
 .po-comm-chip.po-comm-stage.is-opened { background: #f6e4c4; color: #6d4a06; }
+
+/* Paintable-area prompt inside a completion notice (2026-10-03). */
+.po-area-quick { display: block; margin-top: 6px; font-size: 13px; }
+.po-area-quick-msg { color: inherit; }
+.po-area-quick-toggle { display: inline-block; margin-left: 6px; padding: 2px 8px; font: inherit; font-size: 12.5px; color: var(--po-accent, #2f6fed); background: none; border: 1px solid currentColor; border-radius: 4px; cursor: pointer; }
+.po-area-quick-panel { margin-top: 8px; }
+.po-area-quick-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.po-area-quick-form label { font-size: 13px; font-weight: 600; }
+.po-area-quick-form input[type="number"] { width: 140px; padding: 6px 8px; }
+
+/* Calculator add-to-quote chooser and change report (2026-10-03). */
+.po-calc-choose { position: fixed; inset: 0; z-index: 100000; background: rgba(20, 28, 40, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.po-calc-choose-box { background: var(--po-card-bg, #fff); color: var(--po-text, #2b3440); border-radius: 10px; max-width: 560px; width: 100%; max-height: 90vh; overflow: auto; padding: 18px 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
+.po-calc-choose-box h3 { margin: 0 0 6px; font-size: 17px; }
+.po-calc-choose-intro { margin: 0 0 12px; font-size: 13px; color: var(--po-muted, #5b6676); }
+.po-calc-choose-item { border: 1px solid var(--po-line, #e3e6ea); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
+.po-calc-choose-item legend { font-weight: 600; font-size: 13.5px; padding: 0 4px; }
+.po-calc-choose-item label { display: block; padding: 5px 0; font-size: 14px; cursor: pointer; }
+.po-calc-choose-actions { display: flex; gap: 10px; margin: 6px 0 0; }
+.po-calc-change-report { margin: 10px 0 0; padding: 10px 14px; border: 1px solid #bcd3f5; background: #f3f8ff; border-radius: 8px; font-size: 13.5px; }
+.po-calc-change-report ul { margin: 0 0 6px 18px; padding: 0; }
+.po-calc-change-report p { margin: 0; color: var(--po-muted, #5b6676); font-size: 12.5px; }
+.po-calc-row-changed { background: #fff7d6 !important; transition: background 1.5s ease; }
+
+/* =====================================================================
+ * EASE-OF-USE PASS (1.2.084, Mike 2026-10-26: "font size and readability
+ * on small phones, navigation, near instant explanations"). Three parts:
+ *   1. The screen lead and the where-line, every width.
+ *   2. The PHONE TEXT FLOOR, 480px and under: the type ramp steps up one
+ *      size, the hard-coded 10 to 13px styles follow, the uppercase
+ *      eyebrows lose their caps, the soft gray stops being used for
+ *      words, and the 273 inline font-size:11/12/13px spans the PHP still
+ *      carries are lifted by attribute selector (the one way to reach an
+ *      inline style from a stylesheet). Desktop is untouched.
+ *   3. Tap targets: links and small icons get a 44px hit area on phones.
+ *   4. Larger text, per person: body.po-text-large zooms the app 12%.
+ * ===================================================================== */
+.po-screen-lead { margin: 2px 0 0; font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #667581); line-height: 1.45; } /* no max-width: a lead wraps only when the screen makes it (Mike 2026-10-26, "text should not wrap on a large screen") */
+.po-page-head .po-page-context + .po-screen-lead { margin-top: 4px; }
+.po-section-note { margin: -4px 0 8px; font-size: var(--po-fs-meta, 13px); color: var(--po-text-muted, #667581); }
+.po-empty-note { color: var(--po-text-muted, #667581); }
+.po-bar-where { display: none; margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--po-text-muted, #667581); }
+.po-text-size-form { display: inline; margin: 0; }
+.po-text-size-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.po-text-size-btn .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.po-text-size-btn strong { color: var(--po-accent, #4682B4); }
+
+/* THE TYPE RAMP, EVERY WIDTH (2026-10-26, Mike: "can you make the font size
+ * larger on devices other than mobile?"). The floor the 1.2.084 pass gave
+ * phones (body 16, meta 15, labels 12, and the inline 10 to 13 px lifts)
+ * now applies on tablets and desktops too. Only the tap-target rules and
+ * the where-line stay phone-only below. */
+:root { --po-fs-card: 16px; --po-fs-body: 16px; --po-fs-meta: 15px; --po-fs-label: 12px; }
+.po-screen-lead { font-size: 15px; }
+.po-jrow-sub { font-size: 15px !important; }
+.po-jrow-clabel, .po-prates-cat-clabel { font-size: 12px !important; letter-spacing: 0; text-transform: none; color: var(--po-text-muted, #667581); }
+.po-jrows-label { font-size: 12px !important; letter-spacing: .04em; }
+.po-jrow-dim { color: var(--po-text-muted, #667581); }
+.po-toggle-label, .po-jrows-foot, .po-jrows-foot a, .po-jrows-foot button { font-size: 15px !important; }
+.po-pair-cap { font-size: 13px !important; color: var(--po-text-muted, #667581); }
+.job-form-section { font-size: 13px !important; }
+.job-form .description, .description, .meta, .po-meta, .po-receipt-note { font-size: 14px !important; }
+.po-page-context { font-size: 14px !important; }
+.po-calc-choose-intro { font-size: 14px !important; }
+.po-exsum-monthname { font-size: 15px !important; }
+.po-prates-cat-n, .po-prates-rateunit, .po-prates-crewnames { font-size: 13px !important; }
+.job-badge { font-size: 13px !important; }
+.paintops-bottomnav .pbn-item, .paintops-bottomnav .pbn-center .pbn-label, .pbn-label { font-size: 12px !important; }
+.pbn-sheet-foot, .pbn-sheet-foot span, .pbn-sheet-foot a { font-size: 12px !important; }
+/* The inline sizes the PHP still writes: lifted here, phone only. */
+.paintops-app-canvas-inner [style*="font-size:10px"], .paintops-app-root [style*="font-size:10px"], .paintops-app-canvas-inner [style*="font-size: 10px"], .paintops-app-root [style*="font-size: 10px"], .job-form [style*="font-size:10px"], .job-form [style*="font-size: 10px"],
+.paintops-app-canvas-inner [style*="font-size:10.5px"], .paintops-app-root [style*="font-size:10.5px"], .paintops-app-canvas-inner [style*="font-size: 10.5px"], .paintops-app-root [style*="font-size: 10.5px"] { font-size: 13px !important; }
+.paintops-app-canvas-inner [style*="font-size:11px"], .paintops-app-root [style*="font-size:11px"], .paintops-app-canvas-inner [style*="font-size: 11px"], .paintops-app-root [style*="font-size: 11px"], .job-form [style*="font-size:11px"], .job-form [style*="font-size: 11px"],
+.paintops-app-canvas-inner [style*="font-size:11.5px"], .paintops-app-root [style*="font-size:11.5px"], .paintops-app-canvas-inner [style*="font-size: 11.5px"], .paintops-app-root [style*="font-size: 11.5px"],
+.paintops-app-canvas-inner [style*="font-size:12px"], .paintops-app-root [style*="font-size:12px"], .paintops-app-canvas-inner [style*="font-size: 12px"], .paintops-app-root [style*="font-size: 12px"], .job-form [style*="font-size:12px"], .job-form [style*="font-size: 12px"],
+.paintops-app-canvas-inner [style*="font-size:12.5px"], .paintops-app-root [style*="font-size:12.5px"], .paintops-app-canvas-inner [style*="font-size: 12.5px"], .paintops-app-root [style*="font-size: 12.5px"] { font-size: 14px !important; }
+.paintops-app-canvas-inner [style*="font-size:13px"], .paintops-app-root [style*="font-size:13px"], .paintops-app-canvas-inner [style*="font-size: 13px"], .paintops-app-root [style*="font-size: 13px"], .job-form [style*="font-size:13px"], .job-form [style*="font-size: 13px"],
+.paintops-app-canvas-inner [style*="font-size:13.5px"], .paintops-app-root [style*="font-size:13.5px"], .paintops-app-canvas-inner [style*="font-size: 13.5px"], .paintops-app-root [style*="font-size: 13.5px"] { font-size: 15px !important; }
+/* Tap targets: a 44px hit area, the same look. */
+/* Links inside running text: vertical padding grows the thumb's target
+* without moving a line (inline boxes ignore it for layout). */
+
+@media (max-width: 480px) {
+  .po-bar-where { display: block; }
+  .po-jrows-foot a, .po-jrows-foot button, .po-page-context a, .po-screen-lead a, .job-form p.description a, .po-setup-banner a, .po-help-list a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pv-dir-gear, .po-cust-addr-edit, .calendar-add-job { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .po-reach-act, .pv-team-contact { min-height: 40px; padding-top: 8px; padding-bottom: 8px; display: inline-flex; align-items: center; }
+  .po-text-size-btn { min-height: 44px; }
+  .paintops-app-canvas-inner p a, .paintops-app-canvas-inner li a, .paintops-app-canvas-inner td a, .paintops-app-canvas-inner span a, .paintops-app-canvas-inner label a,
+  .paintops-app-root p a, .paintops-app-root li a, .paintops-app-root td a, .paintops-app-root span a, .paintops-app-root label a { padding-top: 10px; padding-bottom: 10px; }
+  .po-refresh-link, .po-jrows-more a { display: inline-block; padding: 10px 0; }
+}
+
+/* Larger text, per person (the More sheet switch, and the sidebar foot
+ * on a laptop). A zoom, like the browser's own, so every size follows
+ * including the inline ones; the fixed bottom bar is outside .po-app and
+ * keeps its place. PHONES ONLY (audit 2026-10-26 P2-7, decision 4): the
+ * type ramp above already gives a laptop its bigger type at every width,
+ * and the 12% zoom on top of it cut every job name on the Jobs list at
+ * 1366 px. The switch stays per person, so a laptop owner is setting it
+ * for their own phone. */
+@media (max-width: 782px) {
+  body.po-text-large .paintops-app-canvas-inner, body.po-text-large .paintops-app-root { zoom: 1.12; }
+}
+
+/* Start here (1.2.084): the three first steps on a fresh install. */
+.po-start-here { background: var(--po-card, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: 10px; padding: 16px 18px; margin: 0 0 16px; }
+.po-start-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.po-start-head h3 { margin: 0; font-size: 17px; }
+.po-start-hide { font-size: 13px; color: var(--po-text-muted, #667581); white-space: nowrap; }
+.po-start-intro { margin: 6px 0 10px; color: var(--po-text-muted, #667581); font-size: var(--po-fs-meta, 13px); }
+.po-start-steps { list-style: none; margin: 0; padding: 0; }
+.po-start-step { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--po-card-border, #eee); }
+.po-start-mark { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--po-accent, #4682B4); color: #fff; }
+.po-start-step.is-done .po-start-mark { background: #2e7d32; }
+.po-start-step.is-done .po-start-text { color: var(--po-text-muted, #667581); }
+.po-start-text { flex: 1 1 0; min-width: 0; }
+.po-start-hint { display: block; color: var(--po-text-muted, #667581); font-size: var(--po-fs-meta, 13px); }
+.po-start-btn { flex: 0 0 auto; white-space: nowrap; }
+.po-start-donelabel { color: #2e7d32; font-weight: 600; }
+@media (max-width: 480px) { .po-start-step { flex-wrap: wrap; } .po-start-btn { margin-left: 40px; } }
+
+/* The painter's home (the menu pass, 1.2.084): the greeting and today's card with its two actions. */
+.po-home-date { margin: 0 0 2px; font-size: 14px; color: var(--po-text-muted, #667581); }
+.po-home-hi { font-size: 26px; }
+.po-today { border: 1px solid var(--po-card-border, #ddd); border-radius: 14px; background: var(--po-card-bg, #fff); padding: 0 0 12px; margin: 0 0 12px; box-shadow: 0 6px 18px rgba(31, 42, 68, 0.06); }
+.po-today > a { border: 0 !important; margin: 0 !important; border-radius: 14px 14px 0 0 !important; }
+.po-today-actions { display: flex; gap: 10px; padding: 0 12px; }
+.po-today-btn { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font-size: 16px; font-weight: 700; text-decoration: none !important; }
+.po-today-in { background: #2e7d32; color: #fff !important; }
+.po-today-out { background: #fff; color: #c0392b !important; border: 2px solid #c0392b; }
+.po-today-dir { flex: 0 0 auto; padding: 0 18px; background: #eef3f8; color: #2f5f8f !important; }
+
+/* THE JOB CARD (Mike 2026-10-26 17:59, option B of the job-bar mockups).
+ * One card at the top of every job page and sub-page: the record number
+ * and section as an eyebrow, the job, the customer and address, a date or
+ * Completed pill, and under a hairline a row of round buttons (View,
+ * Expense, Notes, a green Directions, More) the way a phone's contacts
+ * app lays out Call, Text and Map. Replaces the five bordered tiles
+ * (.pv-quick-actions-tiles, whose rules stay for anything else using them). */
+.po-jobcard { background: var(--po-card-bg, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: 18px; padding: 14px 16px 10px; margin: 10px 0 16px; }
+.po-jobcard-head { display: flex; align-items: flex-start; gap: 12px; }
+.po-jobcard-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.po-jobcard .po-jobcard-where { display: block; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; color: var(--po-text-muted, #667581); }
+.po-jobcard-title { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.2; color: var(--po-text, #2b3440); }
+.po-jobcard-sub { margin: 0; font-size: 14px; color: var(--po-text-muted, #667581); overflow-wrap: anywhere; }
+.po-jobcard-pill { flex: 0 0 auto; align-self: flex-start; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; white-space: nowrap; background: var(--po-hover, #eef3f8); color: var(--po-text-muted, #667581); }
+.po-jobcard-pill.is-done { background: #e6f4ea; color: #2e7d32; }
+.po-jobcard-acts { display: flex; align-items: flex-start; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--po-line, #eef1f4); }
+.po-jobcard-act, .po-jobcard-more .pv-more-toggle { flex: 1 1 0; min-width: 0; max-width: 96px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0 4px; margin: 0; background: none; border: 0; font: inherit; color: var(--po-text, #2b3440) !important; text-decoration: none !important; cursor: pointer; }
+.po-jobcard-ico, .po-jobcard-more .pv-more-toggle .po-act-ic { box-sizing: border-box; width: 48px; height: 48px; border-radius: 50%; background: var(--po-hover, #eef3f8); color: var(--po-accent, #2f5f8f); display: flex; align-items: center; justify-content: center; }
+.po-jobcard-ico .po-act-ic { width: 22px; height: 22px; }
+.po-jobcard-more .pv-more-toggle .po-act-ic { padding: 13px; stroke: var(--po-accent, #2f5f8f); fill: var(--po-accent, #2f5f8f); }
+.po-jobcard-lbl, .po-jobcard .po-jobcard-more .pv-more-toggle .po-toggle-label { font-size: 12px !important; font-weight: 600 !important; line-height: 1.2; text-align: center; color: var(--po-text, #2b3440); }
+/* A label never runs into its neighbour (decision 17): one line, clipped to its
+ * button; the script in job-view.php swaps a long word for its short form first. */
+.po-jobcard-lbl { white-space: nowrap; max-width: 100%; overflow: hidden; }
+.po-jobcard-more .pv-more-toggle .pv-more-chevron { display: none; }
+.po-jobcard-act.po-jobcard-go .po-jobcard-ico { background: #2e7d32; color: #fff; }
+.po-jobcard-act.po-act-active .po-jobcard-ico { background: var(--po-accent, #4682B4); color: #fff; }
+.po-jobcard-act.po-act-active .po-jobcard-lbl, .po-jobcard-more .pv-more-toggle.po-act-active .po-toggle-label { color: var(--po-accent, #2f5f8f); }
+.po-jobcard-act:hover .po-jobcard-ico, .po-jobcard-more .pv-more-toggle:hover .po-act-ic { filter: brightness(0.96); }
+.po-jobcard-more { position: relative; flex: 1 1 0; max-width: 96px; display: flex; justify-content: center; }
+.po-jobcard-more .pv-more-actions { position: absolute; top: 100%; right: 0; left: auto; z-index: 30; margin: 6px 0 0; min-width: 240px; }
+@media (max-width: 480px) {
+  .po-jobcard { padding: 12px 12px 8px; border-radius: 16px; }
+  .po-jobcard-acts { justify-content: space-between; gap: 2px; }
+  .po-jobcard-act, .po-jobcard-more { max-width: none; }
+  .po-jobcard-title { font-size: 18px; }
+}
+
+/* 1.2.095 phone layout: actions menu opens up, slimmer Save bar. */
+@media screen and (max-width: 782px) {
+  .po-jrow-actions-panel.show {
+    top: auto;
+    bottom: calc(100% + 8px);
+    z-index: 1100;
+  }
+  body.paintops-nav-bottom-active .paintops-sticky-save {
+    padding-top: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  body.paintops-nav-bottom-active .paintops-sticky-save .paintops-btn,
+  body.paintops-nav-bottom-active .paintops-sticky-save .button {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+/* 1.2.095: the next-step button on a request (Create, Email, Customer said yes)
+   is a little smaller than a standard primary. Phones stay at a 44px tap target. */
+.po-request-next.paintops-btn {
+  padding: 6px 12px !important;
+  min-height: 32px;
+  font-size: 13px;
+}
+@media screen and (max-width: 782px) {
+  .po-request-next.paintops-btn {
+    padding: 8px 14px !important;
+    min-height: 44px;
+    font-size: 14px;
+  }
+}

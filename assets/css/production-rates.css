@@ -64,6 +64,18 @@
   .po-prates .po-prates-actions { order: 5; grid-column: 1 / -1; justify-content: flex-end; }
 }
 
+/* ADD AREA IN PLACE (Mike 2026-10-03). The Area cell's "Add area" is a
+ * show/hide toggle and the one-field form it opens is the row's last grid
+ * item, spanning every column, so it never has to fit the 96px Area
+ * track. It is display:none rather than .hidden-box's max-height:0: a
+ * hidden item that still occupied a grid row would add the row gap under
+ * every incomplete job. order:6 keeps it last in the stacked layouts too,
+ * where the cells are reordered above. The toggle loses the left margin
+ * it has under the completion notice, where it follows a sentence. */
+.po-prates .po-prates-areapanel { display: none; grid-column: 1 / -1; order: 6; margin: 0; padding: 0; }
+.po-prates .po-prates-areapanel.show { display: block; padding: 0; }
+.po-prates .po-area-quick-toggle { margin-left: 0; align-self: flex-start; }
+
 /* THE RATE CELL. Same weight and ink as .po-jrow-money on the jobs page
  * (that cell's job there is "the one number in this row"), left aligned
  * rather than right because it is the first column here, not the last. */
@@ -121,14 +133,18 @@
 .po-prates-tag.is-out { color: var(--po-text-muted, #667581); }
 
 /* THE HERO BAND. One card, same surface as a row card, holding the one
- * measured number, the per-category pills on the same line, and the set
- * rate underneath. */
+ * measured number, the set rate underneath, and the by-category rows
+ * under that. */
 .po-prates-hero {
   background: var(--po-card-bg, #fff);
   border: 1px solid var(--po-card-border, #ddd);
   border-radius: var(--po-radius, 6px);
   padding: var(--po-s4, 16px);
   margin: 0 0 var(--po-s4, 16px);
+  /* A size container, as .po-jrows-card is, so the category rows below can
+   * stack on the card's own width (a narrow theme column on a wide
+   * viewport) and not only on the viewport's. */
+  container-type: inline-size;
 }
 .po-prates-hero-label {
   font-size: var(--po-fs-label, 11px);
@@ -166,29 +182,14 @@
   color: var(--po-text-muted, #667581);
 }
 
-.po-prates-pills { display: flex; flex-wrap: wrap; gap: var(--po-s2, 8px); }
-.po-prates-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px var(--po-s3, 12px);
-  border: 1px solid var(--po-accent-line, rgba(70,130,180,.3));
-  border-radius: var(--po-radius-pill, 20px);
-  background: var(--po-accent-soft, #eef5fc);
-  font-size: var(--po-fs-meta, 13px);
-  color: var(--po-text, #2b3440);
-  white-space: nowrap;
-}
-.po-prates-pill-name { font-weight: 500; }
-.po-prates-pill-rate { font-weight: 700; color: var(--po-heading, #2f5aae); font-variant-numeric: tabular-nums; }
-/* The sample count, small and quiet but never absent: a category rate
- * drawn from one job and one drawn from nine are different claims. */
-.po-prates-pill-n {
-  font-size: var(--po-fs-label, 11px);
-  font-weight: 700;
-  color: var(--po-text-soft, #9aa5b1);
-}
-.po-prates-pill-n::before { content: 'n='; font-weight: 500; }
-
+/* THE SET RATE LINE. The sentence first, the "Use measured rate" button
+ * after it in the row's smallest type (Mike 2026-10-19: the buttons must
+ * not become the focal point of the page; the data side is). A flex row
+ * so the button sits at the end of the sentence on a wide screen and
+ * drops under it on a phone, never inside it. */
 .po-prates-set {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: var(--po-s1, 4px) var(--po-s3, 12px);
   margin-top: var(--po-s3, 12px);
   padding-top: var(--po-s3, 12px);
   border-top: 1px solid var(--po-line, #f1f4f7);
@@ -196,8 +197,117 @@
   color: var(--po-text-muted, #667581);
   line-height: 1.5;
 }
+.po-prates-set-text { flex: 1 1 320px; min-width: 0; }
 .po-prates-set strong { color: var(--po-text, #2b3440); }
 .po-prates-set-label { text-transform: none; }
+
+/* BY CATEGORY (1.2.082). Quiet rows inside the hero card, one per
+ * category: name, measured, quotes from, action. Hairline separators and
+ * the row type of the jobs page, nothing that competes with the headline
+ * above. The category pills this replaces said what was measured but not
+ * what each category quotes from, which was the comparison the owner
+ * actually wanted. */
+.po-prates-cats {
+  margin-top: var(--po-s3, 12px);
+  padding-top: var(--po-s3, 12px);
+  border-top: 1px solid var(--po-line, #f1f4f7);
+}
+.po-prates-cats-label {
+  font-size: var(--po-fs-label, 11px);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--po-text-muted, #5b6673);
+  margin-bottom: var(--po-s1, 4px);
+}
+.po-prates-cat {
+  display: grid;
+  /* A fixed last track, as the job rows below: each row is its own grid,
+   * so an auto track would measure 0 on the header strip (whose action
+   * cell is empty) and the header's labels would drift off their columns. */
+  grid-template-columns: minmax(0, 1fr) 128px 148px 168px;
+  gap: var(--po-s1, 4px) var(--po-s3, 12px);
+  align-items: center;
+  padding: var(--po-s1, 4px) 0;
+  border-top: 1px solid var(--po-line, #f1f4f7);
+  font-size: var(--po-fs-meta, 13px);
+  color: var(--po-text, #2b3440);
+}
+/* The header strip is the first row under the block's own top border, so
+ * it draws no hairline of its own. */
+.po-prates-cat-head {
+  padding-top: 2px; padding-bottom: 2px;
+  border-top: 0;
+  font-size: var(--po-fs-label, 11px); font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--po-text-soft, #9aa5b1);
+}
+/* A classification under its category (1.2.083): the same four tracks,
+ * indented by a small corner mark so it reads as the category's own line,
+ * and set in the row's muted ink so the category rows stay the ones that
+ * lead. */
+.po-prates-cat.po-prates-sub { padding-top: 2px; padding-bottom: 2px; border-top: 0; }
+.po-prates-cat.po-prates-sub .po-prates-cat-name { font-weight: 500; color: var(--po-text-muted, #667581); padding-left: var(--po-s4, 16px); position: relative; }
+.po-prates-sub-mark { position: absolute; left: var(--po-s1, 4px); top: 2px; width: 7px; height: 7px; border-left: 1px solid var(--po-text-soft, #9aa5b1); border-bottom: 1px solid var(--po-text-soft, #9aa5b1); }
+.po-prates-cat.po-prates-sub .po-prates-cat-num { font-weight: 500; }
+.po-prates-cat.po-prates-sub .po-prates-btn-quiet { font-weight: 500; }
+.po-prates-cat.po-prates-sub + .po-prates-cat:not(.po-prates-sub) { margin-top: var(--po-s1, 4px); }
+/* The by-classification block repeats the row shape under its own label,
+ * with one line saying the order a job's figure is picked in. */
+.po-prates-cats-note { font-size: var(--po-fs-label, 11px); color: var(--po-text-muted, #667581); line-height: 1.5; margin: 0 0 var(--po-s1, 4px); }
+
+/* A measured category that is no longer in Job Categories: read-only, dimmed. */
+.po-prates-cat.is-gone .po-prates-cat-name,
+.po-prates-cat.is-gone .po-prates-cat-num { color: var(--po-text-muted, #667581); font-weight: 500; }
+.po-prates-cat-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-prates-cat-num { font-weight: 600; color: var(--po-heading, #2f5aae); font-variant-numeric: tabular-nums; }
+/* The sample count beside a measured figure, small and never absent: a
+ * rate drawn from one job and one drawn from nine are different claims.
+ * Under three jobs it says so in the row ("2 jobs, thin"). */
+.po-prates-cat-n { font-size: var(--po-fs-label, 11px); color: var(--po-text-soft, #9aa5b1); white-space: nowrap; }
+.po-prates-cat-n.is-thin { color: var(--po-text-muted, #667581); }
+.po-prates-cat-clabel { display: none; font-size: var(--po-fs-label, 11px); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--po-text-soft, #9aa5b1); }
+.po-prates-cat-val { white-space: nowrap; }
+.po-prates-cat-act { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px var(--po-s2, 8px); min-height: var(--po-s5, 24px); }
+/* The apply buttons as text links: no box, no fill, the accent ink at the
+ * label size, an underline on hover and the usual ring on focus. "Back to
+ * business figure" is muted, it undoes rather than does. */
+.po-prates-btn.po-prates-btn-quiet {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  text-decoration: none;
+}
+.po-prates-btn.po-prates-btn-quiet:hover { background: none; text-decoration: underline; }
+.po-prates-btn.po-prates-btn-quiet:focus-visible { outline: 2px solid var(--po-accent, #437bab); outline-offset: 2px; border-radius: var(--po-radius-xs, 4px); }
+.po-prates-btn.po-prates-btn-quiet.is-muted { color: var(--po-text-muted, #667581); font-weight: 500; }
+.po-prates-cats-foot { display: flex; justify-content: flex-end; padding-top: var(--po-s2, 8px); border-top: 1px solid var(--po-line, #f1f4f7); }
+
+/* The Undo in the notice: the same quiet button, on the notice's own line. */
+.paintops-notice.po-prates-notice-undo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--po-s1, 4px) var(--po-s3, 12px); }
+.paintops-notice .po-prates-undo { display: inline; margin: 0; }
+
+/* Narrow: the row stacks, each cell shows its own label, the header strip
+ * goes, the action lands on its own line at the end (the same shape as
+ * the job rows below, for the same mis-tap reason). */
+@media (max-width: 640px) {
+  .po-prates-cat { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .po-prates-cat-head { display: none; }
+  .po-prates-cat-head + .po-prates-cat { border-top: 0; }
+  .po-prates-cat-name { grid-column: 1 / -1; white-space: normal; }
+  .po-prates-cat-cell { display: flex; flex-direction: column; gap: 1px; }
+  .po-prates-cat-clabel { display: block; }
+  .po-prates-cat-act { grid-column: 1 / -1; }
+}
+@container (max-width: 640px) {
+  .po-prates-cat { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .po-prates-cat-head { display: none; }
+  .po-prates-cat-head + .po-prates-cat { border-top: 0; }
+  .po-prates-cat-name { grid-column: 1 / -1; white-space: normal; }
+  .po-prates-cat-cell { display: flex; flex-direction: column; gap: 1px; }
+  .po-prates-cat-clabel { display: block; }
+  .po-prates-cat-act { grid-column: 1 / -1; }
+}
 
 /* The window picker: four links reading as one segmented control. */
 .po-prates-window {

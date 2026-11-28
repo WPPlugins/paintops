@@ -83,7 +83,6 @@
         .paintops-pipeline-column-active { --po-stage:#1a7a43; }
         .paintops-pipeline-column-completed { --po-stage:#667581; }
         .paintops-pipeline-column > summary h3 { margin:0; display:flex; align-items:center; gap:8px; font-size:18px; padding-bottom:8px; position:relative; }
-        .paintops-pipeline-column > summary h3::after { content:""; position:absolute; left:0; bottom:0; width:38px; height:3px; border-radius:2px; background:var(--po-stage,#4682B4); }
         .paintops-pipeline-count { font-size:12px; font-weight:700; line-height:1.6; color:#fff; background:var(--po-stage,#4682B4); border-radius:999px; padding:1px 9px; margin-left:2px; }
         .paintops-pipeline-colmeta { display:block; font-size:12px; color:var(--po-text-muted,#667581); margin-top:3px; min-height:15px; }
         /* Standalone Job search bar, its own card, matching the

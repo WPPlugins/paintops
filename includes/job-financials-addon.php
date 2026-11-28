@@ -292,6 +292,15 @@ function paintops_job_balance_owed(  int $job_id, $row = null  ) : float {
 
 function paintops_job_financial_summary(  int $job_id, bool $with_followups = false  ) : array {
     global $wpdb;
+    // Per-request memo, dropped after any database write (see
+    // paintops_db_write_gen()): the Jobs screen, its alerts and its rows
+    // each asked for the same summary.
+    static $paintops_fin_memo = [];
+    $paintops_fin_key = $job_id . (( $with_followups ? ':f' : '' ));
+    $paintops_fin_gen = ( function_exists( 'paintops_db_write_gen' ) ? paintops_db_write_gen() : -1 );
+    if ( $paintops_fin_gen >= 0 && isset( $paintops_fin_memo[$paintops_fin_key] ) && $paintops_fin_memo[$paintops_fin_key][0] === $paintops_fin_gen ) {
+        return $paintops_fin_memo[$paintops_fin_key][1];
+    }
     $gross = (float) $wpdb->get_var( $wpdb->prepare( "SELECT gross_amount FROM %i WHERE job_id = %d", paintops_table( 'job_financials' ), $job_id ) );
     // If no Payout has been set yet, default the gross to the job's quote total,
     // so a job awarded from a quote already carries the agreed amount as its
@@ -374,7 +383,7 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
     // overpaid_amount is POSITIVE, because it is money held, not owed.
     $overpaid = $gross > 0 && $amount_paid - $gross > 0.005;
     $overpaid_amount = ( $overpaid ? $amount_paid - $gross : 0.0 );
-    return [
+    $paintops_fin_result = [
         'gross'               => $gross,
         'revenue'             => $revenue,
         'tax'                 => $tax,
@@ -396,6 +405,10 @@ function paintops_job_financial_summary(  int $job_id, bool $with_followups = fa
         'followup_labor_cost' => $followup_labor,
         'followup_visits'     => $followup_visits,
     ];
+    if ( $paintops_fin_gen >= 0 ) {
+        $paintops_fin_memo[$paintops_fin_key] = [$paintops_fin_gen, $paintops_fin_result];
+    }
+    return $paintops_fin_result;
 }
 
 // end paintops_fs()->is__premium_only()
@@ -549,7 +562,7 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
         return [];
     }
     if ( !wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_add_receipt_nonce'] ) ), 'paintops_add_receipt_' . $job_id ) ) {
-        return ['<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>'];
+        return ['<div class="paintops-notice is-error">' . esc_html__( 'Security check failed or expired, please refresh the page and try again.', 'paintops' ) . '</div>'];
     }
     // Refresh-resubmit guard: the identical POST already ran, skip it
     // silently, the expense list below already shows the saved entry.
@@ -557,7 +570,7 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
         return [];
     }
     if ( !function_exists( 'paintops_user_can_add_job_receipt' ) || !paintops_user_can_add_job_receipt( $job_id ) ) {
-        return ['<div class="paintops-notice is-error">You do not have permission to add an expense to this job.</div>'];
+        return ['<div class="paintops-notice is-error">' . esc_html__( 'You do not have permission to add an expense to this job.', 'paintops' ) . '</div>'];
     }
     $notices = [];
     // Manual expense + receipt logging is a FREE feature, so this save code
@@ -599,7 +612,7 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
         }
     }
     if ( $vendor === '' && $amount <= 0 ) {
-        $notices[] = '<div class="paintops-notice is-error">Enter at least a vendor or an amount before saving.</div>';
+        $notices[] = '<div class="paintops-notice is-error">' . esc_html__( 'Enter at least a vendor or an amount before saving.', 'paintops' ) . '</div>';
         return $notices;
     }
     // Fuel guard, warn-but-allow (Mike's call 2026-07-20): bounce the
@@ -608,7 +621,7 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
     // so the notice says to re-pick the photo). A re-submit with the box
     // ticked passes straight through here.
     if ( empty( $_POST['worker_expense_fuel_ok'] ) && paintops_expense_looks_like_fuel( $vendor ) ) {
-        $notices[] = '<div class="paintops-notice is-error">&#9981; <strong>This looks like a fuel receipt.</strong> Fuel is tracked on the company vehicle, not on jobs; hang onto the receipt and hand it to the office. If this really is a job expense (propane, supplies bought at a gas station), tick &ldquo;Not vehicle fuel&rdquo; below, re-attach the photo, and save again.</div>';
+        $notices[] = '<div class="paintops-notice is-error">&#9981; <strong>' . esc_html__( 'This looks like a fuel receipt.', 'paintops' ) . '</strong> ' . esc_html__( 'Fuel is tracked on the company vehicle, not on jobs; hang onto the receipt and hand it to the office. If this really is a job expense (propane, supplies bought at a gas station), tick “Not vehicle fuel” below, re-attach the photo, and save again.', 'paintops' ) . '</div>';
         return $notices;
     }
     // DUPLICATE GUARD, THE SAME SHAPE AS THE FUEL GUARD ABOVE: bounce the
@@ -655,10 +668,12 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
     ] );
     $expense_id = (int) $wpdb->insert_id;
     if ( $expense_id <= 0 ) {
-        $notices[] = '<div class="paintops-notice is-error">Could not save this expense (' . esc_html( $wpdb->last_error ) . '). Nothing was uploaded.</div>';
+        /* translators: %s: the database error */
+        $notices[] = '<div class="paintops-notice is-error">' . sprintf( esc_html__( 'Could not save this expense (%s). Nothing was uploaded.', 'paintops' ), esc_html( $wpdb->last_error ) ) . '</div>';
         return $notices;
     }
-    $notices[] = '<div class="paintops-notice is-success">Expense for "' . esc_html( ( $vendor ?: 'this item' ) ) . '" saved.</div>';
+    /* translators: %s: the vendor name */
+    $notices[] = '<div class="paintops-notice is-success">' . sprintf( esc_html__( 'Expense for "%s" saved.', 'paintops' ), esc_html( ( $vendor ?: __( 'this item', 'paintops' ) ) ) ) . '</div>';
     // Same create-then-attach-in-one-step pattern as the staff inline
     // expense row: if a receipt photo was chosen, upload it now against
     // the ID this row just got.
@@ -672,9 +687,10 @@ function paintops_save_worker_expense_receipt(  int $job_id  ) : array {
             $expense_id
         );
         if ( is_wp_error( $upload_result ) ) {
-            $notices[] = '<div class="paintops-notice is-error">Receipt photo: ' . esc_html( $upload_result->get_error_message() ) . '</div>';
+            /* translators: %s: why the upload was refused */
+            $notices[] = '<div class="paintops-notice is-error">' . sprintf( esc_html__( 'Receipt photo: %s', 'paintops' ), esc_html( $upload_result->get_error_message() ) ) . '</div>';
         } else {
-            $notices[] = '<div class="paintops-notice is-success">Receipt photo attached.</div>';
+            $notices[] = '<div class="paintops-notice is-success">' . esc_html__( 'Receipt photo attached.', 'paintops' ) . '</div>';
         }
     }
     return $notices;
@@ -716,11 +732,12 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
             paintops_table( 'jobs' ),
             [
                 'no_materials_needed' => ( !empty( $_POST['no_materials_needed'] ) ? 1 : 0 ),
+                'updated_on'          => paintops_db_now(),
             ],
             [
                 'id' => $job_id,
             ],
-            ['%d'],
+            ['%d', '%s'],
             ['%d']
         );
     }
@@ -738,7 +755,8 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     // Single (non-repeating) row on this form, so plain (non-array) field
     // names/IDs instead of the Financials table's expense_vendor[]/[i].
     $known_vendors = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT vendor FROM %i WHERE vendor != '' ORDER BY vendor ASC", paintops_table( 'job_expenses' ) ) );
-    $is_pro = function_exists( 'paintops_pro_active' ) && paintops_pro_active();
+    // The AI receipt tip is Pro; stripped from the Free build (backlog 4).
+    $is_pro = false;
     $ai_available = function_exists( 'paintops_ai_ready' ) && paintops_ai_ready();
     // Non-billable follow-up visits (Mike 2026-07-23): a Callback or Punch
     // List with no price of its own is warranty-type work, and expenses
@@ -753,16 +771,22 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         $fu_gross = (float) $wpdb->get_var( $wpdb->prepare( "SELECT gross_amount FROM %i WHERE job_id = %d LIMIT 1", paintops_table( 'job_financials' ), $job_id ) );
         if ( $fu_gross <= 0 ) {
             $fu_labels = [
-                'callback'   => 'Callback',
-                'punch_list' => 'Punch List',
-                'addon'      => 'Add-On',
+                'callback'   => __( 'Callback', 'paintops' ),
+                'punch_list' => __( 'Punch List', 'paintops' ),
+                'addon'      => __( 'Add-On', 'paintops' ),
             ];
-            $fu_type_label = $fu_labels[(string) $fu_row->visit_type] ?? 'follow-up';
+            $fu_type_label = $fu_labels[(string) $fu_row->visit_type] ?? __( 'follow-up', 'paintops' );
             $fu_parent = $wpdb->get_row( $wpdb->prepare( "SELECT jobTitle, custFirst, custLast FROM %i WHERE id = %d LIMIT 1", paintops_table( 'jobs' ), $fu_parent_id ) );
             $fu_parent_name = ( $fu_parent ? trim( (string) $fu_parent->custFirst . ' ' . (string) $fu_parent->custLast ) : '' );
-            $fu_suggest_html = '<div style="background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:10px 14px;margin:0 0 14px;font-size:13.5px;color:#5c4a1a;">' . '<strong>Heads up: this is a ' . esc_html( $fu_type_label ) . ' visit with no price of its own.</strong> ' . 'Costs for non-billable visits usually belong on the main job\'s books, otherwise they can slip through accounting. ' . '<a href="' . esc_url( paintops_admin_url( [
-                'jobAddReceipt' => $fu_parent_id,
-            ] ) ) . '" style="font-weight:600;">Add this expense to Job #' . (int) $fu_parent_id . (( $fu_parent_name !== '' ? ' (' . esc_html( $fu_parent_name ) . ')' : '' )) . ' instead</a>, or continue below to keep it on this visit.' . '</div>';
+            $fu_suggest_html = '<div style="background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:10px 14px;margin:0 0 14px;font-size:13.5px;color:#5c4a1a;">' . '<strong>' . sprintf( esc_html__( 'Heads up: this is a %s visit with no price of its own.', 'paintops' ), esc_html( $fu_type_label ) ) . '</strong> ' . esc_html__( 'Costs for non-billable visits usually belong on the main job\'s books, otherwise they can slip through accounting.', 'paintops' ) . ' ' . sprintf(
+                /* translators: 1: opening link tag, 2: the main job number with its customer name, 3: closing link tag */
+                esc_html__( '%1$sAdd this expense to Job #%2$s instead%3$s, or continue below to keep it on this visit.', 'paintops' ),
+                '<a href="' . esc_url( paintops_admin_url( [
+                    'jobAddReceipt' => $fu_parent_id,
+                ] ) ) . '" style="font-weight:600;">',
+                (int) $fu_parent_id . (( $fu_parent_name !== '' ? ' (' . esc_html( $fu_parent_name ) . ')' : '' )),
+                '</a>'
+            ) . '</div>';
         }
     }
     // Sticky refill after a fuel-warning bounce (and ONLY then): the save
@@ -801,11 +825,19 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     }
     ?>
     <div class="cs-financial-box">
-        <h3>Add Expense</h3>
-        <p style="color:#777;font-size:13px;margin-top:0;">Log what you bought for this job and attach the receipt: snap a photo with your phone, choose an existing one, or upload a PDF.<?php 
-    echo esc_attr( ( $ai_available ? ' AI can read photos and PDFs, tap Scan to fill in the details automatically.' : '' ) );
-    ?></p>
         <?php 
+    // The help sits behind a "?" (Mike 2026-10-28): the two paragraphs
+    // that opened this box took the first screen on a phone before
+    // the receipt could be filed. One icon for both.
+    ?>
+        <h3 style="display:flex;align-items:center;"><?php 
+    esc_html_e( 'Add Expense', 'paintops' );
+    echo wp_kses( paintops_help_icon( 'expense' ), paintops_kses_allowed_html(), paintops_kses_protocols() );
+    ?></h3>
+        <?php 
+    $po_exp_help = '<p>' . esc_html__( 'Log what you bought for this job and attach the receipt: snap a photo with your phone, choose an existing one, or upload a PDF.', 'paintops' ) . (( $ai_available ? ' ' . esc_html__( 'AI can read photos and PDFs, tap Scan to fill in the details automatically.', 'paintops' ) : '' )) . '</p>' . (( $ai_available && !$fuel_bounced ? '<p>' . esc_html__( 'Start from the receipt and let AI read the vendor, category, amount, and date, or enter them by hand.', 'paintops' ) . '</p>' : '' ));
+    echo paintops_help_panel( 'expense', $po_exp_help );
+    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_kses()'d inside
     echo wp_kses( $fu_suggest_html, paintops_kses_allowed_html(), paintops_kses_protocols() );
     ?>
         <?php 
@@ -860,9 +892,12 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         // a chooser they already got past once.
         ?>
         <div id="workerAddChooser" class="po-choice-row" style="display:none;">
-            <p style="margin:0 0 12px;color:#777;font-size:13px;">Start from the receipt and let AI read the vendor, category, amount, and date, or enter them by hand.</p>
-            <button type="button" id="workerScanChoice" class="paintops-btn paintops-btn-primary">Scan Receipt with AI</button>
-            <button type="button" id="workerManualChoice" class="paintops-btn paintops-btn-secondary">Manually Enter</button>
+            <button type="button" id="workerScanChoice" class="paintops-btn paintops-btn-primary"><?php 
+        esc_html_e( 'Scan Receipt with AI', 'paintops' );
+        ?></button>
+            <button type="button" id="workerManualChoice" class="paintops-btn paintops-btn-secondary"><?php 
+        esc_html_e( 'Manually Enter', 'paintops' );
+        ?></button>
         </div>
         <?php 
     }
@@ -887,7 +922,9 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     // start typing by hand.
     ?>
             <p style="margin-top:0;">
-                <label><strong>Receipt</strong></label><br>
+                <label><strong><?php 
+    esc_html_e( 'Receipt', 'paintops' );
+    ?></strong></label><br>
                 <?php 
     if ( function_exists( 'paintops_render_photo_picker_input' ) ) {
         paintops_render_photo_picker_input(
@@ -917,10 +954,14 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         ?>
             <div id="workerAiReceiptControls" style="display:none;">
                 <p style="margin-bottom:2px;">
-                    <button type="button" class="button paintops-btn-ai" id="workerAiAnalyzeBtn">Analyze Receipt</button>
+                    <button type="button" class="button paintops-btn-ai" id="workerAiAnalyzeBtn"><?php 
+        esc_html_e( 'Analyze Receipt', 'paintops' );
+        ?></button>
                     <span id="workerAiReceiptStatus" style="margin-left:8px;"></span>
                 </p>
-                <p style="color:#777;font-size:13px;margin-top:0;">Use AI to add details. Reads the receipt photo and fills in Vendor, Category, Amount, and Date below for you to double-check.</p>
+                <p style="color:#777;font-size:13px;margin-top:0;"><?php 
+        esc_html_e( 'Use AI to add details. Reads the receipt photo and fills in Vendor, Category, Amount, and Date below for you to double-check.', 'paintops' );
+        ?></p>
             </div>
             <?php 
     } elseif ( $is_pro && function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() ) {
@@ -932,9 +973,13 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
 
             <div class="po-expense-grid">
             <p>
-                <label for="workerVendorSelect"><strong>Vendor</strong></label><br>
+                <label for="workerVendorSelect"><strong><?php 
+    esc_html_e( 'Vendor', 'paintops' );
+    ?></strong></label><br>
                 <select name="worker_expense_vendor" id="workerVendorSelect" class="cs-vendor-select">
-                    <option value="">Select vendor</option>
+                    <option value=""><?php 
+    esc_html_e( 'Select vendor', 'paintops' );
+    ?></option>
                     <?php 
     foreach ( $known_vendors as $vendor ) {
         ?>
@@ -950,9 +995,15 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     ?>
                     <option value="__new__"<?php 
     selected( $sticky_vendor_sel, '__new__' );
-    ?>>+ New Vendor</option>
+    ?>><?php 
+    esc_html_e( '+ New Vendor', 'paintops' );
+    ?></option>
                 </select>
-                <input type="text" name="worker_expense_vendor_other" id="workerVendorOther" placeholder="New vendor name" aria-label="New vendor name" value="<?php 
+                <input type="text" name="worker_expense_vendor_other" id="workerVendorOther" placeholder="<?php 
+    esc_attr_e( 'New vendor name', 'paintops' );
+    ?>" aria-label="<?php 
+    esc_attr_e( 'New vendor name', 'paintops' );
+    ?>" value="<?php 
     echo esc_attr( $sticky_vendor_other );
     ?>" style="display:<?php 
     echo esc_attr( ( $sticky_vendor_sel === '__new__' ? '' : 'none' ) );
@@ -964,10 +1015,14 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     ?>
                 <span id="workerFuelHint" style="display:<?php 
     echo esc_attr( ( $fuel_bounced ? 'block' : 'none' ) );
-    ?>;color:#8a5a00;background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;margin-top:6px;font-size:13px;">&#9981; Looks like fuel. Fuel goes in the Vehicle Log, not on jobs; hand the receipt to the office, or tick &ldquo;Not vehicle fuel&rdquo; below if this really is a job expense.</span>
+    ?>;color:#8a5a00;background:#fff8ec;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;margin-top:6px;font-size:13px;">&#9981; <?php 
+    esc_html_e( 'Looks like fuel. Fuel goes in the Vehicle Log, not on jobs; hand the receipt to the office, or tick “Not vehicle fuel” below if this really is a job expense.', 'paintops' );
+    ?></span>
             </p>
             <p>
-                <label for="workerCategorySelect"><strong>Category</strong></label><br>
+                <label for="workerCategorySelect"><strong><?php 
+    esc_html_e( 'Category', 'paintops' );
+    ?></strong></label><br>
                 <select name="worker_expense_category" id="workerCategorySelect">
                     <?php 
     foreach ( $expense_category_options as $option ) {
@@ -977,7 +1032,7 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         ?>"<?php 
         selected( $sticky_category, $option );
         ?>><?php 
-        echo esc_html( $option );
+        echo esc_html( paintops_expense_category_label( $option ) );
         ?></option>
                     <?php 
     }
@@ -985,13 +1040,17 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
                 </select>
             </p>
             <p>
-                <label for="workerAmountInput"><strong>Amount</strong></label><br>
+                <label for="workerAmountInput"><strong><?php 
+    esc_html_e( 'Amount', 'paintops' );
+    ?></strong></label><br>
                 <input type="text" name="worker_expense_amount" id="workerAmountInput" inputmode="decimal" placeholder="0.00" value="<?php 
     echo esc_attr( $sticky_amount );
     ?>">
             </p>
             <p>
-                <label for="workerDateInput"><strong>Date of Receipt</strong></label><br>
+                <label for="workerDateInput"><strong><?php 
+    esc_html_e( 'Date of Receipt', 'paintops' );
+    ?></strong></label><br>
                 <input type="date" name="worker_expense_date" id="workerDateInput" value="<?php 
     echo esc_attr( ( $sticky_date !== '' ? $sticky_date : current_time( 'Y-m-d' ) ) );
     ?>">
@@ -1000,8 +1059,12 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
             <p id="workerFuelOkRow" style="display:<?php 
     echo esc_attr( ( $fuel_bounced ? '' : 'none' ) );
     ?>;background:#fff8ec;color:#5c4a1a;border:1px solid #e0c36a;border-radius:6px;padding:8px 10px;">
-                <label><input type="checkbox" name="worker_expense_fuel_ok" value="1"> <strong>Not vehicle fuel, save to this job anyway</strong></label><br>
-                <span style="color:#8a5a00;font-size:12px;">Only for a genuine job purchase from a gas station (propane, supplies). Vehicle fuel goes to the office.</span>
+                <label><input type="checkbox" name="worker_expense_fuel_ok" value="1"> <strong><?php 
+    esc_html_e( 'Not vehicle fuel, save to this job anyway', 'paintops' );
+    ?></strong></label><br>
+                <span style="color:#8a5a00;font-size:12px;"><?php 
+    esc_html_e( 'Only for a genuine job purchase from a gas station (propane, supplies). Vehicle fuel goes to the office.', 'paintops' );
+    ?></span>
             </p>
 
             <?php 
@@ -1022,7 +1085,9 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
     }
     ?>
 
-            <p><button type="submit" name="paintops_save_worker_receipt" value="1" class="paintops-btn paintops-btn-primary">Add Expense &amp; Receipt</button></p>
+            <p><button type="submit" name="paintops_save_worker_receipt" value="1" class="paintops-btn paintops-btn-primary"><?php 
+    esc_html_e( 'Add Expense & Receipt', 'paintops' );
+    ?></button></p>
         </form>
     </div>
     <?php 
@@ -1044,6 +1109,14 @@ function paintops_render_worker_add_receipt_box(  int $job_id  ) : void {
         'catNonce'    => wp_create_nonce( 'paintops_ai_suggest_category' ),
         'jobId'       => (string) $job_id,
         'bounced'     => (bool) ($fuel_bounced || $dupe_bounced),
+        'i18n'        => [
+            'choosePhoto' => __( 'Choose or take a receipt photo first.', 'paintops' ),
+            'analyzing'   => __( 'Analyzing receipt... this can take up to 30 seconds.', 'paintops' ),
+            'wentWrong'   => __( 'Something went wrong, please try again.', 'paintops' ),
+            'filledIn'    => __( 'Details filled in, double-check before saving.', 'paintops' ),
+            'notePrefix'  => __( 'Note:', 'paintops' ),
+            'noServer'    => __( 'Could not reach the server, check your connection and try again.', 'paintops' ),
+        ],
     ] ) . ';' );
     ?>
     <?php 

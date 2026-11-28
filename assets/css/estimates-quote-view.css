@@ -57,6 +57,8 @@
  * it to the top of the sheet so there's no blank leading page. */
 @media print {
 	body * { visibility: hidden !important; }
+	#printableArea.po-print-only { display: block !important; }
+	.po-quote-live { display: none !important; }
 	#printableArea, #printableArea * { visibility: visible !important; }
 	#printableArea { position: absolute; left: 0; top: 0; width: 100%; }
 	#estimateArea { box-shadow: none !important; width: 100% !important; border-radius: 0 !important; padding: 0 !important; }
@@ -85,3 +87,27 @@
 		#estimateArea .po-quote-header { flex-wrap: wrap; gap: 12px; }
 		#estimateArea .po-quote-header > div { text-align: left !important; }
 	}
+
+/* THE CUSTOMER'S OWN PAGE ON THE QUOTE SCREEN (2026-10-26). The white
+ * sheet (#printableArea) is the Print / PDF source and stays in the
+ * markup, hidden on screen; the frame shows the page the customer opens
+ * from the link, sized to its content by the small script in
+ * estimates.php. */
+#printableArea.po-print-only { display: none; }
+.po-quote-live { max-width: 760px; margin: 0 auto 18px; }
+.po-quote-live-frame { display: block; width: 100%; min-height: 600px; border: 0; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+
+/* RECORD ACCEPTANCE BY HAND (audit 2026-10-26, decision 1b): a folded
+ * form under the toolbar for an acceptance given by phone, in person or
+ * on paper; it opens only when the office wants it. */
+.po-record-accept { max-width: 700px; margin: 0 auto 12px; }
+.po-record-accept > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--po-text-muted, #667581); padding: 6px 0; }
+.po-record-accept[open] > summary { color: var(--po-text, #2b3440); }
+.po-record-accept-form { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-top: 6px; background: var(--po-card, #fff); border: 1px solid var(--po-card-border, #e3e8ee); border-radius: 10px; }
+.po-record-accept-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.po-record-accept-field input, .po-record-accept-field select { font: inherit; font-weight: 400; font-size: 16px; padding: 10px 12px; border: 1px solid var(--po-line, #d9e0e7); border-radius: 8px; max-width: 420px; }
+.po-record-accept-ups { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.po-record-accept-ups-lead { font-weight: 600; }
+.po-record-accept-ups label { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+.po-record-accept-note { margin: 0; font-size: 13px; color: var(--po-text-muted, #667581); }
+.po-record-accept-form .paintops-btn { align-self: flex-start; }

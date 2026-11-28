@@ -47,18 +47,7 @@
 				<td><label><span><?php fs_esc_html_echo_inline( 'ZIP / Postal Code', 'zip-postal-code', $slug ) ?>:</span> <input id="address_zip" value="<?php echo esc_attr( $billing->address_zip ) ?>" placeholder="<?php fs_esc_attr_echo_inline( 'ZIP / Postal Code', 'zip-postal-code', $slug ) ?>"></label></td>
 			</tr>
 			<tr>
-				<?php /**
-				 * ===== PAINTOPS CUSTOMIZATION =====
-				 * Moved United States to the top of the list (and made it the
-				 * default selection below) since most PaintOps customers are
-				 * US-based. This file is part of the vendored Freemius SDK --
-				 * if the /vendor/freemius/ folder is ever replaced by a newer
-				 * SDK download, this customization will be lost and needs to
-				 * be reapplied here and in the <select> below.
-				 * ===================================
-				 */ ?>
 				<?php $countries = array(
-					'US' => 'United States',
 					'AF' => 'Afghanistan',
 					'AX' => 'Aland Islands',
 					'AL' => 'Albania',
@@ -296,6 +285,7 @@
 					'UA' => 'Ukraine',
 					'AE' => 'United Arab Emirates',
 					'GB' => 'United Kingdom',
+					'US' => 'United States',
 					'UM' => 'United States Minor Outlying Islands',
 					'UY' => 'Uruguay',
 					'UZ' => 'Uzbekistan',
@@ -309,19 +299,13 @@
 					'ZM' => 'Zambia',
 					'ZW' => 'Zimbabwe',
 				) ?>
-				<?php
-					// PAINTOPS CUSTOMIZATION: default to United States when no
-					// billing country is on file yet, instead of a blank
-					// "Select Country" prompt -- most PaintOps customers are
-					// US-based. See the matching note above the $countries array.
-					$paintops_default_country_code = ! empty( $billing->address_country_code )
-						? $billing->address_country_code
-						: 'US';
-				?>
 				<td><label><span><?php fs_esc_html_echo_inline( 'Country', 'country', $slug ) ?>:</span> <select id="address_country_code">
+							<?php if ( empty( $billing->address_country_code ) ) : ?>
+								<option value="" selected><?php fs_esc_html_echo_inline( 'Select Country', 'select-country', $slug ) ?></option>
+							<?php endif ?>
 							<?php foreach ( $countries as $code => $country ) : ?>
 								<option
-									value="<?php echo esc_attr( $code ) ?>" <?php selected( $paintops_default_country_code, $code ) ?>><?php echo esc_html( $country ) ?></option>
+									value="<?php echo esc_attr( $code ) ?>" <?php selected( $billing->address_country_code, $code ) ?>><?php echo esc_html( $country ) ?></option>
 							<?php endforeach ?>
 						</select></label></td>
 				<td><label><span><?php fs_esc_html_echo_inline( 'State', 'state', $slug ) ?> / <?php fs_esc_html_echo_inline( 'Province', 'province', $slug ) ?>:</span>

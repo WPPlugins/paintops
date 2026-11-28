@@ -24,7 +24,7 @@ function openPaintopsPriceList() {
     '</style>' +
     '</head><body>' +
     '<h2>Price List (Reference)</h2>' +
-    '<div class="note-box">Rough US national-average painting costs - a starting point, not a fixed rule. Manage this list under PaintClarity &gt; Business.</div>' +
+    '<div class="note-box">Rough US national-average painting costs: a starting point, not a fixed rule. Manage this list under PaintClarity &gt; Business.</div>' +
     '<div class="po-pl-wrap">' + tableHtml + '</div>' +
     '</body></html>';
 

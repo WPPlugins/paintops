@@ -270,7 +270,7 @@ function paintops_dupe_warning_html(array $matches, bool $blocked): string {
     };
 
     $html  = '<div class="paintops-notice is-warning po-dupe">';
-    $html .= '<p class="po-dupe-head"><strong>This may be a duplicate.</strong> Already logged with the same date and amount (or close to it):</p>';
+    $html .= '<p class="po-dupe-head"><strong>' . esc_html__('This may be a duplicate.', 'paintops') . '</strong> ' . esc_html__('Already logged with the same date and amount (or close to it):', 'paintops') . '</p>';
     $html .= '<ul class="po-dupe-list">';
 
     foreach ($matches as $m) {
@@ -278,7 +278,7 @@ function paintops_dupe_warning_html(array $matches, bool $blocked): string {
         // date_i18n(..., false) means "now", so an unreadable stored date
         // used to print as today and read as a match from this morning.
         $stamp = ($m['date'] !== '') ? strtotime((string) $m['date']) : false;
-        $when  = ($stamp !== false) ? paintops_fmt_date($stamp) : 'no date';
+        $when  = ($stamp !== false) ? paintops_fmt_date($stamp) : __('no date', 'paintops');
         $bits = [];
         if ($m['vendor'] !== '') {
             $bits[] = $m['vendor'];
@@ -291,12 +291,12 @@ function paintops_dupe_warning_html(array $matches, bool $blocked): string {
         $html .= '<li>';
         $html .= '<span class="po-dupe-amt">' . esc_html($money((float) $m['amount'])) . '</span> ';
         $html .= '<span class="po-dupe-when">' . esc_html($when) . '</span> ';
-        $html .= '<span class="po-dupe-where">' . esc_html((string) $m['scope_label']) . '</span>';
+        $html .= '<span class="po-dupe-where">' . esc_html(paintops_dupe_scope_label_i18n((string) $m['scope_label'])) . '</span>';
         if ($detail !== '') {
             $html .= ' <span class="po-dupe-detail">' . esc_html($detail) . '</span>';
         }
         if ((string) $m['link'] !== '') {
-            $html .= ' <a href="' . esc_url((string) $m['link']) . '">Open it</a>';
+            $html .= ' <a href="' . esc_url((string) $m['link']) . '">' . esc_html__('Open it', 'paintops') . '</a>';
         }
         $html .= '</li>';
     }
@@ -310,13 +310,31 @@ function paintops_dupe_warning_html(array $matches, bool $blocked): string {
         // save stacked two boxes that repeated each other. A browser
         // genuinely cannot refill a file input, so this is the one piece
         // of the instruction the person cannot work out for themselves.
-        $html .= '<p class="po-dupe-foot">Nothing was saved yet, and your typed details are still below. Compare the receipt with the one above. If this really is a separate purchase, tick &ldquo;Not a duplicate&rdquo; next to the save button, re-attach the receipt photo, and save again. If it is the same one, open the link and keep that copy instead.</p>';
+        $html .= '<p class="po-dupe-foot">' . esc_html__('Nothing was saved yet, and your typed details are still below. Compare the receipt with the one above. If this really is a separate purchase, tick “Not a duplicate” next to the save button, re-attach the receipt photo, and save again. If it is the same one, open the link and keep that copy instead.', 'paintops') . '</p>';
     } else {
-        $html .= '<p class="po-dupe-foot">Compare before saving. If it is the same purchase, this one does not need to be logged again.</p>';
+        $html .= '<p class="po-dupe-foot">' . esc_html__('Compare before saving. If it is the same purchase, this one does not need to be logged again.', 'paintops') . '</p>';
     }
 
     $html .= '</div>';
     return $html;
+}
+
+/**
+ * A scope label ("job receipt") in the current language. The scopes keep
+ * their English labels (they are keys elsewhere); the warning translates
+ * at the point of display.
+ */
+function paintops_dupe_scope_label_i18n(string $label): string {
+    switch ($label) {
+        case 'job receipt':
+            return __('job receipt', 'paintops');
+        case 'overhead expense':
+            return __('overhead expense', 'paintops');
+        case 'vehicle entry':
+            return __('vehicle entry', 'paintops');
+        default:
+            return $label;
+    }
 }
 
 /**
@@ -329,7 +347,7 @@ function paintops_dupe_confirm_checkbox(string $form = ''): string {
         paintops_enqueue_style('receipt-evidence');
     }
     $attr = ($form !== '') ? ' form="' . esc_attr($form) . '"' : '';
-    return '<label class="po-dupe-confirm"><input type="checkbox" name="confirm_duplicate" value="1"' . $attr . '> Not a duplicate, save it anyway</label>';
+    return '<label class="po-dupe-confirm"><input type="checkbox" name="confirm_duplicate" value="1"' . $attr . '> ' . esc_html__('Not a duplicate, save it anyway', 'paintops') . '</label>';
 }
 
 /**

@@ -7,7 +7,7 @@
 .paintops-settings-summary-right { display:flex; align-items:center; gap:8px; margin-left:auto; }
 .paintops-settings-summary-right::after { content:"\25BC"; font-size:11px; color:#787c82; transition:transform .15s ease; }
 .paintops-settings-section[open] > summary .paintops-settings-summary-right::after { transform:rotate(180deg); }
-.paintops-settings-info { background:#f0f6ff; border:1px solid #cfe0fa; border-left:4px solid #4682B4; border-radius:4px; padding:10px 14px; margin:0 0 14px; font-size:13px; line-height:1.5; color:#2f5aae; }
+.paintops-settings-info { background:#f0f6ff; border:1px solid #cfe0fa; border-radius:4px; padding:10px 14px; margin:0 0 14px; font-size:13px; line-height:1.5; color:#2f5aae; }
 .paintops-settings-info strong { color:#1d3f7a; }
 .paintops-settings-entry { border:1px solid #ccd0d4; border-radius:4px; background:#fff; margin-bottom:10px; overflow:hidden; }
 .paintops-settings-entry > summary { list-style:none; cursor:pointer; padding:10px 14px; font-size:14px; font-weight:600; background:#fafafa; display:flex; align-items:center; gap:8px; }
@@ -17,3 +17,12 @@
 .paintops-settings-entry[open] > summary { border-bottom:1px solid #ccd0d4; }
 .paintops-settings-entry .paintops-settings-entry-body { padding:12px 16px; }
 .paintops-settings-entry-meta { font-weight:400; font-size:11px; color:#787c82; background:#eef4fb; border-radius:3px; padding:2px 6px; }
+
+/* Secret keys are text inputs masked here, never type="password": a text field followed by a password field reads as a login form to password managers, which then fill it with the site owner's WordPress credentials (2026-09-30). */
+.po-secret-mask { -webkit-text-security: disc; }
+/* Only plugin-owned wp-admin content. Global WordPress notices are unchanged. */
+.paintops-admin-wrap .notice { border:1px solid #ccd0d4; border-radius:4px; box-shadow:none; }
+.paintops-admin-wrap .notice-error { border-color:#f3c2bd; background:#fdecea; }
+.paintops-admin-wrap .notice-warning { border-color:#e3c27e; background:#fdf8ef; }
+.paintops-admin-wrap .notice-info { border-color:#c4d4ee; background:#eef3fb; }
+.paintops-admin-wrap .notice-success { border-color:#b9e2c9; background:#e6f6ec; }

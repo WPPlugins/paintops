@@ -30,8 +30,11 @@
 @media (hover: hover) and (pointer: fine) { .po-aiv-camera { display: none; } }
 .po-aiv-photo-bar { margin: 8px 0 0; }
 .po-aiv-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
-.po-aiv-thumb { width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; cursor: pointer; }
-.po-aiv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.po-aiv-thumb { width: 92px; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: stretch; text-align: left; }
+.po-aiv-thumb img { width: 100%; height: 64px; object-fit: cover; display: block; }
+/* Caption under each thumbnail (2026-10-01): the note, or role + day + time,
+ * so two photos from the same minute can still be told apart. */
+.po-aiv-thumb-cap { display: block; font-size: 10.5px; line-height: 1.25; color: var(--po-text-muted, #666); padding: 3px 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .po-aiv-thumb.is-on { border-color: var(--po-accent, #4682B4); }
 
 .po-aiv-slots { display: flex; flex-direction: column; gap: 8px; }
@@ -52,6 +55,7 @@
 .po-aiv-hint-chip { display: inline-flex; align-items: center; gap: 5px; margin: 2px 6px 2px 0; }
 .po-aiv-hint-chip i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--po-border, #c9ced4); display: inline-block; }
 .po-aiv-hint-chip b { font-weight: 500; }
+.po-aiv-hint-add { font-size: 11px; padding: 1px 7px; border: 1px solid var(--po-border, #c9ced4); border-radius: 10px; background: var(--po-card-bg, #fff); color: var(--po-accent, #4682B4); cursor: pointer; }
 
 .po-aiv-actions { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
 .po-aiv-render { min-width: 140px; }
@@ -70,7 +74,7 @@
 .po-aiv-progress-spin { width: 34px; height: 34px; border: 4px solid var(--po-accent, #4682B4); border-right-color: transparent; border-radius: 50%; animation: po-aiv-spin 0.8s linear infinite; }
 .po-aiv-progress[hidden] { display: none !important; }
 .po-aiv-result.is-rendering .po-aiv-result-empty { visibility: hidden; }
-.po-aiv-result img { display: block; max-width: 100%; max-height: 640px; }
+.po-aiv-result img { display: block; max-width: 100%; max-height: 520px; } /* same cap as the photo on the left, so the two show at one size */
 .po-aiv-result-empty { padding: 26px; text-align: center; color: var(--po-text-muted, #666); }
 .po-aiv-result:not(.is-empty) .po-aiv-result-empty { display: none; }
 .po-aiv-result-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }

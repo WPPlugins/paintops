@@ -22,7 +22,7 @@ global $wpdb;
 // manage-jobs.php, which already checks paintops_user_can_manage() before
 // including it. Kept here too as defense in depth in case that changes.
 if (!paintops_user_can_manage()) {
-    echo '<div class="paintops-login-required"><p>Please log in to access PaintClarity.</p></div>';
+    echo '<div class="paintops-login-required" data-po-signed-out="1"><p>Please log in to access PaintClarity.</p></div>';
     return;
 }
 

@@ -719,7 +719,7 @@ function paintops_import_open(string $kind, string $filename, int $rows_read): i
 
     $ok = $wpdb->insert($table, [
         'kind'       => $kind,
-        'filename'   => mb_strcut(sanitize_file_name($filename), 0, 191),
+        'filename'   => paintops_strcut(sanitize_file_name($filename), 191),
         'rows_read'  => max(0, $rows_read),
         'created_by' => get_current_user_id(),
         'created_at' => current_time('mysql'),

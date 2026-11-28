@@ -4,12 +4,13 @@
  * Plugin Name: PaintClarity
  * Plugin URI: https://paintclarity.com
  * Description: Estimating, scheduling, job tracking, crews, invoicing, and profit reporting for painting contractors.
- * Version: 1.2.064
+ * Version: 1.2.095
  * Author: PaintClarity
  * Author URI: https://paintclarity.com/the-paintclarity-story/
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: paintops
+ * Domain Path: /languages
  * Requires at least: 6.2
  * Requires PHP: 7.4
  *
@@ -166,13 +167,23 @@ if ( function_exists( 'paintops_fs' ) ) {
             // correctly out of the box.
         }
     }
-    define( 'PAINTOPS_VERSION', '1.2.064' );
+    define( 'PAINTOPS_VERSION', '1.2.095' );
     define( 'PAINTOPS_PLUGIN_FILE', __FILE__ );
     define( 'PAINTOPS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     // Default content data and the schema/migration code live in includes so this main file stays well under the Freemius printer limit (about 490 KB, past which the premium build ships a zero-byte main file).
     // Required here at top level, before any hook fires, because register_activation_hook() runs paintops_install() in the very request that first includes this file, after plugins_loaded has already passed for that request.
     require_once PAINTOPS_PLUGIN_DIR . 'includes/defaults.php';
     require_once PAINTOPS_PLUGIN_DIR . 'includes/schema.php';
+    // Second slimming pass (1.2.083, 2026-10-20): three more groups moved out
+    // verbatim and loaded here, at the same point as defaults and schema, so
+    // every function exists exactly when it did inside this file.
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/communications-log.php';
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/backup-export.php';
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/setup-health.php';
+    // Shared helper for in-dashboard plugin recommendations (details window
+    // with Install Now, or Activate). Free and Pro; used by Setup Health.
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/plugin-recommend.php';
+    require_once PAINTOPS_PLUGIN_DIR . 'includes/first-quote.php';
     /**
      * Whether this site currently has an active PaintClarity Pro license.
      *
@@ -285,7 +296,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         ?>
     <style>
-      tr[data-plugin="paintops/paintops.php"] { box-shadow: inset 4px 0 0 #437bab; }
+      tr[data-plugin="paintops/paintops.php"] td, tr[data-plugin="paintops/paintops.php"] th { background: #f0f6fc; }
     </style>
     <script>
     (function () {
@@ -312,7 +323,8 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_render_upgrade_notice(  string $feature, string $description = ''  ) : void {
         $upgrade_url = esc_url( paintops_upgrade_url() );
         echo '<div class="paintops-upgrade-notice" style="border:1px solid #e0c36a;background:#fff8e5;color:#5c4a1a;border-radius:8px;padding:20px;margin:16px 0;">';
-        echo '<h3 style="margin-top:0;">🔒 ' . esc_html( $feature ) . ' is a PaintClarity Pro feature</h3>';
+        /* translators: %s: the feature's name */
+        echo '<h3 style="margin-top:0;">🔒 ' . sprintf( esc_html__( '%s is a PaintClarity Pro feature', 'paintops' ), esc_html( $feature ) ) . '</h3>';
         if ( $description !== '' ) {
             echo '<p>' . esc_html( $description ) . '</p>';
         }
@@ -322,7 +334,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         // not loaded at all, so the anchor fell through to the browser default
         // link colors and turned PURPLE once visited. paintops-btn-primary carries
         // its own :visited rule and is styled on both the canvas and wp-admin.
-        echo wp_kses( '<p><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $upgrade_url ) . '">Upgrade to Pro</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
+        echo wp_kses( '<p><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $upgrade_url ) . '">' . esc_html__( 'Upgrade to Pro', 'paintops' ) . '</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
         echo '</div>';
     }
 
@@ -350,12 +362,27 @@ if ( function_exists( 'paintops_fs' ) ) {
             }
             wp_register_style(
                 $handle,
-                plugins_url( 'assets/css/' . $slug . '.css', PAINTOPS_PLUGIN_FILE ),
+                plugins_url( paintops_css_path( $slug ), PAINTOPS_PLUGIN_FILE ),
                 [],
                 PAINTOPS_VERSION
             );
         }
         wp_enqueue_style( $handle );
+    }
+
+    /**
+     * The stylesheet to serve for a slug: assets/css/<slug>.min.css when that
+     * build file exists (comments and whitespace stripped by claude/tools/cssmin.py at
+     * zip time; the commented source stays next to it), else the source. The
+     * big app sheet is 216 KB of which 98 KB is comments, and the comments
+     * compress badly: 62 KB over the wire versus 18 KB (speed audit
+     * 2026-10-26). SCRIPT_DEBUG serves the source, as core does.
+     */
+    function paintops_css_path(  string $slug  ) : string {
+        if ( (!defined( 'SCRIPT_DEBUG' ) || !SCRIPT_DEBUG) && file_exists( PAINTOPS_PLUGIN_DIR . 'assets/css/' . $slug . '.min.css' ) ) {
+            return 'assets/css/' . $slug . '.min.css';
+        }
+        return 'assets/css/' . $slug . '.css';
     }
 
     /**
@@ -598,7 +625,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !wp_style_is( $handle, 'registered' ) ) {
             wp_register_style(
                 $handle,
-                plugins_url( 'assets/css/paintops-app.css', PAINTOPS_PLUGIN_FILE ),
+                plugins_url( paintops_css_path( 'paintops-app' ), PAINTOPS_PLUGIN_FILE ),
                 [],
                 PAINTOPS_VERSION
             );
@@ -609,6 +636,10 @@ if ( function_exists( 'paintops_fs' ) ) {
             if ( $paintops_theme_css !== '' ) {
                 wp_add_inline_style( $handle, $paintops_theme_css );
             }
+            // (A split of this sheet into a base and a staff-only part was tried
+            // on 2026-10-26 and taken out the same day: moving rules to a second
+            // file changed the order they apply in, and an empty Jobs list drew
+            // as a narrow column. One minified file, in source order, it stays.)
         }
     }
 
@@ -766,6 +797,114 @@ if ( function_exists( 'paintops_fs' ) ) {
         return ( wp_verify_nonce( $sent, $nonce_action_prefix . $id ) ? $id : 0 );
     }
 
+    /**
+     * A POST that PHP threw away whole because it was bigger than post_max_size
+     * (a 14 MB receipt scan, say) arrives as an empty $_POST and $_FILES, so
+     * every handler sees "no form" and the screen renders blank with no word.
+     * Printed once, by paintops_screen_title(), so each screen says what
+     * happened (bad-day audit 2026-10-26).
+     */
+    function paintops_oversized_post_notice() : string {
+        static $printed = false;
+        if ( $printed || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !empty( $_POST ) || !empty( $_FILES ) ) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- read-only test for an emptied request
+            return '';
+        }
+        $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        $limit = wp_convert_hr_to_bytes( (string) ini_get( 'post_max_size' ) );
+        if ( $length <= 0 || $limit <= 0 || $length <= $limit ) {
+            return '';
+        }
+        $printed = true;
+        return '<div class="notice notice-error paintops-save-banner" tabindex="-1">' . sprintf( 
+            /* translators: %s: the site's limit, e.g. "8 MB" */
+            esc_html__( 'That was too big to send (this site takes up to %s at a time), so nothing was saved. Try a smaller photo, or one photo at a time, and fill the form in again.', 'paintops' ),
+            esc_html( size_format( $limit ) )
+         ) . '</div>';
+    }
+
+    /**
+     * How many writes this request has sent to the database so far. Per-request
+     * memos (the job financial summary, the "is this painter on the job" row)
+     * remember the generation they were computed at and recompute after any
+     * write, so a payment recorded and re-rendered in one request still shows
+     * the new numbers (speed audit 2026-10-26: the Jobs screen asked the same
+     * three per-job questions three times each, 131 queries for 30 jobs).
+     */
+    function paintops_db_write_gen() : int {
+        // -1 turns the memos off: on the command line (WP-CLI, the test
+        // harness) one process keeps running while other requests write, so a
+        // per-process memo could answer from before those writes.
+        if ( PHP_SAPI === 'cli' ) {
+            return -1;
+        }
+        return (int) ($GLOBALS['paintops_db_write_gen'] ?? 0);
+    }
+
+    add_filter( 'query', function ( $query ) {
+        if ( !preg_match( '/^\\s*(?:SELECT|SHOW|DESCRIBE|EXPLAIN)\\b/i', (string) $query ) ) {
+            $GLOBALS['paintops_db_write_gen'] = paintops_db_write_gen() + 1;
+        }
+        return $query;
+    }, 1 );
+    /**
+     * SAVE, THEN GO SOMEWHERE (the redirect-after-post pattern, 2026-10-26).
+     *
+     * The big forms used to answer their POST with the page itself, so Back and
+     * refresh offered to send the form again. In canvas mode the whole page is
+     * built inside an output buffer (paintops_render_app_canvas_if_hidden()),
+     * so a handler deep inside the render can still drop the buffer and send a
+     * Location header: the banner it would have printed travels in a short
+     * per-user transient and prints once on the next screen, right under the
+     * app nav (paintops_flash_take() in paintops_render_app_nav()).
+     *
+     * Returns false when it cannot redirect (theme-chrome mode, where the theme
+     * already sent its header, or wp-admin): the caller then prints its banner
+     * inline exactly as before. Never returns true: on success it exits.
+     */
+    function paintops_save_and_go(  array $args, string $banner_html  ) : bool {
+        if ( is_admin() || headers_sent() || empty( $GLOBALS['paintops_canvas_active'] ) ) {
+            return false;
+        }
+        paintops_flash_set( $banner_html );
+        while ( ob_get_level() > 0 ) {
+            ob_end_clean();
+        }
+        wp_safe_redirect( paintops_admin_url( $args ) );
+        exit;
+    }
+
+    function paintops_flash_set(  string $html  ) : void {
+        if ( $html === '' ) {
+            return;
+        }
+        set_transient( 'paintops_flash_' . get_current_user_id(), $html, 2 * MINUTE_IN_SECONDS );
+    }
+
+    /** The banner left by paintops_save_and_go() on the previous request, once. */
+    function paintops_flash_take() : string {
+        // NOT FOR THE PHONE'S OWN BACKGROUND FETCHES (audit 2026-10-26 P2-10,
+        // decision 5). The service worker pre-fetches today's job pages for
+        // offline use with the painter's cookies, and when that ran in the
+        // same second as a punch it was the request that took the banner, so
+        // the painter landed on a page with no "Checked in" line and the
+        // saved copy carried it instead. Those fetches announce themselves
+        // with a header and leave the banner where it is.
+        if ( !empty( $_SERVER['HTTP_X_PAINTOPS_PRECACHE'] ) ) {
+            return '';
+        }
+        $key = 'paintops_flash_' . get_current_user_id();
+        $html = get_transient( $key );
+        if ( $html === false || $html === '' ) {
+            return '';
+        }
+        delete_transient( $key );
+        // The comment markers let the service worker drop the banner from a
+        // saved copy (assets/js/paintops-sw-src.js, withOfflineBanner), so an
+        // offline page never says "Checked in at 7:14 pm" the next morning.
+        return '<!--po-flash--><div class="po-flash">' . (string) $html . '</div><!--/po-flash-->';
+    }
+
     function paintops_once_check() : bool {
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the once token is a replay guard that always travels with a nonce, every consuming form handler verifies its own nonce first
         $paintops_once = sanitize_text_field( wp_unslash( $_POST['paintops_once'] ?? '' ) );
@@ -776,7 +915,10 @@ if ( function_exists( 'paintops_fs' ) ) {
             return false;
             // this exact form render was already processed
         }
-        set_transient( 'paintops_once_' . $paintops_once, 1, 15 * MINUTE_IN_SECONDS );
+        // A day, the life of the nonce it travels with (audit 2026-10-26 P4-9,
+        // decision 12): at 15 minutes a tab left open and resent later made
+        // a second row and the "already saved once" message went silent.
+        set_transient( 'paintops_once_' . $paintops_once, 1, DAY_IN_SECONDS );
         return true;
     }
 
@@ -820,7 +962,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         .wrap.fs-section .button-primary:hover, .wrap.fs-section .button-primary:focus { background:#3a6f99; border-color:#2f5a7d; }
         .wrap.fs-section #fs_account .fs-key-value-table code,
         .wrap.fs-section #fs_account .fs-key-value-table var { color:#4682B4; }
-        .wrap.fs-section .postbox .hndle, .wrap.fs-section .postbox h3 { border-top:3px solid #4682B4; }
+        .wrap.fs-section .postbox .hndle, .wrap.fs-section .postbox h3 { border-top:1px solid #4682B4; }
     ' );
     }
 
@@ -867,13 +1009,19 @@ if ( function_exists( 'paintops_fs' ) ) {
     /**
      * Capability required to use the PaintClarity app (staff-level access).
      *
-     * Deliberately stricter than 'read', which every logged-in user has,
-     * including the auto-created 'customer' role used for quote recipients.
-     * 'edit_posts' is granted to Contributor and above but not Subscriber
-     * or Customer, so customer accounts can never see job/financial data.
+     * Administrators only (manage_options) since 1.2.080; see the note in
+     * the function. Customer accounts (the auto-created 'customer' role) and
+     * painters never pass this check.
      */
     function paintops_user_can_manage() : bool {
-        return current_user_can( 'edit_posts' );
+        // ADMINISTRATORS ONLY (audit 2026-10-13, Mike's decision 21). This was
+        // 'edit_posts', which made every WordPress Contributor, Author and
+        // Editor full PaintClarity staff: every job, every customer and lead,
+        // Business Notes, deleting history. The office is the administrator
+        // (a web firm that manages the site adds the owner as one too); a
+        // painter or helper is reached through the worker role and its
+        // per-person permissions, never through this check.
+        return current_user_can( 'manage_options' );
     }
 
     /**
@@ -915,12 +1063,19 @@ if ( function_exists( 'paintops_fs' ) ) {
      * block. Staff-only admin screens keep using wp_die(), which is the
      * right shape for a WordPress admin page.
      */
-    function paintops_permission_denied_box(  string $what = 'this page'  ) : string {
+    function paintops_permission_denied_box(  string $what = ''  ) : string {
+        if ( $what === '' ) {
+            $what = __( 'this page', 'paintops' );
+        }
         $home = ( function_exists( 'paintops_admin_url' ) ? paintops_admin_url() : home_url( '/' ) );
         $out = '<div class="cs-financial-box" style="max-width:560px;">';
-        $out .= '<h3 style="margin-top:0;">You do not have access to ' . esc_html( $what ) . '</h3>';
-        $out .= '<p style="margin:0 0 14px;color:var(--po-text-muted,#777);">If you think you should, ask the office to check your permissions.</p>';
-        $out .= '<p style="margin:0;"><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $home ) . '">Back to my jobs</a></p>';
+        $out .= '<h3 style="margin-top:0;">' . esc_html( sprintf( 
+            /* translators: %s: what was asked for, e.g. "this job's figures" */
+            __( 'You do not have access to %s', 'paintops' ),
+            $what
+         ) ) . '</h3>';
+        $out .= '<p style="margin:0 0 14px;color:var(--po-text-muted,#777);">' . esc_html__( 'If you think you should, ask the office to check your permissions.', 'paintops' ) . '</p>';
+        $out .= '<p style="margin:0;"><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $home ) . '">' . esc_html__( 'Back to my jobs', 'paintops' ) . '</a></p>';
         $out .= '</div>';
         return $out;
     }
@@ -1161,6 +1316,199 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * Text helpers that work without the mbstring PHP extension.
+     *
+     * WordPress brings its own mb_substr and mb_strlen when a host lacks
+     * mbstring, but not mb_strcut, mb_strimwidth or mb_strtoupper. Calling
+     * those directly stopped request imports, the import log, invoice void
+     * and the app menu with a fatal error on such hosts. These use the real
+     * function when it is there and a safe plain-PHP version when it is not.
+     */
+    /**
+     * Cut a string to at most $max_bytes bytes, never in the middle of a
+     * character (the column limits are in bytes).
+     */
+    function paintops_strcut(  string $value, int $max_bytes  ) : string {
+        if ( $max_bytes <= 0 ) {
+            return '';
+        }
+        if ( strlen( $value ) <= $max_bytes ) {
+            return $value;
+        }
+        if ( function_exists( 'mb_strcut' ) ) {
+            return (string) mb_strcut(
+                $value,
+                0,
+                $max_bytes,
+                'UTF-8'
+            );
+        }
+        return paintops_strcut_plain( $value, $max_bytes );
+    }
+
+    /**
+     * The no-mbstring version of paintops_strcut(). If the cut lands inside a
+     * UTF-8 character, step back to the start of that character, like
+     * mb_strcut. At most 3 steps, so text that is not UTF-8 is still cut and
+     * never emptied.
+     */
+    function paintops_strcut_plain(  string $value, int $max_bytes  ) : string {
+        if ( $max_bytes <= 0 ) {
+            return '';
+        }
+        if ( strlen( $value ) <= $max_bytes ) {
+            return $value;
+        }
+        $end = $max_bytes;
+        $back = 0;
+        while ( $end > 0 && $back < 3 && (ord( $value[$end] ) & 0xc0) === 0x80 ) {
+            $end--;
+            $back++;
+        }
+        return substr( $value, 0, $end );
+    }
+
+    /**
+     * Shorten text to $max_chars characters, ending with $more when cut.
+     */
+    function paintops_short_text(  string $text, int $max_chars, string $more = '...'  ) : string {
+        if ( function_exists( 'mb_strimwidth' ) ) {
+            return (string) mb_strimwidth(
+                $text,
+                0,
+                $max_chars,
+                $more,
+                'UTF-8'
+            );
+        }
+        // mb_strlen and mb_substr always exist in WordPress, with or without mbstring.
+        if ( mb_strlen( $text ) <= $max_chars ) {
+            return $text;
+        }
+        return mb_substr( $text, 0, max( 0, $max_chars - mb_strlen( $more ) ) ) . $more;
+    }
+
+    /**
+     * Upper case that keeps accented letters whole when mbstring is missing
+     * (plain strtoupper then only changes A to Z and leaves the rest as is).
+     */
+    function paintops_upper(  string $text  ) : string {
+        if ( function_exists( 'mb_strtoupper' ) ) {
+            return mb_strtoupper( $text, 'UTF-8' );
+        }
+        // Without mbstring, also lift the common accented letters (é to É, ñ to Ñ).
+        return strtr( strtoupper( $text ), array(
+            'à' => 'À',
+            'á' => 'Á',
+            'â' => 'Â',
+            'ã' => 'Ã',
+            'ä' => 'Ä',
+            'å' => 'Å',
+            'æ' => 'Æ',
+            'ç' => 'Ç',
+            'è' => 'È',
+            'é' => 'É',
+            'ê' => 'Ê',
+            'ë' => 'Ë',
+            'ì' => 'Ì',
+            'í' => 'Í',
+            'î' => 'Î',
+            'ï' => 'Ï',
+            'ð' => 'Ð',
+            'ñ' => 'Ñ',
+            'ò' => 'Ò',
+            'ó' => 'Ó',
+            'ô' => 'Ô',
+            'õ' => 'Õ',
+            'ö' => 'Ö',
+            'ø' => 'Ø',
+            'ù' => 'Ù',
+            'ú' => 'Ú',
+            'û' => 'Û',
+            'ü' => 'Ü',
+            'ý' => 'Ý',
+            'þ' => 'Þ',
+            'ÿ' => 'Ÿ',
+            'ą' => 'Ą',
+            'ć' => 'Ć',
+            'č' => 'Č',
+            'ď' => 'Ď',
+            'ę' => 'Ę',
+            'ě' => 'Ě',
+            'ł' => 'Ł',
+            'ń' => 'Ń',
+            'ň' => 'Ň',
+            'ő' => 'Ő',
+            'ř' => 'Ř',
+            'ś' => 'Ś',
+            'š' => 'Š',
+            'ť' => 'Ť',
+            'ů' => 'Ů',
+            'ű' => 'Ű',
+            'ź' => 'Ź',
+            'ż' => 'Ż',
+            'ž' => 'Ž',
+        ) );
+    }
+
+    /**
+     * The first letter of a word, kept whole. "Émile" gives "É", not half of it.
+     * A letter typed as a plain letter plus an accent mark stays together too.
+     * Works with or without mbstring: preg with /u reads whole UTF-8 letters.
+     * Text that is not valid UTF-8 falls back to its first plain A to Z letter
+     * or digit, so a broken byte is never shown.
+     */
+    function paintops_first_letter(  string $word  ) : string {
+        $word = trim( $word );
+        if ( $word === '' ) {
+            return '';
+        }
+        if ( preg_match( '/^\\X/u', $word, $m ) === 1 ) {
+            return $m[0];
+        }
+        if ( preg_match( '/^./u', $word, $m ) === 1 ) {
+            return $m[0];
+        }
+        return ( preg_match( '/[A-Za-z0-9]/', $word, $m ) === 1 ? $m[0] : '' );
+    }
+
+    /**
+     * Initials for a name: first letter of the first word and of the last word,
+     * in capitals. "Émile Ñuñez" gives "ÉÑ". One word gives one letter.
+     * Used for the app menu and the crew circles, so they always match.
+     */
+    function paintops_initials(  string $name  ) : string {
+        $words = preg_split(
+            '/\\s+/u',
+            trim( $name ),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
+        if ( !is_array( $words ) ) {
+            $words = preg_split(
+                '/\\s+/',
+                trim( $name ),
+                -1,
+                PREG_SPLIT_NO_EMPTY
+            );
+        }
+        if ( !is_array( $words ) || !$words ) {
+            return '';
+        }
+        $letters = [paintops_first_letter( (string) $words[0] )];
+        if ( count( $words ) > 1 ) {
+            $letters[] = paintops_first_letter( (string) $words[count( $words ) - 1] );
+        }
+        $ini = '';
+        foreach ( $letters as $letter ) {
+            $up = paintops_upper( $letter );
+            // A capital that turns into two letters (German ß to SS) stays as typed.
+            $ini .= ( preg_match_all( '/\\X/u', $up ) === 1 ? $up : $letter );
+        }
+        return $ini;
+    }
+
+    /**
      * A LOOSER vendor key, for SUGGESTING a match. Never for storing one.
      *
      * paintops_vendor_key() above is the identity: case and whitespace only,
@@ -1293,6 +1641,11 @@ if ( function_exists( 'paintops_fs' ) ) {
             'select'  => $select_id,
             'other'   => $other_id,
             'vendors' => $vendors,
+            'i18n'    => [
+                'alreadyAs' => __( 'Already on your books as %s. Use it?', 'paintops' ),
+                'useVendor' => __( 'Use %s', 'paintops' ),
+                'keepTyped' => __( 'Keep what I typed', 'paintops' ),
+            ],
         ] ) . ');' );
     }
 
@@ -1338,8 +1691,8 @@ if ( function_exists( 'paintops_fs' ) ) {
     /**
      * A team member's contact phone number, if they've agreed to be reached
      * by phone/SMS by others on their jobs. Set on PaintClarity > Painters/
-     * Helpers and surfaced as Call/Text links on the job view (see
-     * paintops_job_team_contacts()). Empty string when none is on file,
+     * Helpers and surfaced as Call/Text links on the job view (job-view.php, the
+     * team list, and business.php). Empty string when none is on file,
      * always opt-in, never auto-populated from the WP account.
      */
     function paintops_get_worker_phone(  int $user_id  ) : string {
@@ -1469,19 +1822,25 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !$completed ) {
             // %s with a literal NULL is not a thing in $wpdb->update(), so the
             // clear goes through a direct prepared statement.
-            $wpdb->query( $wpdb->prepare( "UPDATE %i SET completed_date = NULL WHERE id = %d", paintops_table( 'jobs' ), $job_id ) );
+            $wpdb->query( $wpdb->prepare(
+                "UPDATE %i SET completed_date = NULL, updated_on = %s WHERE id = %d",
+                paintops_table( 'jobs' ),
+                paintops_db_now(),
+                $job_id
+            ) );
             return;
         }
-        $today = ( function_exists( 'paintops_today_local' ) ? paintops_today_local() : current_time( 'Y-m-d' ) );
+        $today = current_time( 'Y-m-d' );
         $wpdb->update(
             paintops_table( 'jobs' ),
             [
                 'completed_date' => $today,
+                'updated_on'     => paintops_db_now(),
             ],
             [
                 'id' => $job_id,
             ],
-            ['%s'],
+            ['%s', '%s'],
             ['%d']
         );
     }
@@ -1855,6 +2214,23 @@ if ( function_exists( 'paintops_fs' ) ) {
                 paintops_evidence_delete_for_job( (int) $sweep_job_id );
             }
         }
+        // The document-type change log for each record (includes/old-doc-types.php).
+        foreach ( $id_args as $odt_job_id ) {
+            delete_option( 'paintops_doc_type_fix_' . (int) $odt_job_id );
+        }
+        if ( function_exists( 'paintops_odt_hidden_ids' ) && array_intersect( array_map( 'intval', $id_args ), paintops_odt_hidden_ids() ) ) {
+            paintops_odt_save_hidden( array_diff( paintops_odt_hidden_ids(), array_map( 'intval', $id_args ) ) );
+        }
+        // And each record's public paint color link (security audit, held
+        // release). Left behind, a link sent for a deleted job would open again
+        // for whatever job is later given the same ID.
+        foreach ( $id_args as $share_job_id ) {
+            if ( function_exists( 'paintops_delete_color_share_option' ) ) {
+                paintops_delete_color_share_option( (int) $share_job_id );
+            } else {
+                delete_option( 'paintops_color_share_' . (int) $share_job_id );
+            }
+        }
         foreach ( [
             'job_financials',
             'job_expenses',
@@ -2066,12 +2442,12 @@ if ( function_exists( 'paintops_fs' ) ) {
      * to remember it. Anyone else on the site (a role that can't see
      * PaintClarity anyway) keeps the normal WordPress behavior.
      *
-     * Takes effect on each user's NEXT login, an existing cookie keeps
-     * its original expiration. max() so this only ever lengthens a session;
-     * if another plugin already grants longer logins, it wins. A lost or
+     * max() so this only ever lengthens a session; if another plugin already
+     * grants longer logins, it wins, on the renewal below too. A lost or
      * stolen phone is the flip side of a long session: changing that
      * worker's password (or deleting the account) invalidates their
-     * sessions immediately.
+     * sessions immediately. The clock is sliding, not fixed: see
+     * paintops_renew_login_cookie() below.
      */
     function paintops_extend_login_duration(  $expiration, $user_id, $remember  ) {
         $days = paintops_login_duration_days();
@@ -2082,8 +2458,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !$user ) {
             return $expiration;
         }
-        $is_team = user_can( $user, 'edit_posts' ) || in_array( paintops_worker_role_slug(), (array) $user->roles, true );
-        if ( !$is_team ) {
+        if ( !paintops_login_duration_applies( $user ) ) {
             return $expiration;
         }
         return max( (int) $expiration, $days * DAY_IN_SECONDS );
@@ -2095,6 +2470,99 @@ if ( function_exists( 'paintops_fs' ) ) {
         20,
         3
     );
+    /** Whether the team login duration applies to this user: staff and Painter/Helpers. */
+    function paintops_login_duration_applies(  WP_User $user  ) : bool {
+        return user_can( $user, 'manage_options' ) || in_array( paintops_worker_role_slug(), (array) $user->roles, true );
+    }
+
+    /**
+     * SLIDING, NOT FIXED (Mike 2026-10-19: "I thought that this was
+     * persistent with the last login which refreshes to the next x days").
+     * WordPress stamps a login with one expiry and never moves it, so a
+     * painter who opened the app every single day was still signed out on
+     * day 30. Now each day a team member uses PaintClarity, their login is
+     * renewed for the full duration again: the same session token, a new
+     * expiry on the server-side session and on the cookies. A login only
+     * runs out after the configured days WITHOUT a visit. Existing sessions
+     * are picked up too, on the person's next request.
+     *
+     * At most once a day per person (the cookie has to be more than a day
+     * into its life), so an app that polls does not rewrite cookies on
+     * every call. wp_set_auth_cookie() with the existing token re-issues
+     * the cookies as persistent ones (the "Remember Me" shape), so a
+     * browser restart no longer ends a session that the server would still
+     * have honored for weeks. Changing the person's password still ends
+     * every session at once, as before.
+     */
+    function paintops_renew_login_cookie() : void {
+        if ( headers_sent() || !is_user_logged_in() ) {
+            return;
+        }
+        if ( paintops_login_duration_days() <= 0 ) {
+            return;
+        }
+        // A mixed-scheme site (FORCE_SSL_ADMIN over an http app page) would
+        // renew the plain cookie and leave the secure wp-admin one at its old
+        // date; leave such a request alone rather than split the two.
+        if ( !is_ssl() && force_ssl_admin() ) {
+            return;
+        }
+        $cookie = wp_parse_auth_cookie( '', 'logged_in' );
+        if ( !is_array( $cookie ) || empty( $cookie['token'] ) || empty( $cookie['expiration'] ) ) {
+            return;
+        }
+        $user = wp_get_current_user();
+        if ( !$user || !$user->exists() || !paintops_login_duration_applies( $user ) ) {
+            return;
+        }
+        $uid = (int) $user->ID;
+        $token = (string) $cookie['token'];
+        // ONE number for the gate and the session: the same filter chain
+        // wp_set_auth_cookie() runs for the cookie, so another plugin that
+        // lengthens or shortens logins is honored on all three, and a cookie
+        // written to a different figure cannot make this renew on every
+        // request (a reviewer's find, 2026-10-19).
+        $grant = (int) apply_filters(
+            'auth_cookie_expiration',
+            14 * DAY_IN_SECONDS,
+            $uid,
+            true
+        );
+        $left = (int) $cookie['expiration'] - time();
+        if ( $grant <= DAY_IN_SECONDS || $left <= 0 || $left > $grant - DAY_IN_SECONDS ) {
+            return;
+            // expired (WordPress will deal with it) or renewed within the last day
+        }
+        $manager = WP_Session_Tokens::get_instance( $uid );
+        $session = $manager->get( $token );
+        if ( !is_array( $session ) ) {
+            return;
+            // not one of this user's sessions: nothing to extend
+        }
+        // A site that suppresses cookie sending keeps its session as it was,
+        // or the session would be extended without the cookie ever following.
+        if ( !apply_filters(
+            'send_auth_cookies',
+            true,
+            time() + $grant,
+            time() + $grant,
+            $uid,
+            'logged_in',
+            $token
+        ) ) {
+            return;
+        }
+        $session['expiration'] = time() + $grant;
+        $manager->update( $token, $session );
+        wp_set_auth_cookie(
+            $uid,
+            true,
+            '',
+            $token
+        );
+    }
+
+    add_action( 'init', 'paintops_renew_login_cookie', 3 );
     /**
      * Read the scope-terms library (falls back to the starter list above if
      * nothing has been saved/edited yet).
@@ -2206,13 +2674,13 @@ if ( function_exists( 'paintops_fs' ) ) {
      * body used when nudging a customer who hasn't accepted a quote yet.
      * Stored as a single option, same pattern as the other small libraries
      * in this file. Supports placeholders: {customer_name}, {business_name},
-     * {quote_link}.
+     * {quote_link}, {document} (quote, estimate or bid).
      */
     function paintops_followup_template() : array {
         $defaults = [
-            'email_subject' => 'Following up on your quote',
-            'email_body'    => "Hi {customer_name},\n\nJust following up on the quote we sent over, wanted to make sure it didn't get lost in your inbox.\n\nYou can view and accept it here:\n{quote_link}\n\nLet me know if you have any questions.\n\nBest,\n{business_name}",
-            'sms_body'      => "Hi {customer_name}, just following up on the quote from {business_name}. You can view it here: {quote_link}",
+            'email_subject' => 'Following up on your {document}',
+            'email_body'    => "Hi {customer_name},\n\nJust following up on the {document} we sent over, wanted to make sure it didn't get lost in your inbox.\n\nYou can view and accept it here:\n{quote_link}\n\nLet me know if you have any questions.\n\nBest,\n{business_name}",
+            'sms_body'      => "Hi {customer_name}, just following up on the {document} from {business_name}. You can view it here: {quote_link}",
         ];
         $saved = get_option( 'paintops_followup_template', [] );
         if ( !is_array( $saved ) ) {
@@ -2229,423 +2697,16 @@ if ( function_exists( 'paintops_fs' ) ) {
         $company = paintops_company_profile();
         $quote_link = ( function_exists( 'paintops_customer_quote_url' ) ? paintops_customer_quote_url( (int) $estimate->estID ) : '' );
         $replacements = [
-            '{customer_name}' => trim( ($job->custFirst ?? '') . ' ' . ($job->custLast ?? '') ),
+            '{customer_name}' => ( trim( (string) ($job->custFirst ?? '') ) !== '' ? trim( (string) $job->custFirst ) : trim( ($job->custFirst ?? '') . ' ' . ($job->custLast ?? '') ) ),
             '{business_name}' => $company['name'] ?? get_bloginfo( 'name' ),
             '{quote_link}'    => $quote_link,
+            '{document}'      => ( function_exists( 'paintops_doc_type_label' ) ? paintops_doc_type_label( $job, $estimate, 'lower' ) : 'quote' ),
         ];
         return str_replace( array_keys( $replacements ), array_values( $replacements ), $text );
     }
 
-    /**
-     * Append one row to the communications log. Fire-and-forget: a logging
-     * failure must never break the send that just succeeded, so no return
-     * value and no error surfacing. Call AFTER wp_mail() reports success.
-     */
-    function paintops_log_communication(  array $args  ) : void {
-        global $wpdb;
-        $wpdb->insert( paintops_table( 'comm_log' ), [
-            'job_id'      => (int) ($args['job_id'] ?? 0),
-            'estimate_id' => (int) ($args['estimate_id'] ?? 0),
-            'invoice_id'  => (int) ($args['invoice_id'] ?? 0),
-            'comm_type'   => sanitize_key( $args['comm_type'] ?? '' ),
-            'recipient'   => sanitize_text_field( (string) ($args['recipient'] ?? '') ),
-            'subject'     => mb_substr( sanitize_text_field( (string) ($args['subject'] ?? '') ), 0, 255 ),
-            'sent_by'     => get_current_user_id(),
-            'sent_at'     => current_time( 'mysql' ),
-        ], [
-            '%d',
-            '%d',
-            '%d',
-            '%s',
-            '%s',
-            '%s',
-            '%d',
-            '%s'
-        ] );
-    }
-
-    /**
-     * Newest-first communications for one job.
-     *
-     * Ordered by WHEN THE CONTACT HAPPENED, not when the row was written,
-     * which is why occurred_at falls back to sent_at: a call remembered on
-     * Friday belongs on Tuesday where it happened, while every row logged
-     * before occurred_at existed is NULL and keeps its old position exactly.
-     *
-     * $limit 0 means no cap. The job view's drawer keeps the historic 50;
-     * the Communications page passes 0 because a log you cannot see all of
-     * is not a log.
-     */
-    function paintops_get_job_communications(  int $job_id, int $limit = 50  ) : array {
-        global $wpdb;
-        if ( $job_id <= 0 ) {
-            return [];
-        }
-        $table = paintops_table( 'comm_log' );
-        if ( $limit > 0 ) {
-            return ( $wpdb->get_results( $wpdb->prepare(
-                "SELECT * FROM %i WHERE job_id = %d ORDER BY COALESCE(occurred_at, sent_at) DESC, id DESC LIMIT %d",
-                $table,
-                $job_id,
-                $limit
-            ) ) ?: [] );
-        }
-        return ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE job_id = %d ORDER BY COALESCE(occurred_at, sent_at) DESC, id DESC", $table, $job_id ) ) ?: [] );
-    }
-
-    /**
-     * One log row, or null. Used by the edit and delete paths, which must
-     * confirm the row belongs to the job in the URL before touching it.
-     */
-    function paintops_get_communication(  int $id  ) : ?object {
-        global $wpdb;
-        if ( $id <= 0 ) {
-            return null;
-        }
-        $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE id = %d", paintops_table( 'comm_log' ), $id ) );
-        return ( $row ?: null );
-    }
-
-    /**
-     * Correct a hand-written entry.
-     *
-     * Refuses anything the platform wrote. That refusal is the integrity of
-     * the whole log: if a confirmed send could be rewritten afterwards, no
-     * row in the table would mean anything, and "confirmed" would be a
-     * label rather than a fact. The correction stamps edited_at/edited_by
-     * so the page can show that a row was changed rather than presenting
-     * the new version as if it were the original.
-     */
-    function paintops_update_manual_communication(  int $id, array $args  ) : bool {
-        global $wpdb;
-        $row = paintops_get_communication( $id );
-        if ( !$row || (string) ($row->entry_source ?? 'system') !== 'manual' ) {
-            return false;
-        }
-        $type = sanitize_key( (string) ($args['comm_type'] ?? '') );
-        if ( !array_key_exists( $type, paintops_comm_manual_types() ) ) {
-            return false;
-        }
-        $occurred = trim( (string) ($args['occurred_at'] ?? '') );
-        $ts = ( $occurred !== '' ? strtotime( $occurred ) : false );
-        $now_ts = (int) current_time( 'timestamp' );
-        if ( $ts === false || $ts > $now_ts ) {
-            $ts = ( strtotime( (string) (( $row->occurred_at ?: $row->sent_at )) ) ?: $now_ts );
-        }
-        return (bool) $wpdb->update(
-            paintops_table( 'comm_log' ),
-            [
-                'comm_type'   => $type,
-                'direction'   => ( (string) ($args['direction'] ?? 'out') === 'in' ? 'in' : 'out' ),
-                'recipient'   => mb_substr( sanitize_text_field( (string) ($args['recipient'] ?? '') ), 0, 191 ),
-                'subject'     => mb_substr( sanitize_text_field( (string) ($args['subject'] ?? '') ), 0, 255 ),
-                'note'        => sanitize_textarea_field( (string) ($args['note'] ?? '') ),
-                'occurred_at' => gmdate( 'Y-m-d H:i:s', $ts ),
-                'edited_at'   => current_time( 'mysql' ),
-                'edited_by'   => get_current_user_id(),
-            ],
-            [
-                'id' => $id,
-            ],
-            [
-                '%s',
-                '%s',
-                '%s',
-                '%s',
-                '%s',
-                '%s',
-                '%s',
-                '%d'
-            ],
-            ['%d']
-        );
-    }
-
-    /** Remove a hand-written entry. Platform rows are refused, as above. */
-    function paintops_delete_manual_communication(  int $id  ) : bool {
-        global $wpdb;
-        $row = paintops_get_communication( $id );
-        if ( !$row || (string) ($row->entry_source ?? 'system') !== 'manual' ) {
-            return false;
-        }
-        return (bool) $wpdb->delete( paintops_table( 'comm_log' ), [
-            'id' => $id,
-        ], ['%d'] );
-    }
-
-    /** Human label for a comm_type slug. */
-    function paintops_comm_type_label(  string $type  ) : string {
-        $labels = [
-            'quote_email'        => 'Quote emailed',
-            'followup_email'     => 'Follow-up emailed',
-            'invoice_email'      => 'Invoice emailed',
-            'reminder_email'     => 'Payment reminder emailed',
-            'review_request'     => 'Review request emailed',
-            'quote_text'         => 'Texted',
-            'call_click'         => 'Called',
-            'text_click'         => 'Texted',
-            'email_click'        => 'Emailed',
-            'office_call_click'  => 'Called the office',
-            'office_text_click'  => 'Texted the office',
-            'office_email_click' => 'Emailed the office',
-            'manual_call'        => 'Phone call',
-            'manual_sms'         => 'Text message',
-            'manual_email'       => 'Email',
-            'manual_person'      => 'In person',
-            'manual_other'       => 'Other contact',
-            'quote_viewed'       => 'Quote opened by customer',
-            'quote_accepted'     => 'Quote accepted and signed by customer',
-            'quote_declined'     => 'Quote declined by customer',
-            'quote_deposit'      => 'Deposit paid online',
-        ];
-        return $labels[$type] ?? ucwords( str_replace( '_', ' ', $type ) );
-    }
-
-    /**
-     * The kinds of contact someone can record by hand.
-     *
-     * These are the ways a painting business actually talks to a customer
-     * that the platform has no way to witness: a call from a personal
-     * phone, a text thread, an email pasted into Gmail, a conversation in
-     * the driveway. Recording them is the whole point of the log; the value
-     * is in HAVING the history, and the page is careful never to present a
-     * hand-written row as though the platform had confirmed it.
-     */
-    function paintops_comm_manual_types() : array {
-        return [
-            'manual_call'   => 'Phone call',
-            'manual_sms'    => 'Text message',
-            'manual_email'  => 'Email',
-            'manual_person' => 'In person',
-            'manual_other'  => 'Other',
-        ];
-    }
-
-    /**
-     * How much a log row is actually worth as evidence.
-     *
-     * This is the distinction Mike drew and the reason the page exists:
-     * "There are confirmed system messages... There are also unconfirmed
-     * ways of communicating... All are good ways to communicate, but no way
-     * to verify." Before this, a review request the platform genuinely sent
-     * and a tel: link somebody tapped rendered as identical rows.
-     *
-     * Three levels, derived rather than stored, because for every existing
-     * row the comm_type already determines the answer and a stored column
-     * would just be a second copy that could disagree:
-     *
-     *   confirmed  the platform composed it and handed it to wp_mail
-     *   opened     a link was tapped; what happened after is unknowable
-     *   recorded   a person says it happened
-     *
-     * Note "confirmed" means SENT, not delivered and certainly not read.
-     * Nothing in this plugin can know either, and the page says so.
-     */
-    function paintops_comm_confidence(  $row  ) : array {
-        $type = (string) ($row->comm_type ?? '');
-        $source = (string) ($row->entry_source ?? 'system');
-        if ( $source === 'manual' ) {
-            return [
-                'key'       => 'recorded',
-                'label'     => 'Recorded by hand',
-                'confirmed' => false,
-            ];
-        }
-        if ( in_array( $type, [
-            'call_click',
-            'text_click',
-            'email_click',
-            'quote_text',
-            'quote_viewed'
-        ], true ) ) {
-            return [
-                'key'       => 'opened',
-                'label'     => 'Link opened',
-                'confirmed' => false,
-            ];
-        }
-        return [
-            'key'       => 'confirmed',
-            'label'     => 'Sent by PaintClarity',
-            'confirmed' => true,
-        ];
-    }
-
-    /**
-     * Which channel a row travelled on, for grouping and for the icon.
-     * Derived from comm_type so legacy rows classify without a backfill.
-     */
-    function paintops_comm_channel(  string $type  ) : string {
-        if ( in_array( $type, ['manual_call', 'call_click'], true ) ) {
-            return 'phone';
-        }
-        if ( in_array( $type, ['manual_sms', 'text_click', 'quote_text'], true ) ) {
-            return 'sms';
-        }
-        if ( in_array( $type, ['manual_person'], true ) ) {
-            return 'person';
-        }
-        if ( in_array( $type, ['manual_other'], true ) ) {
-            return 'other';
-        }
-        return 'email';
-    }
-
-    /**
-     * Record a contact that happened outside the platform.
-     *
-     * Deliberately separate from paintops_log_communication(): that one is
-     * called by code that just did something and knows it, this one is
-     * called on behalf of a person who is telling us what they did. They
-     * write different rows and they must never be confused, so the
-     * entry_source stamp is set here and nowhere else.
-     *
-     * $args: job_id, comm_type (one of paintops_comm_manual_types()),
-     * direction ('in'|'out'), recipient, subject, note, occurred_at.
-     * Returns the new row id, or 0 when the input was not usable.
-     */
-    function paintops_log_manual_communication(  array $args  ) : int {
-        global $wpdb;
-        $job_id = (int) ($args['job_id'] ?? 0);
-        $type = sanitize_key( (string) ($args['comm_type'] ?? '') );
-        if ( $job_id <= 0 || !array_key_exists( $type, paintops_comm_manual_types() ) ) {
-            return 0;
-        }
-        $direction = ( (string) ($args['direction'] ?? 'out') === 'in' ? 'in' : 'out' );
-        // A remembered call is dated by the caller, so the date is theirs to
-        // set. It is clamped to "not in the future" because a log entry for
-        // next Tuesday is a typo every time, and left at now when blank.
-        $occurred = trim( (string) ($args['occurred_at'] ?? '') );
-        $ts = ( $occurred !== '' ? strtotime( $occurred ) : false );
-        $now_ts = (int) current_time( 'timestamp' );
-        if ( $ts === false || $ts > $now_ts ) {
-            $ts = $now_ts;
-        }
-        $ok = $wpdb->insert( paintops_table( 'comm_log' ), [
-            'job_id'       => $job_id,
-            'comm_type'    => $type,
-            'direction'    => $direction,
-            'recipient'    => mb_substr( sanitize_text_field( (string) ($args['recipient'] ?? '') ), 0, 191 ),
-            'subject'      => mb_substr( sanitize_text_field( (string) ($args['subject'] ?? '') ), 0, 255 ),
-            'note'         => sanitize_textarea_field( (string) ($args['note'] ?? '') ),
-            'occurred_at'  => gmdate( 'Y-m-d H:i:s', $ts ),
-            'entry_source' => 'manual',
-            'sent_by'      => get_current_user_id(),
-            'sent_at'      => current_time( 'mysql' ),
-        ], [
-            '%d',
-            '%s',
-            '%s',
-            '%s',
-            '%s',
-            '%s',
-            '%s',
-            '%s',
-            '%d',
-            '%s'
-        ] );
-        return ( $ok ? (int) $wpdb->insert_id : 0 );
-    }
-
-    /**
-     * Logs a "Text Quote/Estimate/Bid" tap (Mike 2026-07-23: "is there a
-     * way to show if a quote has been emailed or texted?"). The Text link
-     * is an sms: deep link into the staff phone's own Messages app, so
-     * delivery can never be confirmed; recording that the compose window
-     * was opened is the best available signal, and the log subject says so.
-     * Fired by navigator.sendBeacon from the Text link in estimates.php
-     * (best-effort, never delays the sms: navigation). Surfaces on the
-     * request card's "Texted <date>" line, the job view's Communications
-     * drawer, and the Not Won drawer's History.
-     */
-    function paintops_ajax_log_quote_text() : void {
-        if ( !check_ajax_referer( 'paintops_log_quote_text', 'nonce', false ) ) {
-            wp_send_json_error( [], 403 );
-        }
-        $can = function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() || function_exists( 'paintops_user_can_create_quote' ) && paintops_user_can_create_quote();
-        if ( !$can ) {
-            wp_send_json_error( [], 403 );
-        }
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        $lqt_job = (int) ($_POST['job_id'] ?? 0);
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        $lqt_est = (int) ($_POST['estimate_id'] ?? 0);
-        if ( $lqt_job <= 0 ) {
-            wp_send_json_error( [], 400 );
-        }
-        $lqt_doc = sanitize_key( wp_unslash( $_POST['doc'] ?? 'quote' ) );
-        if ( !in_array( $lqt_doc, ['quote', 'estimate', 'bid'], true ) ) {
-            $lqt_doc = 'quote';
-        }
-        paintops_log_communication( [
-            'job_id'      => $lqt_job,
-            'estimate_id' => $lqt_est,
-            'comm_type'   => 'quote_text',
-            'recipient'   => sanitize_text_field( wp_unslash( $_POST['recipient'] ?? '' ) ),
-            'subject'     => ucfirst( $lqt_doc ) . ' #' . $lqt_est . ' text link tapped (compose opened; delivery is not trackable)',
-        ] );
-        wp_send_json_success();
-    }
-
-    add_action( 'wp_ajax_paintops_log_quote_text', 'paintops_ajax_log_quote_text' );
-    /**
-     * Generic customer-contact tap logger (Mike 2026-07-23: every Call /
-     * Text / Email link that reaches a CUSTOMER should land in the
-     * communications log, not just the quote email send). Fired by the
-     * app-wide delegated listener in manage-jobs.php's nav script for any
-     * element carrying data-po-comm/data-po-job (Not Won drawer links, the
-     * job page's customer Call/Text reveal, the job actions menu's Call
-     * Customer / Text Customer, the Follow-Up nudge text). tel:/sms:/
-     * mailto: links only OPEN the phone or mail app, so what gets logged
-     * is the tap, and each subject says exactly that. Team-member Call/
-     * Text chips are deliberately NOT tagged, coworker contact is not
-     * customer-communication history.
-     */
-    function paintops_ajax_log_contact() : void {
-        if ( !check_ajax_referer( 'paintops_log_contact', 'nonce', false ) ) {
-            wp_send_json_error( [], 403 );
-        }
-        $lc_user = wp_get_current_user();
-        $lc_ok = function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() || function_exists( 'paintops_worker_role_slug' ) && in_array( paintops_worker_role_slug(), (array) $lc_user->roles, true );
-        if ( !$lc_ok ) {
-            wp_send_json_error( [], 403 );
-        }
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
-        $lc_job = (int) ($_POST['job_id'] ?? 0);
-        if ( $lc_job <= 0 ) {
-            wp_send_json_error( [], 400 );
-        }
-        $lc_type = sanitize_key( wp_unslash( $_POST['contact_type'] ?? '' ) );
-        $lc_map = [
-            'call'  => 'call_click',
-            'text'  => 'text_click',
-            'email' => 'email_click',
-        ];
-        if ( !isset( $lc_map[$lc_type] ) ) {
-            wp_send_json_error( [], 400 );
-        }
-        $lc_src = sanitize_text_field( wp_unslash( $_POST['src'] ?? '' ) );
-        $lc_caveats = [
-            'call'  => 'link tapped (the call itself is not tracked)',
-            'text'  => 'link tapped (compose opened; delivery is not trackable)',
-            'email' => 'link tapped (opens their mail app; the send itself is not tracked)',
-        ];
-        // A painter reaching the office (job-communications.php,
-        // paintops_office_contact_links) logs as its own type so the history
-        // reads "Called the office", not "Called" as if the customer were rung.
-        $lc_to_office = sanitize_key( wp_unslash( $_POST['to'] ?? '' ) ) === 'office';
-        paintops_log_communication( [
-            'job_id'    => $lc_job,
-            'comm_type' => (( $lc_to_office ? 'office_' : '' )) . $lc_map[$lc_type],
-            'recipient' => sanitize_text_field( wp_unslash( $_POST['recipient'] ?? '' ) ),
-            'subject'   => ucfirst( $lc_type ) . ' ' . $lc_caveats[$lc_type] . (( $lc_src !== '' ? ', from the ' . $lc_src : '' )),
-        ] );
-        wp_send_json_success();
-    }
-
-    add_action( 'wp_ajax_paintops_log_contact', 'paintops_ajax_log_contact' );
+    // Communications log helpers: moved to includes/communications-log.php in the 1.2.083 second
+    // slimming pass (2026-10-20); loaded near the top of this file after schema.php.
     /**
      * Renders the "attach a reusable document" checkbox list used on the
      * Email This Quote form (estimates.php). Kept here alongside the rest
@@ -2701,22 +2762,42 @@ if ( function_exists( 'paintops_fs' ) ) {
     function paintops_payment_plan_options() : array {
         // Labels adapt to whether online card payments are available in this
         // build and configuration. The key set stays identical either way,
-        // stored values always resolve to a label.
+        // stored values always resolve to a label. "(default)" follows
+        // paintops_default_payment_plan(), so it marks what a new request
+        // actually starts on.
         $plan_online = function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready();
+        $default = paintops_default_payment_plan();
+        $mark = static function ( string $key ) use($default) : string {
+            return ( $key === $default ? ' (default)' : '' );
+        };
         return [
-            'deposit_online'  => 'Card deposit online' . (( $plan_online ? ' (default)' : ' (requires Stripe)' )),
-            'deposit_offline' => 'Deposit due, but paid by cash/check (no online link sent)' . (( $plan_online ? '' : ' (default)' )),
-            'no_deposit'      => 'No deposit required (trusted repeat customer)',
+            'deposit_online'  => 'Card deposit online' . (( $plan_online ? $mark( 'deposit_online' ) : ' (requires Stripe)' )),
+            'deposit_offline' => 'Deposit due, but paid by cash/check (no online link sent)' . $mark( 'deposit_offline' ),
+            'no_deposit'      => 'No deposit required' . $mark( 'no_deposit' ),
         ];
     }
 
     /**
-     * Default payment plan for NEW records: online card deposit when online
-     * payments are actually available, offline cash/check deposit otherwise.
-     * Defaulting a site into a plan it can't use would be misleading.
+     * Default payment plan for NEW records (setup audit 1.2.092, item 6):
+     *
+     * - Pro with Stripe set up: online card deposit, as before.
+     * - Pro without Stripe: deposit paid by cash or check, as before.
+     * - Free: no deposit. A brand-new painter never chose a deposit, so a
+     *   first quote should not ask the customer for one, or mention Stripe,
+     *   until the painter picks a deposit on the request.
+     *
+     * Only new records use this. Saved requests keep the plan they were saved
+     * with, and no saved setting is changed. pro-services.php is a Pro-only
+     * file, so on the Free build both checks are simply absent.
      */
     function paintops_default_payment_plan() : string {
-        return ( function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() ? 'deposit_online' : 'deposit_offline' );
+        if ( function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() ) {
+            return 'deposit_online';
+        }
+        if ( function_exists( 'paintops_pro_active' ) && paintops_pro_active() ) {
+            return 'deposit_offline';
+        }
+        return 'no_deposit';
     }
 
     /**
@@ -2788,6 +2869,18 @@ if ( function_exists( 'paintops_fs' ) ) {
      */
     function paintops_quote_terms_starter() : string {
         return "1. Scope. The work covered by this document is limited to what is described in it. Anything not listed (including items in Exclusions) is not included.\n\n" . "2. Changes. Changes or additions requested after acceptance will be priced separately and confirmed in writing before the extra work begins.\n\n" . "3. Scheduling & weather. Start and completion dates are good-faith estimates. Exterior work depends on weather; delays from weather, access, or material availability extend the schedule, not the price.\n\n" . "4. Site conditions. Pricing assumes surfaces in reasonably sound condition. Hidden damage discovered after work begins (rot, prior coating failure, structural issues) will be brought to your attention with options before proceeding.\n\n" . "5. Cancellation. You may cancel before materials are purchased or work begins for a full refund of any deposit, less costs already incurred.\n\n" . "6. Disputes. We'll always try to resolve concerns directly first. Unresolved disputes are governed by the laws of [your state], venue [your county].";
+    }
+
+    /**
+     * True when submitted terms are still the untouched starter text above
+     * (line endings and spacing ignored). Used so saving Company Profile does
+     * not publish the starter by accident (setup audit 1.2.092, item 7).
+     */
+    function paintops_quote_terms_is_starter(  string $terms  ) : bool {
+        $norm = static function ( string $t ) : string {
+            return trim( (string) preg_replace( '/\\s+/', ' ', str_replace( "\r\n", "\n", $t ) ) );
+        };
+        return $norm( $terms ) === $norm( wp_kses_post( paintops_quote_terms_starter() ) );
     }
 
     /**
@@ -2894,6 +2987,23 @@ if ( function_exists( 'paintops_fs' ) ) {
             // version". (2026-09-15 audit.)
             $slug = paintops_company_logo_builtin_slug( $stored );
             $profile['logo'] = ( $slug !== '' ? paintops_builtin_logo_url( $slug ) : '' );
+        }
+        // THE SECOND ADDRESS LINE, FROM THE SEPARATE FIELDS WHEN IT IS EMPTY
+        // (audit 2026-10-13, decision 8). The settings form stores the city,
+        // state and ZIP as one "Address Line 2"; a profile written by an older
+        // form, an importer or the demo seed carries them as 'city', 'state'
+        // and 'zip' with address2 blank, and every letterhead (printable quote,
+        // invoice, the expense reports, the colour proposal) printed the street
+        // with no city. The letterheads keep reading address2; it is filled
+        // here, once, for all of them.
+        if ( trim( (string) ($profile['address2'] ?? '') ) === '' ) {
+            $po_city = trim( (string) ($profile['city'] ?? '') );
+            $po_state = trim( (string) ($profile['state'] ?? '') );
+            $po_zip = trim( (string) ($profile['zip'] ?? '') );
+            $po_line2 = trim( $po_city . (( $po_city !== '' && ($po_state !== '' || $po_zip !== '') ? ', ' : '' )) . trim( $po_state . ' ' . $po_zip ) );
+            if ( $po_line2 !== '' ) {
+                $profile['address2'] = $po_line2;
+            }
         }
         return $profile;
     }
@@ -3062,6 +3172,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( trim( $fmt ) === '' ) {
             $fmt = 'F j, Y';
         }
+        // A painter's switched language (1.2.083): the same instant, the
+        // month and day names in their language. English output is unchanged.
+        if ( function_exists( 'paintops_locale_is_switched' ) && paintops_locale_is_switched() ) {
+            return paintops_painter_date( $fmt, $ts );
+        }
         return date( $fmt, $ts );
         // phpcs:ignore WordPress.DateTime.RestrictedFunctions.date_date -- $ts is already in site time, the way every caller built it
     }
@@ -3108,7 +3223,7 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
-     * "Customer History, Evergreen House Painting": the document title of an
+     * "Communication History, Evergreen House Painting": the document title of an
      * app page, from the routing parameter, so a browser tab, the history list
      * and the phone's task switcher say which screen this is.
      */
@@ -3117,14 +3232,17 @@ if ( function_exists( 'paintops_fs' ) ) {
         $g = $_GET;
         $company = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [] );
         $biz = ( trim( (string) ($company['name'] ?? '') ) !== '' ? (string) $company['name'] : (string) get_bloginfo( 'name' ) );
+        // The painter screens' titles are translatable (1.2.083); the owner
+        // screens follow in a later phase.
         $map = [
-            'viewEid'        => 'Job',
+            'viewEid'        => __( 'Job', 'paintops' ),
             'editEid'        => 'Edit job',
-            'newJob'         => 'New request',
-            'jobComms'       => 'Customer History',
-            'jobHours'       => 'Hours',
+            'newJob'         => 'New request / job',
+            'jobComms'       => __( 'Communication History', 'paintops' ),
+            'jobHours'       => __( 'Hours', 'paintops' ),
+            'jobPayments'    => 'Payments',
             'jobFinancials'  => 'Financials',
-            'jobPhotos'      => 'Notes & Photos',
+            'jobPhotos'      => __( 'Notes & Photos', 'paintops' ),
             'jobPulse'       => 'Job Pulse',
             'addReceipt'     => 'Add expense',
             'visualizer'     => 'Visualizer',
@@ -3134,17 +3252,17 @@ if ( function_exists( 'paintops_fs' ) ) {
             'profits'        => 'Profits',
             'expenses'       => 'Expenses',
             'business'       => 'Business',
-            'vehicle'        => 'Vehicle',
+            'vehicle'        => __( 'Vehicle', 'paintops' ),
             'rates'          => 'Rates',
             'notes'          => 'Notes',
             'resources'      => 'Resources',
             'checkup'        => 'Checkup',
-            'help'           => 'Help',
+            'help'           => __( 'Help', 'paintops' ),
             'estimates'      => 'Quotes',
             'requestPerf'    => 'Request Performance',
             'jobRanks'       => 'Rankings',
             'timeOff'        => 'Time off',
-            'myHours'        => 'My hours',
+            'myHours'        => __( 'My hours', 'paintops' ),
             'workers'        => 'Painters',
             'importRequests' => 'Import',
             'import'         => 'Import',
@@ -3158,6 +3276,7 @@ if ( function_exists( 'paintops_fs' ) ) {
                     'editEid',
                     'jobComms',
                     'jobHours',
+                    'jobPayments',
                     'jobFinancials',
                     'jobPhotos',
                     'jobPulse',
@@ -3170,7 +3289,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
         // phpcs:enable
         if ( $screen === '' ) {
-            $screen = 'Jobs';
+            $screen = __( 'Jobs', 'paintops' );
         }
         return $screen . ', ' . $biz;
     }
@@ -3193,7 +3312,13 @@ if ( function_exists( 'paintops_fs' ) ) {
         $sym = $symbol ?? (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' ));
         $neg = $n < 0;
         $n = abs( $n );
-        $cents = (int) round( ($n - floor( $n )) * 100 );
+        // Round to whole cents FIRST (2026-10-01): a sum like 14689.9999999
+        // made floor() land on 14689 and the cent test say 100, so a whole
+        // figure printed as $14,690.00 while the tile rule says cents only
+        // when there are cents.
+        $whole_cents = (int) round( $n * 100 );
+        $cents = $whole_cents % 100;
+        $n = $whole_cents / 100;
         $out = $sym . number_format( $n, ( $cents === 0 ? 0 : 2 ) );
         return ( $neg ? '-' . $out : $out );
     }
@@ -3243,10 +3368,13 @@ if ( function_exists( 'paintops_fs' ) ) {
 
     function paintops_distance_word(  bool $plural = true  ) : string {
         if ( paintops_distance_unit() === 'mi' ) {
-            return ( $plural ? 'miles' : 'mile' );
+            return ( $plural ? __( 'miles', 'paintops' ) : __( 'mile', 'paintops' ) );
         }
-        $spelled = ( paintops_company_country() === 'CA' || paintops_company_country() === 'AU' || paintops_company_country() === 'NZ' ? 'kilometre' : 'kilometer' );
-        return ( $plural ? $spelled . 's' : $spelled );
+        if ( paintops_company_country() === 'CA' || paintops_company_country() === 'AU' || paintops_company_country() === 'NZ' ) {
+            /* translators: the Commonwealth spelling; one word in most other languages */
+            return ( $plural ? __( 'kilometres', 'paintops' ) : __( 'kilometre', 'paintops' ) );
+        }
+        return ( $plural ? __( 'kilometers', 'paintops' ) : __( 'kilometer', 'paintops' ) );
     }
 
     /**
@@ -3548,7 +3676,7 @@ if ( function_exists( 'paintops_fs' ) ) {
      * "sales tax".
      *
      * Two columns carry it, both on cs_jobs (see the ALTER list in
-     * paintops_maybe_upgrade_db()):
+     * paintops_maybe_install_or_upgrade()):
      *
      *   tax_rate   DECIMAL(7,4)  the percent charged on THIS job, 0 = none
      *   tax_label  VARCHAR(60)   what it was called when the job was tagged
@@ -3742,8 +3870,20 @@ if ( function_exists( 'paintops_fs' ) ) {
          * old link cannot add the same option's money a second time.
          *
          * Returns ['count', 'net', 'tax', 'gross', 'cost', 'uncosted'].
+         *
+         * $dry_run (1.2.080, audit 2026-10-13 P2-8, decision 1a) works the same
+         * figures out WITHOUT writing anything, so an online acceptance can
+         * price the Stripe deposit on the would-be total and fold the options
+         * in only when the deposit lands (see paintops_pending_upsells_*).
+         * A customer who signs, ticks an option and then closes the Stripe
+         * tab leaves the quote exactly as it was.
          */
-        function paintops_accept_estimate_upsells(  int $est_id, array $chosen_ids, float $tax_rate  ) : array {
+        function paintops_accept_estimate_upsells(
+            int $est_id,
+            array $chosen_ids,
+            float $tax_rate,
+            bool $dry_run = false
+        ) : array {
             global $wpdb;
             $out = [
                 'count'    => 0,
@@ -3783,19 +3923,21 @@ if ( function_exists( 'paintops_fs' ) ) {
                 // than recomputing, so a later rate change cannot make the
                 // signed paperwork stop adding up.
                 $row_gross = paintops_upsell_price_with_tax( (float) $row['price'], $tax_rate );
-                $wpdb->update(
-                    $table,
-                    [
-                        'accepted'        => 1,
-                        'accepted_at'     => $now,
-                        'accepted_amount' => round( $row_gross, 2 ),
-                    ],
-                    [
-                        'id' => (int) $row['id'],
-                    ],
-                    ['%d', '%s', '%f'],
-                    ['%d']
-                );
+                if ( !$dry_run ) {
+                    $wpdb->update(
+                        $table,
+                        [
+                            'accepted'        => 1,
+                            'accepted_at'     => $now,
+                            'accepted_amount' => round( $row_gross, 2 ),
+                        ],
+                        [
+                            'id' => (int) $row['id'],
+                        ],
+                        ['%d', '%s', '%f'],
+                        ['%d']
+                    );
+                }
                 $out['count']++;
                 $out['net'] += (float) $row['price'];
                 $out['cost'] += (float) $row['cost'];
@@ -3805,6 +3947,9 @@ if ( function_exists( 'paintops_fs' ) ) {
             }
             $out['gross'] = paintops_upsell_price_with_tax( $out['net'], $tax_rate );
             $out['tax'] = $out['gross'] - $out['net'];
+            if ( $dry_run ) {
+                return $out;
+            }
             // Fold the money into the estimate. estTotal is tax-inclusive, so
             // it takes the gross; estTax is re-derived from the WHOLE new
             // total rather than added to, which keeps it exactly consistent
@@ -3854,6 +3999,36 @@ if ( function_exists( 'paintops_fs' ) ) {
         }
 
     }
+    if ( !function_exists( 'paintops_pending_upsells_key' ) ) {
+        /**
+         * The options a customer ticked on an ONLINE acceptance wait here, keyed
+         * by the Stripe Checkout session, until the deposit webhook lands and
+         * folds them in (1.2.080, decision 1a). A transient the length of a
+         * Checkout session's own life: an abandoned checkout simply expires
+         * with its options unfolded.
+         */
+        function paintops_pending_upsells_key(  string $session_id  ) : string {
+            return 'paintops_ups_' . md5( $session_id );
+        }
+
+        function paintops_pending_upsells_remember(  string $session_id, array $chosen_ids  ) : void {
+            $ids = array_values( array_filter( array_map( 'intval', $chosen_ids ) ) );
+            if ( $session_id === '' || !$ids ) {
+                return;
+            }
+            set_transient( paintops_pending_upsells_key( $session_id ), $ids, DAY_IN_SECONDS + HOUR_IN_SECONDS );
+        }
+
+        function paintops_pending_upsells_take(  string $session_id  ) : array {
+            if ( $session_id === '' ) {
+                return [];
+            }
+            $ids = get_transient( paintops_pending_upsells_key( $session_id ) );
+            delete_transient( paintops_pending_upsells_key( $session_id ) );
+            return ( is_array( $ids ) ? array_values( array_filter( array_map( 'intval', $ids ) ) ) : [] );
+        }
+
+    }
     if ( !function_exists( 'paintops_edition_label' ) ) {
         /**
          * "Free" or "Pro", for the places that say which build this is
@@ -3871,7 +4046,7 @@ if ( function_exists( 'paintops_fs' ) ) {
          * the function does not exist at all, so it falls straight to Free.
          */
         function paintops_edition_label() : string {
-            return ( function_exists( 'paintops_pro_active' ) && paintops_pro_active() ? 'Pro' : 'Free' );
+            return 'Free';
         }
 
     }
@@ -3971,42 +4146,140 @@ if ( function_exists( 'paintops_fs' ) ) {
         function paintops_tax_rates() : array {
             $rules = paintops_pricing_rules();
             $out = [];
-            $seen = [];
+            // Each entry: label, percent (the COMBINED rate the job is stamped
+            // with and every figure is computed from), and since 1.2.079 an
+            // optional second line: label2 and percent2, the part of 'percent'
+            // that belongs to the second tax (GST + PST). percent1 is the rest.
             $default = max( 0, (float) ($rules['tax_percent'] ?? 0) );
-            if ( $default > 0 ) {
-                $out[] = [
-                    'label'   => paintops_tax_label(),
-                    'percent' => $default,
-                ];
-                $seen[] = number_format(
-                    $default,
-                    4,
-                    '.',
-                    ''
-                );
+            $default2 = max( 0, (float) ($rules['tax2_percent'] ?? 0) );
+            $label2d = trim( (string) ($rules['tax2_label'] ?? '') );
+            if ( $default2 > 0 && $label2d === '' ) {
+                $label2d = 'Tax 2';
             }
-            foreach ( (array) ($rules['tax_rates'] ?? []) as $rate ) {
+            // EVERY ENTRY CARRIES A KEY the job form posts back ('default', or
+            // 'r' plus the row's position), and two rates that add to the same
+            // percent are both offered (audit 2026-10-13, decision 13): "GST +
+            // PST 12%" and "HST 12%" are different taxes. They used to be
+            // deduplicated on the combined percent, which dropped the second
+            // from the picker and made an untouched edit restamp the first.
+            if ( $default + $default2 > 0 ) {
+                $out[] = paintops_tax_entry(
+                    paintops_tax_label(),
+                    $default,
+                    $label2d,
+                    $default2
+                ) + [
+                    'key' => 'default',
+                ];
+            }
+            foreach ( (array) ($rules['tax_rates'] ?? []) as $i => $rate ) {
                 $percent = max( 0, (float) ($rate['percent'] ?? 0) );
-                if ( $percent <= 0 ) {
+                $percent2 = max( 0, (float) ($rate['percent2'] ?? 0) );
+                if ( $percent + $percent2 <= 0 ) {
                     continue;
                 }
-                $key = number_format(
-                    $percent,
-                    4,
-                    '.',
-                    ''
-                );
-                if ( in_array( $key, $seen, true ) ) {
-                    continue;
-                }
-                $seen[] = $key;
                 $label = trim( (string) ($rate['label'] ?? '') );
-                $out[] = [
-                    'label'   => ( $label !== '' ? $label : paintops_tax_label() ),
-                    'percent' => $percent,
+                $label2 = trim( (string) ($rate['label2'] ?? '') );
+                $out[] = paintops_tax_entry(
+                    ( $label !== '' ? $label : paintops_tax_label() ),
+                    $percent,
+                    ( $label2 !== '' ? $label2 : 'Tax 2' ),
+                    $percent2
+                ) + [
+                    'key' => 'r' . (int) $i,
                 ];
             }
             return $out;
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_entry_matches_stamp' ) ) {
+        /**
+         * Is this offered rate the same tax as a job's stored stamp, line for
+         * line (both percents and both labels)? Used by the job form to show
+         * the stamp as "selected" only when nothing about it would change on
+         * an untouched save (audit 2026-10-13, P2-4).
+         */
+        function paintops_tax_entry_matches_stamp(  array $entry, array $stamp  ) : bool {
+            $same = static function ( $a, $b ) : bool {
+                return abs( (float) $a - (float) $b ) < 5.0E-5;
+            };
+            $label1 = trim( (string) ($stamp['label1'] ?? $stamp['label'] ?? '') );
+            // A stamp with no label at all (jobs tagged before labels were
+            // stored, 2026-09) means "the business label", the same reading
+            // paintops_job_tax() gives it, so the label part matches on its own.
+            return $same( $entry['percent'] ?? 0, $stamp['rate'] ?? 0 ) && $same( $entry['percent2'] ?? 0, $stamp['rate2'] ?? 0 ) && ($label1 === '' || strcasecmp( trim( (string) ($entry['label'] ?? '') ), $label1 ) === 0) && ((float) ($entry['percent2'] ?? 0) <= 0 || strcasecmp( trim( (string) ($entry['label2'] ?? '') ), trim( (string) ($stamp['label2'] ?? '') ) ) === 0);
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_entry' ) ) {
+        /**
+         * One pickable rate, normalised (1.2.079). 'percent' is the combined
+         * rate; 'percent1'/'label' and 'percent2'/'label2' are the two lines
+         * (percent2 = 0 means a single line, label2 then empty). 'name' is
+         * what a person reads: "GST + PST" for a split, the label otherwise.
+         */
+        function paintops_tax_entry(
+            string $label,
+            float $percent1,
+            string $label2,
+            float $percent2
+        ) : array {
+            $percent1 = max( 0, $percent1 );
+            $percent2 = max( 0, $percent2 );
+            $split = $percent2 > 0;
+            return [
+                'label'    => $label,
+                'percent'  => $percent1 + $percent2,
+                'percent1' => $percent1,
+                'label2'   => ( $split ? $label2 : '' ),
+                'percent2' => ( $split ? $percent2 : 0.0 ),
+                'name'     => ( $split ? $label . ' + ' . $label2 : $label ),
+            ];
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_word' ) ) {
+        /**
+         * The word for ALL the tax inside a figure, on headings and totals
+         * that add every tax line together (the year sheet's "Less: X
+         * collected", the Profits "X Billed" tile, the Business income tile).
+         * paintops_tax_label() is line 1's own name, and line 1 is only part
+         * of the story once a second line exists (GST + PST, 1.2.079): "GST
+         * collected" over a figure that holds the PST too misreads the sheet
+         * (audit 2026-10-13, P3). One label across every offered rate gives
+         * that label, as typed; anything else gives the plain word "Tax".
+         */
+        function paintops_tax_word() : string {
+            $labels = [];
+            foreach ( paintops_tax_rates() as $entry ) {
+                $one = trim( (string) ($entry['label'] ?? '') );
+                if ( $one !== '' ) {
+                    $labels[strtolower( $one )] = $one;
+                }
+                if ( (float) ($entry['percent2'] ?? 0) > 0 ) {
+                    $two = trim( (string) ($entry['label2'] ?? '') );
+                    if ( $two !== '' ) {
+                        $labels[strtolower( $two )] = $two;
+                    }
+                }
+            }
+            if ( count( $labels ) === 1 ) {
+                return (string) reset( $labels );
+            }
+            return ( count( $labels ) === 0 ? paintops_tax_label() : 'Tax' );
+        }
+
+    }
+    if ( !function_exists( 'paintops_tax_word_lc' ) ) {
+        /**
+         * paintops_tax_word() for the middle of a sentence ("net of $120.00
+         * tax"): the generic word drops to lower case, a typed label such as
+         * "GST" or "Sales Tax" prints as the owner typed it.
+         */
+        function paintops_tax_word_lc() : string {
+            $word = paintops_tax_word();
+            return ( $word === 'Tax' ? 'tax' : $word );
         }
 
     }
@@ -4052,12 +4325,85 @@ if ( function_exists( 'paintops_fs' ) ) {
             if ( isset( $cache[$job_id] ) ) {
                 return $cache[$job_id];
             }
-            $row = $wpdb->get_row( $wpdb->prepare( "SELECT tax_rate, tax_label FROM %i WHERE id = %d", paintops_table( 'jobs' ), $job_id ), ARRAY_A );
+            $row = $wpdb->get_row( $wpdb->prepare( "SELECT tax_rate, tax_label, tax2_rate, tax2_label FROM %i WHERE id = %d", paintops_table( 'jobs' ), $job_id ), ARRAY_A );
+            // THE TWO 1.2.079 COLUMNS MAY BE MISSING on a host whose upgrade
+            // failed halfway (audit 2026-10-13, P2-5): the query then errors,
+            // the row comes back empty and every job read as untaxed, quietly.
+            // Add the columns now (the migration checks each one first) and
+            // read again; if they still cannot be added, read the two old
+            // columns so the stamped rate at least survives.
+            if ( $row === null && $wpdb->last_error !== '' && stripos( $wpdb->last_error, 'tax2' ) !== false ) {
+                static $po_healed = false;
+                if ( !$po_healed && function_exists( 'paintops_migrate_missing_columns' ) ) {
+                    $po_healed = true;
+                    paintops_migrate_missing_columns();
+                }
+                $row = $wpdb->get_row( $wpdb->prepare( "SELECT tax_rate, tax_label, tax2_rate, tax2_label FROM %i WHERE id = %d", paintops_table( 'jobs' ), $job_id ), ARRAY_A );
+                if ( $row === null && $wpdb->last_error !== '' ) {
+                    $row = $wpdb->get_row( $wpdb->prepare( "SELECT tax_rate, tax_label FROM %i WHERE id = %d", paintops_table( 'jobs' ), $job_id ), ARRAY_A );
+                }
+            }
             $label = trim( (string) ($row['tax_label'] ?? '') );
+            $label = ( $label !== '' ? $label : paintops_tax_label() );
+            $rate = max( 0, (float) ($row['tax_rate'] ?? 0) );
+            // Second line (1.2.079, GST + PST): tax2_rate is the share of the
+            // combined rate that belongs to tax2_label. 'label' is what a
+            // single-line surface prints ("GST + PST"); 'lines' is what a
+            // document prints, one row each, and what the remittance report
+            // splits by. Clamped so a bad stamp can never make line 1 negative.
+            $rate2 = min( $rate, max( 0, (float) ($row['tax2_rate'] ?? 0) ) );
+            $label2 = trim( (string) ($row['tax2_label'] ?? '') );
+            $split = $rate2 > 0 && $rate > 0;
+            if ( $split && $label2 === '' ) {
+                $label2 = 'Tax 2';
+            }
             return $cache[$job_id] = [
-                'rate'  => max( 0, (float) ($row['tax_rate'] ?? 0) ),
-                'label' => ( $label !== '' ? $label : paintops_tax_label() ),
+                'rate'   => $rate,
+                'label'  => ( $split ? $label . ' + ' . $label2 : $label ),
+                'label1' => $label,
+                'rate1'  => ( $split ? $rate - $rate2 : $rate ),
+                'label2' => ( $split ? $label2 : '' ),
+                'rate2'  => ( $split ? $rate2 : 0.0 ),
+                'lines'  => ( $split ? [[
+                    'label' => $label,
+                    'rate'  => $rate - $rate2,
+                ], [
+                    'label' => $label2,
+                    'rate'  => $rate2,
+                ]] : [[
+                    'label' => $label,
+                    'rate'  => $rate,
+                ]] ),
             ];
+        }
+
+    }
+    if ( !function_exists( 'paintops_job_tax_lines' ) ) {
+        /**
+         * The tax lines a document prints for this job, each with its share of
+         * a given tax amount (1.2.079). One entry for an ordinary job, two for a
+         * GST + PST job. The shares are split by rate and the last line takes
+         * the rounding remainder, so the lines always add up to $tax_amount.
+         *
+         * @return array<int, array{label: string, rate: float, amount: float}>
+         */
+        function paintops_job_tax_lines(  int $job_id, float $tax_amount  ) : array {
+            $tax = paintops_job_tax( $job_id );
+            $lines = (array) ($tax['lines'] ?? []);
+            $total = (float) ($tax['rate'] ?? 0);
+            $out = [];
+            $left = round( $tax_amount, 2 );
+            $n = count( $lines );
+            foreach ( $lines as $i => $line ) {
+                $share = ( $i === $n - 1 || $total <= 0 ? $left : round( $tax_amount * (float) $line['rate'] / $total, 2 ) );
+                $left -= $share;
+                $out[] = [
+                    'label'  => (string) $line['label'],
+                    'rate'   => (float) $line['rate'],
+                    'amount' => $share,
+                ];
+            }
+            return $out;
         }
 
     }
@@ -4139,7 +4485,7 @@ if ( function_exists( 'paintops_fs' ) ) {
     if ( !function_exists( 'paintops_migrate_job_tax_tags' ) ) {
         /**
          * One-time move from "one global tax rate applied to every quote" to
-         * "tax is a per-job tag". Runs from paintops_maybe_upgrade_db()
+         * "tax is a per-job tag". Runs from paintops_maybe_install_or_upgrade()
          * the first time a site loads a build that has the tax_rate column.
          *
          * The rule is that nothing about an existing install may change:
@@ -4383,6 +4729,27 @@ if ( function_exists( 'paintops_fs' ) ) {
 
     }
     /**
+     * TRANSLATION-FRIENDLY MARKUP (Mike 2026-10-03, 1.2.077). The app is not
+     * translated itself; a painter or customer may run it through the
+     * browser's translator or a translation plugin. Those must leave
+     * identifiers alone: customer names, addresses, phone and email, job
+     * numbers, money, dates, paint colour names and codes, the brand. Every
+     * such value is wrapped with translate="no" (the HTML standard, honoured
+     * by Chrome, Safari, Edge, TranslatePress, Weglot) AND class="notranslate"
+     * (what Google's own translator and GTranslate look for). Labels and
+     * sentences stay translatable on purpose, including mixed ones such as
+     * "Edit Request #5": translators leave digits alone. Never add
+     * <meta name="google" content="notranslate">, which blocks the whole
+     * page. paintops_nt() is the inline form for a bare value; containers
+     * that already exist take the two attributes directly.
+     */
+    if ( !function_exists( 'paintops_nt' ) ) {
+        function paintops_nt(  string $html  ) : string {
+            return '<span translate="no" class="notranslate">' . $html . '</span>';
+        }
+
+    }
+    /**
      * Maximum number of Job Photos allowed per job. Admin-configurable (see
      * "Job Photo Limit" under Business Settings > Company Profile) rather
      * than a fixed number, since what's reasonable varies a lot by trade,
@@ -4415,20 +4782,29 @@ if ( function_exists( 'paintops_fs' ) ) {
 
     /**
      * Best-effort signal that *something* is customizing how WordPress sends
-     * mail, almost every SMTP plugin (WP Mail SMTP, Post SMTP, FluentSMTP,
-     * Easy WP SMTP, etc.) works by hooking phpmailer_init to configure an
-     * authenticated SMTP connection before PHPMailer sends. If nothing has
-     * hooked it, WordPress is sending through PHP's built-in mail(), which
-     * most receiving providers (Gmail, Outlook, etc.) increasingly spam-filter
-     * or reject outright since it has no SPF/DKIM authentication behind it.
+     * mail, so it does not go out through PHP's built-in mail(), which most
+     * receiving providers (Gmail, Outlook, etc.) increasingly spam-filter or
+     * reject outright since it has no SPF/DKIM authentication behind it.
+     *
+     * Since the release after 1.2.092 this is a thin wrapper over the shared
+     * paintops_mail_transport_detect() (includes/plugin-recommend.php), which
+     * knows the common mailer plugins by name (FluentSMTP, Post SMTP, WP Mail
+     * SMTP and others), a replaced wp_mail(), and phpmailer_init hooks from
+     * outside WordPress core and PaintClarity. Checking phpmailer_init alone
+     * missed FluentSMTP and Post SMTP, which replace wp_mail() instead.
      *
      * This can't prove mail is actually being delivered, only a real test
      * send (see paintops_send_test_email()) plus checking the SMTP plugin's
-     * own logs can do that. It's a cheap, plugin-agnostic first signal so we
-     * can nudge site owners toward fixing this before it becomes a support
-     * ticket ("customer never got their quote").
+     * own logs can do that.
      */
     function paintops_mail_transport_configured() : bool {
+        // One shared check since the release after 1.2.092: known mailer
+        // plugins (FluentSMTP, Post SMTP, WP Mail SMTP and others), a replaced
+        // wp_mail(), or a phpmailer_init hook from outside core/PaintClarity.
+        // See paintops_mail_transport_detect() in includes/plugin-recommend.php.
+        if ( function_exists( 'paintops_mail_transport_detect' ) ) {
+            return paintops_mail_transport_detect()['found'];
+        }
         return (bool) has_filter( 'phpmailer_init' );
     }
 
@@ -4511,6 +4887,115 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * The finer production rates (1.2.083): per job classification, and per
+     * category and classification together. One option, `paintops_production_rates`,
+     * shape ['class' => [class_id => sq ft], 'cat_class' => [cat_id => [class_id => sq ft]]],
+     * blank by default; a key is removed rather than stored as 0. Kept apart
+     * from the category and classification options so their shapes never change.
+     *
+     * @return array{class: array<int, float>, cat_class: array<int, array<int, float>>}
+     */
+    function paintops_production_rate_overrides() : array {
+        $saved = get_option( 'paintops_production_rates', [] );
+        if ( !is_array( $saved ) ) {
+            $saved = [];
+        }
+        // Only figures for classifications and categories that still exist:
+        // a figure left behind by a deletion (a restored backup, a hand edit)
+        // must never quote a job. The editors drop them on save as well.
+        $classes = paintops_job_classifications();
+        $categories = paintops_job_categories();
+        $out = [
+            'class'     => [],
+            'cat_class' => [],
+        ];
+        foreach ( (array) ($saved['class'] ?? []) as $cid => $rate ) {
+            if ( (int) $cid > 0 && isset( $classes[(int) $cid] ) && is_scalar( $rate ) && (float) $rate > 0 ) {
+                $out['class'][(int) $cid] = (float) $rate;
+            }
+        }
+        foreach ( (array) ($saved['cat_class'] ?? []) as $cat => $per ) {
+            if ( !is_array( $per ) || (int) $cat <= 0 || !isset( $categories[(int) $cat] ) ) {
+                continue;
+            }
+            foreach ( $per as $cid => $rate ) {
+                if ( (int) $cid > 0 && isset( $classes[(int) $cid] ) && is_scalar( $rate ) && (float) $rate > 0 ) {
+                    $out['cat_class'][(int) $cat][(int) $cid] = (float) $rate;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * A production rate typed on a settings form (site unit), as the value to
+     * store (sq ft, two decimals). When the figure prints the same as what is
+     * already stored, the stored value is kept: on a metric site the form
+     * shows two decimals of sq m and a plain re-save would otherwise drift a
+     * figure the Rates page set (101.7 sq ft shows 9.45, re-saves as 101.72,
+     * prints 9.4 against 9.5) off "Using measured". 0 or less means none.
+     */
+    function paintops_rate_typed_to_storage(  float $typed, float $existing_stored  ) : float {
+        if ( $typed <= 0 ) {
+            return 0.0;
+        }
+        if ( $existing_stored > 0 ) {
+            // The field is untouched when what was typed is what the form
+            // showed for the stored figure (two decimals of the site's unit).
+            $shown = round( paintops_area_from_storage( $existing_stored ), 2 );
+            if ( abs( $shown - $typed ) < 0.005 ) {
+                return $existing_stored;
+            }
+        }
+        return round( paintops_area_to_storage( $typed ), 2 );
+    }
+
+    /**
+     * The production rate a job quotes from, in sq ft per painter per day:
+     * the most specific figure the owner set. In order: the job's category
+     * and classification together, then its classification, then its
+     * category, then the business figure. A shop that set only the business
+     * figure gets exactly what it always got.
+     *
+     * New construction and a realtor turnover run at different paces whatever
+     * the category (Mike 2026-10-19), which is why classification sits above
+     * category in the order: a figure for "New Construction" is a statement
+     * about pace, a category's figure is a statement about the kind of
+     * customer.
+     *
+     * @return array{rate: float, source: string, label: string}
+     *         source is 'cat_class', 'class', 'category' or 'business'.
+     */
+    function paintops_production_rate_for_job(  int $category_id = 0, int $class_id = 0  ) : array {
+        if ( $class_id > 0 ) {
+            $overrides = paintops_production_rate_overrides();
+            $classes = paintops_job_classifications();
+            $class_name = (string) ($classes[$class_id] ?? '');
+            if ( $category_id > 0 ) {
+                $own = (float) ($overrides['cat_class'][$category_id][$class_id] ?? 0);
+                if ( $own > 0 ) {
+                    $categories = paintops_job_categories();
+                    $cat_name = (string) ($categories[$category_id]['name'] ?? '');
+                    return [
+                        'rate'   => $own,
+                        'source' => 'cat_class',
+                        'label'  => trim( $cat_name . ', ' . $class_name, ', ' ),
+                    ];
+                }
+            }
+            $own = (float) ($overrides['class'][$class_id] ?? 0);
+            if ( $own > 0 ) {
+                return [
+                    'rate'   => $own,
+                    'source' => 'class',
+                    'label'  => $class_name,
+                ];
+            }
+        }
+        return paintops_category_production_rate( $category_id );
+    }
+
+    /**
      * Read Job Classifications, keyed by numeric ID (the same IDs stored in
      * the jobs table's jobClass column). Falls back to defaults if the
      * option is missing or empty.
@@ -4579,12 +5064,18 @@ if ( function_exists( 'paintops_fs' ) ) {
         $mid_at = (float) $pricing['deposit_mid_threshold'];
         $mid_pct = (float) $pricing['deposit_mid_percent'];
         $nominal = 0.0;
+        $floor_applied = false;
+        // the "35% of the first $4,000" floor won (audit decision 4, 2026-10-13)
         if ( $base > $high_at ) {
             $nominal = $high_pct;
             $amount = ( $high_pct > 0 ? (int) round( $base * ($high_pct / 100) ) : 0 );
             // Never less than the tier below would have taken at its ceiling.
             if ( $mid_pct > 0 && $high_at > $mid_at ) {
-                $amount = max( $amount, (int) round( $high_at * ($mid_pct / 100) ) );
+                $po_floor = (int) round( $high_at * ($mid_pct / 100) );
+                if ( $po_floor > $amount ) {
+                    $amount = $po_floor;
+                    $floor_applied = true;
+                }
             }
         } elseif ( $base > $mid_at ) {
             $nominal = $mid_pct;
@@ -4605,7 +5096,33 @@ if ( function_exists( 'paintops_fs' ) ) {
             'remaining'        => round( $est_total - $amount, 2 ),
             'base'             => $base,
             'tax_excluded'     => max( 0.0, $tax_included ),
+            'floor_applied'    => $floor_applied,
+            'floor_percent'    => $mid_pct,
+            'floor_base'       => $high_at,
         ];
+    }
+
+    /**
+     * The bracket after a deposit amount on the customer's page: "35% of the
+     * work", or "35% of the first $4,000" when the floor set the amount
+     * (audit 2026-10-13, decision 4: the recomputed "33.38% of the work" told
+     * the customer nothing). The recomputed figure is kept only when a clamp
+     * genuinely moved the amount away from every stated rule.
+     */
+    function paintops_deposit_percent_phrase(  array $dep  ) : string {
+        $pct = (float) ($dep['percent'] ?? 0);
+        $nominal = ( isset( $dep['nominal_percent'] ) ? (float) $dep['nominal_percent'] : $pct );
+        $fmt = static function ( float $n ) : string {
+            return rtrim( rtrim( number_format( $n, 2 ), '0' ), '.' );
+        };
+        if ( !empty( $dep['floor_applied'] ) && (float) ($dep['floor_percent'] ?? 0) > 0 ) {
+            return $fmt( (float) $dep['floor_percent'] ) . '% of the first ' . paintops_currency_symbol() . number_format( (float) ($dep['floor_base'] ?? 0), 0 );
+        }
+        $base = (float) ($dep['base'] ?? 0);
+        if ( $nominal > 0 && $base > 0 && abs( $base * $nominal / 100 - (float) ($dep['amount'] ?? 0) ) <= 1.0 ) {
+            return $fmt( $nominal ) . '% of the work';
+        }
+        return $fmt( $pct ) . '% of the work';
     }
 
     // Stripe, OpenAI, and vehicle helpers moved to includes/pro-services.php in the premium build only.
@@ -4637,325 +5154,68 @@ if ( function_exists( 'paintops_fs' ) ) {
     // includes/pro-expense-reports.php (2026-07-24): the premium build's
     // main-file processor cannot re-emit inline HTML inside a premium-only
     // block, include files are copied verbatim instead. See that file.
-    /* ================================================================== *
-     *  Backup & Data export (Business page)
-     *
-     *  Owner/admin download of the PaintClarity RECORDS, a ZIP with one CSV
-     *  per PaintClarity table plus a settings.json and a README. This is an
-     *  export for the accountant / a spare off-site copy / moving sites,
-     *  NOT a full backup: NO FILE of any kind is included. Photos and
-     *  receipt images live in the media library; supporting documents live
-     *  in uploads/paintops-private/ and are listed in expense_files.csv
-     *  without their contents. The README and the Business-page card say so
-     *  and point to a real full-site backup guide. No import/restore is
-     *  offered yet. Secrets (API keys, tokens) are never exported.
-     * ================================================================== */
-    /**
-     * Where the "how do I do a complete backup" link points. A page you
-     * control so the advice can change without a code release; overridable
-     * by the paintops_backup_help_url option or filter.
-     */
-    function paintops_backup_help_url() : string {
-        $default = 'https://paintclarity.com/backing-up-your-paintclarity-data/';
-        $url = (string) get_option( 'paintops_backup_help_url', '' );
-        if ( $url === '' ) {
-            $url = $default;
-        }
-        return (string) apply_filters( 'paintops_backup_help_url', $url );
-    }
-
-    /**
-     * True if an option name looks like it holds a secret we must never put
-     * into an export (API keys, tokens, client secrets, webhook signing keys).
-     */
-    function paintops_backup_is_secret_option(  string $name  ) : bool {
-        $name_l = strtolower( $name );
-        foreach ( [
-            'api_key',
-            'apikey',
-            'secret',
-            'token',
-            'password',
-            'signing',
-            'private_key'
-        ] as $needle ) {
-            if ( strpos( $name_l, $needle ) !== false ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Build a CSV string for one full table: a header row of column names
-     * followed by every data row. Empty table still yields its header row so
-     * the schema is visible. $table is a real table name from our own DB.
-     */
-    /**
-     * fputcsv() with the escape argument stated.
-     *
-     * PHP 8.4 deprecates calling fputcsv() without $escape, and the notice
-     * is emitted INTO the stream, which for a download means the warning
-     * text lands inside the .csv the user opens. Stating it silences that
-     * and pins the behavior: '' (no backslash escaping) is both the value
-     * PHP is moving to and the one that produces standards-clean CSV, and
-     * it has been accepted since PHP 7.4, which is this plugin's floor.
-     *
-     * @param resource $handle
-     */
-    function paintops_fputcsv(  $handle, array $fields  ) : void {
-        fputcsv(
-            $handle,
-            $fields,
-            ',',
-            '"',
-            ''
-        );
-    }
-
-    function paintops_backup_table_csv(  string $table  ) : string {
-        global $wpdb;
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory php://temp stream for fputcsv; WP_Filesystem has no streaming CSV writer.
-        $fh = fopen( 'php://temp', 'r+' );
-        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $table ), ARRAY_A );
-        // The public quote and invoice tokens are the customer's private link;
-        // the README promises secrets stay out, so they do (audit 2026-09-29).
-        $drop = ['public_token'];
-        if ( !empty( $rows ) ) {
-            paintops_fputcsv( $fh, array_values( array_diff( array_keys( $rows[0] ), $drop ) ) );
-            foreach ( $rows as $row ) {
-                $out = [];
-                foreach ( $row as $col => $val ) {
-                    if ( in_array( $col, $drop, true ) ) {
-                        continue;
-                    }
-                    $out[] = ( $val === null ? '' : $val );
-                }
-                paintops_fputcsv( $fh, $out );
-            }
-        } else {
-            $cols = $wpdb->get_col( $wpdb->prepare( "DESC %i", $table ), 0 );
-            if ( !empty( $cols ) ) {
-                paintops_fputcsv( $fh, array_values( array_diff( $cols, $drop ) ) );
-            }
-        }
-        rewind( $fh );
-        $csv = stream_get_contents( $fh );
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- closes the php://temp stream above.
-        fclose( $fh );
-        return (string) $csv;
-    }
-
-    /**
-     * painters.csv: who the user ids in worker_hours, expenses and check-ins
-     * are. Without it an accountant could not map hours to a painter, a rate
-     * or the subcontractor flag (audit 2026-09-29). No emails or logins: the
-     * id, the name the app shows, the role, the current hourly rate and
-     * whether they are a subcontractor.
-     */
-    function paintops_backup_painters_csv() : string {
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- in-memory stream for fputcsv
-        $fh = fopen( 'php://temp', 'r+' );
-        paintops_fputcsv( $fh, [
-            'user_id',
-            'name',
-            'role',
-            'hourly_rate',
-            'is_subcontractor',
-            'phone'
-        ] );
-        $roles = [paintops_worker_role_slug(), 'administrator'];
-        foreach ( get_users( [
-            'role__in' => $roles,
-            'orderby'  => 'ID',
-            'fields'   => 'all',
-        ] ) as $u ) {
-            $nick = trim( (string) get_user_meta( $u->ID, 'paintops_worker_nickname', true ) );
-            $name = ( $nick !== '' ? $nick : (string) $u->display_name );
-            $role = ( in_array( paintops_worker_role_slug(), (array) $u->roles, true ) ? 'painter' : 'staff' );
-            paintops_fputcsv( $fh, [
-                (int) $u->ID,
-                $name,
-                $role,
-                (string) get_user_meta( $u->ID, 'paintops_hourly_rate', true ),
-                ( get_user_meta( $u->ID, 'paintops_is_subcontractor', true ) ? 1 : 0 ),
-                (string) get_user_meta( $u->ID, 'paintops_worker_phone', true )
-            ] );
-        }
-        rewind( $fh );
-        $csv = stream_get_contents( $fh );
-        fclose( $fh );
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- php://temp
-        return (string) $csv;
-    }
-
-    /**
-     * Collect every PaintClarity table (discovered dynamically as the site's
-     * cs_* tables, so new tables are captured automatically) as
-     * [friendly_name => ['table' => full, 'rows' => count]] and the settings.
-     */
-    function paintops_backup_collect() : array {
-        global $wpdb;
-        $prefix = $wpdb->prefix . 'cs_';
-        $like = $wpdb->esc_like( $prefix ) . '%';
-        $tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) );
-        $tables = ( is_array( $tables ) ? $tables : [] );
-        $out = [];
-        foreach ( $tables as $full ) {
-            $name = $full;
-            if ( strpos( $full, $wpdb->prefix ) === 0 ) {
-                $name = substr( $full, strlen( $wpdb->prefix ) );
-                // e.g. cs_jobs
-            }
-            $out[$name] = [
-                'table' => $full,
-                'rows'  => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i", $full ) ),
-            ];
-        }
-        // Settings: every paintops_* option except anything that looks secret
-        // and the noisy per-month AI usage counters/transients.
-        $settings = [];
-        $opt_rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM %i WHERE option_name LIKE %s", $wpdb->options, $wpdb->esc_like( 'paintops_' ) . '%' ), ARRAY_A );
-        if ( is_array( $opt_rows ) ) {
-            foreach ( $opt_rows as $o ) {
-                $oname = (string) $o['option_name'];
-                if ( paintops_backup_is_secret_option( $oname ) ) {
-                    continue;
-                }
-                if ( strpos( $oname, '_transient' ) !== false ) {
-                    continue;
-                }
-                $settings[$oname] = maybe_unserialize( $o['option_value'] );
-            }
-        }
-        return [
-            'tables'   => $out,
-            'settings' => $settings,
-        ];
-    }
-
-    /**
-     * README shipped inside the export so whoever opens it later understands
-     * exactly what it is, and, crucially, what it is NOT.
-     */
-    function paintops_backup_readme(  array $manifest  ) : string {
-        $when = (string) ($manifest['exported_at'] ?? '');
-        $site = (string) ($manifest['site_url'] ?? '');
-        $ver = (string) ($manifest['plugin_version'] ?? '');
-        $help = paintops_backup_help_url();
-        return "PaintClarity Data Export\n" . "====================\n\n" . "Exported: {$when}\n" . "Site: {$site}\n" . "PaintClarity version: {$ver}\n\n" . "WHAT THIS IS\n" . "-----------\n" . "A copy of your PaintClarity RECORDS: one CSV file per data table in the\n" . "/data folder (jobs, customers, payments, expenses, worker hours,\n" . "vehicle log, invoices, and so on), painters.csv (the people behind the\n" . "user ids in the hours and expense files: name, role, hourly rate,\n" . "subcontractor flag), plus settings.json with your PaintClarity\n" . "settings. Great for handing your books to an accountant,\n" . "keeping a spare off-site copy, or moving to a new site.\n\n" . "WHAT THIS IS NOT (please read)\n" . "------------------------------\n" . "This is NOT a complete backup. Your job PHOTOS, your RECEIPT IMAGES,\n" . "and the SUPPORTING DOCUMENTS attached to receipts are all files on\n" . "your server, and no file is included here, only the records that\n" . "reference them. expense_files.csv lists the supporting documents you\n" . "have attached; the documents themselves are not in this ZIP.\n\n" . "For a full backup that includes your photos AND can be restored, use a\n" . "WordPress site-backup plugin (database + files). See:\n" . "  {$help}\n\n" . "Secrets (API keys, Stripe keys, and the private links customers use to\n" . "open quotes and invoices) are deliberately left out of this export.\n\n" . "There is no one-click re-import yet; these CSVs are for reference,\n" . "your accountant, or a developer restoring data manually.\n";
-    }
-
-    /**
-     * Stream a single JSON export, the fallback when the server has no
-     * ZipArchive so the button always produces something usable.
-     */
-    function paintops_backup_stream_json(  array $collected, array $manifest  ) : void {
-        global $wpdb;
-        $payload = [
-            'manifest' => $manifest,
-            'settings' => $collected['settings'],
-            'tables'   => [],
-        ];
-        foreach ( $collected['tables'] as $name => $info ) {
-            $payload['tables'][$name] = array_map( function ( $r ) {
-                unset($r['public_token']);
-                return $r;
-            }, (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $info['table'] ), ARRAY_A ) );
-        }
-        $filename = 'paintops-data-' . current_time( 'Y-m-d' ) . '.json';
-        nocache_headers();
-        header( 'Content-Type: application/json; charset=utf-8' );
-        header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
-        echo wp_json_encode( $payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
-        exit;
-    }
-
-    /**
-     * Intercept ?paintops_data_export=1 and stream the download. Owner/admin
-     * only, nonce-protected. Runs early (before the theme) like the report
-     * pages, and exits after sending the file.
-     */
-    function paintops_maybe_export_data() : void {
-        if ( empty( $_GET['paintops_data_export'] ) || !function_exists( 'wp_get_current_user' ) ) {
-            return;
-        }
-        $can = current_user_can( 'manage_options' ) || function_exists( 'paintops_user_can_view_financials' ) && paintops_user_can_view_financials();
-        if ( !$can ) {
-            wp_die( 'You do not have permission to export PaintClarity data.' );
-        }
-        $nonce = ( isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '' );
-        if ( !wp_verify_nonce( $nonce, 'paintops_data_export' ) ) {
-            wp_die( 'This download link has expired. Please go back to the Business page and start the download again.' );
-        }
-        $collected = paintops_backup_collect();
-        $manifest = [
-            'exported_at'      => current_time( 'mysql' ),
-            'site_url'         => home_url(),
-            'plugin_version'   => ( defined( 'PAINTOPS_VERSION' ) ? PAINTOPS_VERSION : '' ),
-            'table_row_counts' => array_map( function ( $t ) {
-                return (int) $t['rows'];
-            }, $collected['tables'] ),
-            'note'             => 'Records export only. Photo/receipt image files are not included, see README.txt.',
-        ];
-        // No ZipArchive on this host? Fall back to a single JSON so the
-        // feature still works everywhere.
-        if ( !class_exists( 'ZipArchive' ) ) {
-            paintops_backup_stream_json( $collected, $manifest );
-            return;
-            // (stream exits)
-        }
-        global $wpdb;
-        $tmp = ( function_exists( 'wp_tempnam' ) ? wp_tempnam( 'paintops-export.zip' ) : tempnam( sys_get_temp_dir(), 'po_exp' ) );
-        if ( !$tmp ) {
-            wp_die( 'Could not prepare the export file. Please try again.' );
-        }
-        $zip = new ZipArchive();
-        if ( $zip->open( $tmp, ZipArchive::CREATE | ZipArchive::OVERWRITE ) !== true ) {
-            wp_delete_file( $tmp );
-            wp_die( 'Could not create the export archive. Please try again.' );
-        }
-        foreach ( $collected['tables'] as $name => $info ) {
-            $zip->addFromString( 'data/' . $name . '.csv', paintops_backup_table_csv( $info['table'] ) );
-        }
-        $zip->addFromString( 'data/painters.csv', paintops_backup_painters_csv() );
-        $zip->addFromString( 'settings.json', (string) wp_json_encode( $collected['settings'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
-        $zip->addFromString( 'manifest.json', (string) wp_json_encode( $manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
-        $zip->addFromString( 'README.txt', paintops_backup_readme( $manifest ) );
-        $zip->close();
-        $filename = 'paintops-data-' . current_time( 'Y-m-d' ) . '.zip';
-        nocache_headers();
-        header( 'Content-Type: application/zip' );
-        header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
-        header( 'Content-Length: ' . filesize( $tmp ) );
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- streams the just-built export ZIP to the browser; the temp file is deleted on the next line.
-        readfile( $tmp );
-        wp_delete_file( $tmp );
-        exit;
-    }
-
-    add_action( 'wp_loaded', 'paintops_maybe_export_data', 1 );
-    add_action( 'admin_init', 'paintops_maybe_export_data', 1 );
-    add_action( 'template_redirect', 'paintops_maybe_export_data', 1 );
+    // Backup & Data export: moved to includes/backup-export.php in the 1.2.083 second
+    // slimming pass (2026-10-20); loaded near the top of this file after schema.php.
     /**
      * Schedule the daily job-notification cron event if it isn't already
      * scheduled. This replaces relying solely on an open, unauthenticated
      * URL (?sendNotif=1) as the only way notifications ever get sent.
      */
     function paintops_schedule_notifications_cron() : void {
-        if ( !wp_next_scheduled( 'paintops_daily_notifications' ) ) {
-            wp_schedule_event( time(), 'daily', 'paintops_daily_notifications' );
+        // A FIXED LOCAL HOUR, RE-ARMED EACH RUN (2026-10-26, audit proposal 5).
+        // The old recurring 'daily' event fired every 24 real hours from the
+        // moment of activation: a random time of day, and one that moved an
+        // hour at every clock change (a slot in the 11 pm hour skipped a whole
+        // day in March). Now one single event is armed for the next
+        // paintops_notification_hour() on the site's clock, and the run arms
+        // the next one, so it is always the same local time.
+        $existing = wp_get_scheduled_event( 'paintops_daily_notifications' );
+        if ( $existing && !empty( $existing->schedule ) ) {
+            // the old recurring event from an earlier version: retire it
+            wp_clear_scheduled_hook( 'paintops_daily_notifications' );
+            $existing = false;
+        }
+        if ( !$existing ) {
+            wp_schedule_single_event( paintops_notifications_next_run(), 'paintops_daily_notifications' );
+        }
+    }
+
+    /** The hour (0 to 23, site time) the night-before email goes out. 6 pm unless filtered. */
+    function paintops_notification_hour() : int {
+        $h = (int) apply_filters( 'paintops_notification_hour', 18 );
+        return max( 0, min( 23, $h ) );
+    }
+
+    /** The next moment (real time) the notification run should fire: the next site-time hour, today if still ahead, else tomorrow. */
+    function paintops_notifications_next_run() : int {
+        try {
+            $tz = wp_timezone();
+            $now = new DateTimeImmutable('now', $tz);
+            $next = $now->setTime( paintops_notification_hour(), 0, 0 );
+            if ( $next <= $now ) {
+                $next = $next->modify( '+1 day' )->setTime( paintops_notification_hour(), 0, 0 );
+            }
+            return $next->getTimestamp();
+        } catch ( Exception $e ) {
+            return time() + DAY_IN_SECONDS;
         }
     }
 
     /**
-     * Clear the scheduled cron event on deactivation.
+     * Clear the scheduled cron events on deactivation.
      */
     function paintops_deactivate() : void {
-        $timestamp = wp_next_scheduled( 'paintops_daily_notifications' );
-        if ( $timestamp ) {
-            wp_unschedule_event( $timestamp, 'paintops_daily_notifications' );
+        // Clear every queued run of both cron hooks (not just the next one), so
+        // a deactivated plugin leaves nothing behind in the cron table. Both
+        // are scheduled again on the next load after reactivation.
+        wp_clear_scheduled_hook( 'paintops_daily_notifications' );
+        wp_clear_scheduled_hook( 'paintops_privacy_retention' );
+        // Unverified requests past their 30 days are deleted now, because the
+        // daily cleanup stops with the plugin (security audit, held release).
+        if ( function_exists( 'paintops_quarantine_purge' ) ) {
+            paintops_quarantine_purge( true );
         }
+        // end paintops_fs()->is__premium_only()
     }
 
     /**
@@ -5037,17 +5297,27 @@ if ( function_exists( 'paintops_fs' ) ) {
         // than the generic "Jobs".
         if ( isset( $_GET['estimates'] ) ) {
             $csaction = ( isset( $_GET['csaction'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['csaction'] ) ) : '' );
+            // The document's real type (Quote, Estimate or Bid) when the screen
+            // is about one document; the plain "Quotes" list title stays.
+            // Looked up only for someone who may open the record (security
+            // audit, held release): the title is printed for signed-out
+            // visitors too, and a per-record word told them which IDs exist and
+            // which of them are Bids or Estimates.
+            $po_t_staff = function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage();
             if ( isset( $_GET['viewID'] ) ) {
-                return 'View Quote';
+                global $wpdb;
+                $po_t_job = ( $po_t_staff ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT jobID FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), (int) $_GET['viewID'] ) ) : 0 );
+                return 'View ' . (( function_exists( 'paintops_doc_type_label_for_job' ) ? paintops_doc_type_label_for_job( $po_t_job ) : 'Quote' ));
             }
             if ( $csaction === 'create' ) {
                 // Creating a quote for a job (with or without a jobID) is a New
                 // Quote; the on-page heading matches. Only revising an existing
                 // estimate (editEid) is a revision.
+                $po_t_word = ( function_exists( 'paintops_doc_type_label_for_job' ) ? paintops_doc_type_label_for_job( ( $po_t_staff && isset( $_GET['jobID'] ) ? (int) $_GET['jobID'] : 0 ) ) : 'Quote' );
                 if ( isset( $_GET['editEid'] ) ) {
-                    return 'Revise Quote';
+                    return 'Revise ' . $po_t_word;
                 }
-                return 'New Quote';
+                return 'New ' . $po_t_word;
             }
             return 'Quotes';
         }
@@ -5133,6 +5403,47 @@ if ( function_exists( 'paintops_fs' ) ) {
         2
     );
     /**
+     * Keep the app page out of automatic page lists on the front end (Mike
+     * 2026-10-03). A theme with no menu assigned falls back to wp_page_menu()
+     * / wp_list_pages(), and the block editor's Page List block reads
+     * get_pages(); both would list "PaintClarity" next to About and Contact.
+     * Excluding it here covers both. wp-admin and the REST API are left
+     * alone, so the page still appears in Pages, in parent-page dropdowns
+     * and in the menu editor for anyone who wants it in a menu on purpose.
+     */
+    function paintops_app_page_hide_from_page_lists(  $exclude  ) {
+        if ( is_admin() || defined( 'REST_REQUEST' ) && REST_REQUEST || !function_exists( 'paintops_find_app_page_id' ) ) {
+            return $exclude;
+        }
+        $app_id = paintops_find_app_page_id();
+        if ( $app_id > 0 ) {
+            $exclude = ( is_array( $exclude ) ? $exclude : [] );
+            $exclude[] = $app_id;
+        }
+        return $exclude;
+    }
+
+    add_filter( 'wp_list_pages_excludes', 'paintops_app_page_hide_from_page_lists' );
+    function paintops_app_page_hide_from_get_pages(  $pages, $parsed_args = []  ) {
+        if ( is_admin() || defined( 'REST_REQUEST' ) && REST_REQUEST || !is_array( $pages ) || !function_exists( 'paintops_find_app_page_id' ) ) {
+            return $pages;
+        }
+        $app_id = paintops_find_app_page_id();
+        if ( $app_id <= 0 ) {
+            return $pages;
+        }
+        return array_values( array_filter( $pages, function ( $p ) use($app_id) {
+            return !$p instanceof WP_Post || (int) $p->ID !== $app_id;
+        } ) );
+    }
+
+    add_filter(
+        'get_pages',
+        'paintops_app_page_hide_from_get_pages',
+        10,
+        2
+    );
+    /**
      * Create the PaintClarity front-end app page when it is missing.
      */
     function paintops_create_app_page() : int {
@@ -5145,6 +5456,18 @@ if ( function_exists( 'paintops_fs' ) ) {
             ] );
             $author_id = ( !empty( $admins[0] ) ? (int) $admins[0] : 1 );
         }
+        // NOT A MENU ITEM (Mike 2026-10-03). WordPress menus with "Automatically
+        // add new top-level pages to this menu" ticked hook
+        // _wp_auto_add_pages_to_menu() on transition_post_status and append
+        // every newly published top-level page. The app page is a workspace
+        // the owner reaches through its own address and the plugin's links,
+        // not a site page for visitors, so that hook is lifted for this one
+        // insert and put back right after. Menus the owner builds by hand are
+        // untouched: adding the page deliberately still works.
+        $po_auto_add_hooked = has_action( 'transition_post_status', '_wp_auto_add_pages_to_menu' );
+        if ( $po_auto_add_hooked !== false ) {
+            remove_action( 'transition_post_status', '_wp_auto_add_pages_to_menu', (int) $po_auto_add_hooked );
+        }
         $page_id = wp_insert_post( [
             'post_title'     => 'PaintClarity',
             'post_name'      => 'paintclarity',
@@ -5155,6 +5478,14 @@ if ( function_exists( 'paintops_fs' ) ) {
             'comment_status' => 'closed',
             'ping_status'    => 'closed',
         ], true );
+        if ( $po_auto_add_hooked !== false ) {
+            add_action(
+                'transition_post_status',
+                '_wp_auto_add_pages_to_menu',
+                (int) $po_auto_add_hooked,
+                3
+            );
+        }
         if ( is_wp_error( $page_id ) || !$page_id ) {
             update_option( 'paintops_app_page_last_error', ( is_wp_error( $page_id ) ? $page_id->get_error_message() : 'Unknown page creation error' ) );
             return 0;
@@ -5190,11 +5521,38 @@ if ( function_exists( 'paintops_fs' ) ) {
      * Defined here so it can be referenced before job-manager-notifications.php
      * loads; the actual implementation lives there.
      */
+    // ARM THE NEXT RUN FIRST (audit 2026-10-26 P2-4, decision 2). WordPress
+    // removes a single event before it runs it, and the re-arm used to sit
+    // at priority 99, after the send: a send that died (a fatal, a mail
+    // server hanging past the time limit, a killed worker) left no next
+    // event at all, and nothing re-armed one until the next plugin update.
+    // The old recurring event never had this problem because core
+    // reschedules a recurring event before running it. So the next run is
+    // armed before the send, and again after it in case something cleared it.
+    add_action( 'paintops_daily_notifications', function () {
+        if ( !wp_next_scheduled( 'paintops_daily_notifications' ) ) {
+            wp_schedule_single_event( paintops_notifications_next_run(), 'paintops_daily_notifications' );
+        }
+    }, 1 );
     add_action( 'paintops_daily_notifications', function () {
         if ( function_exists( 'paintops_run_job_notifications' ) ) {
             paintops_run_job_notifications();
         }
-    } );
+    }, 10 );
+    add_action( 'paintops_daily_notifications', function () {
+        if ( !wp_next_scheduled( 'paintops_daily_notifications' ) ) {
+            wp_schedule_single_event( paintops_notifications_next_run(), 'paintops_daily_notifications' );
+        }
+    }, 99 );
+    // And a heal on every page load (the same place the version check lives):
+    // if the event is missing for any reason (a crashed run on an older
+    // build, a cron table cleaned by another plugin), it is armed again. The
+    // cron list is already in memory, so this costs nothing measurable.
+    add_action( 'init', function () {
+        if ( function_exists( 'paintops_schedule_notifications_cron' ) && !wp_next_scheduled( 'paintops_daily_notifications' ) ) {
+            paintops_schedule_notifications_cron();
+        }
+    }, 20 );
     /* =====================================================================
      * PUBLIC LINK NAMING
      *
@@ -5274,6 +5632,30 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     /**
+     * The URL of the request being served: the site's own scheme, host and
+     * port with the request path and query as the browser sent them.
+     *
+     * NOT home_url($_SERVER['REQUEST_URI']). That idiom is right only when
+     * WordPress lives at the domain root. With WordPress in a folder
+     * (example.com/wp/), REQUEST_URI already starts with /wp/ and home_url()
+     * adds it again, so the result is example.com/wp/wp/... (subdirectory
+     * audit, 2026-10-12). The host comes from home_url() rather than from
+     * HTTP_HOST so a forged Host header cannot steer a link elsewhere.
+     */
+    function paintops_current_url() : string {
+        // Percent-encoded characters survive (audit 2026-10-13: sanitize_text_field
+        // stripped every %xx, so a non-ASCII slug or a "caf%C3%A9" query came
+        // back mangled); control characters and tags still go, and esc_url_raw
+        // below keeps the result on this site's own origin.
+        $req = ( isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : '' );
+        $req = trim( (string) preg_replace( '/[\\x00-\\x1f\\x7f<>"\'\\\\]+/', '', $req ) );
+        $req = ( $req === '' ? '/' : '/' . ltrim( $req, '/' ) );
+        $home = wp_parse_url( home_url( '/' ) );
+        $origin = (string) ($home['scheme'] ?? 'http') . '://' . (string) ($home['host'] ?? 'localhost') . (( isset( $home['port'] ) ? ':' . (int) $home['port'] : '' ));
+        return esc_url_raw( $origin . $req );
+    }
+
+    /**
      * Build PaintClarity URLs.
      *
      * Inside WP Admin, keep users in admin.php?page=paintops.
@@ -5308,7 +5690,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             $paintops_back = add_query_arg( 'viewEid', $paintops_view_id, $paintops_back );
         }
         $paintops_login_url = wp_login_url( $paintops_back );
-        return '<div class="paintops-login-required" style="max-width:420px;margin:48px auto;padding:28px 24px;border:1px solid #dfe5ec;border-radius:12px;background:#fff;color:#1f2d3d;text-align:center;box-shadow:0 2px 10px rgba(20,40,70,0.06);">' . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#1f2d3d;">Please log in to access PaintClarity</p>' . '<p style="margin:0 0 18px;font-size:14px;color:#556677;">Sign in with your team username and password. You will land right back where you were headed.</p>' . '<p style="margin:0;"><a href="' . esc_url( $paintops_login_url ) . '" style="display:inline-block;background:#2f5aae;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 28px;border-radius:8px;">Log In</a></p>' . '</div>';
+        return '<div class="paintops-login-required" data-po-signed-out="1" style="max-width:420px;margin:48px auto;padding:28px 24px;border:1px solid #dfe5ec;border-radius:12px;background:#fff;color:#1f2d3d;text-align:center;box-shadow:0 2px 10px rgba(20,40,70,0.06);">' . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#1f2d3d;">' . esc_html__( 'Please log in to access PaintClarity', 'paintops' ) . '</p>' . '<p style="margin:0 0 18px;font-size:14px;color:#556677;">' . esc_html__( 'Sign in with your team username and password. You will land right back where you were headed.', 'paintops' ) . '</p>' . '<p style="margin:0;"><a href="' . esc_url( $paintops_login_url ) . '" style="display:inline-block;background:#2f5aae;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 28px;border-radius:8px;">' . esc_html__( 'Log In', 'paintops' ) . '</a></p>' . '</div>';
     }
 
     /* -------------------------------------------------------------------------
@@ -5452,22 +5834,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !is_user_logged_in() ) {
             return $out;
         }
-        $pro = function_exists( 'paintops_pro_code_present' ) && function_exists( 'paintops_is_pro' ) && paintops_is_pro();
-        if ( $pro && function_exists( 'paintops_user_can_use_vehicle_log' ) && paintops_user_can_use_vehicle_log() ) {
-            $out['vehicle'] = paintops_admin_url( [
-                'vehicle' => 1,
-            ] );
-        }
-        if ( $pro && function_exists( 'paintops_user_can_view_financials' ) && paintops_user_can_view_financials() ) {
-            // The overhead FORM, not the Expenses ledger (2026-09-20). This URL
-            // is what both the chooser card and the single-destination shortcut
-            // below use, so an owner whose only door is overhead lands on a form
-            // rather than on a list with a button on it.
-            $out['business'] = paintops_admin_url( [
-                'newReceipt' => 1,
-                'type'       => 'business',
-            ] );
-        }
+        // end paintops_fs()->is__premium_only()
         // The job list is what decides whether the job door exists at all, and it
         // is scoped to the viewer: this page is reachable by painters, so an
         // unfiltered list would hand a crew member every customer name on the
@@ -5662,12 +6029,13 @@ if ( function_exists( 'paintops_fs' ) ) {
         $wpdb->update(
             paintops_table( 'jobs' ),
             [
-                'completed' => $new,
+                'completed'  => $new,
+                'updated_on' => paintops_db_now(),
             ],
             [
                 'id' => $job_id,
             ],
-            ['%d'],
+            ['%d', '%s'],
             ['%d']
         );
         // Stamps on completion, clears on un-completion, so the date can never
@@ -5746,25 +6114,8 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !function_exists( 'paintops_fs' ) ) {
             return false;
         }
-        $fs = paintops_fs();
-        if ( !$fs || !method_exists( $fs, 'is_premium' ) || !$fs->is_premium() ) {
-            return false;
-        }
-        // A premium build that has never connected is NOT a blocked channel,
-        // it is an install that has not been set up yet. Freemius's own opt-in
-        // screen is the right call to action during that window, and our notice
-        // competes with it while pointing at plugins.php, which is not where
-        // the key gets entered at that moment. Verified 2026-09-14 in the
-        // harness: a fresh premium install reports is_premium true and
-        // has_any_active_valid_license false, so without this guard the
-        // "updates are paused" notice fires on the very first page load.
-        if ( paintops_fs_needs_connect() ) {
-            return false;
-        }
-        if ( method_exists( $fs, 'has_any_active_valid_license' ) && $fs->has_any_active_valid_license() ) {
-            return false;
-        }
-        return true;
+        // end paintops_fs()->is__premium_only()
+        return false;
     }
 
     /**
@@ -6034,6 +6385,10 @@ if ( function_exists( 'paintops_fs' ) ) {
             return;
         }
         nocache_headers();
+        // The whole page is built in a buffer so a form handler inside the
+        // render can still redirect after a save (paintops_save_and_go()). PHP
+        // flushes the buffer at the exit that ends every canvas request.
+        ob_start();
         // Mark that we're inside the canvas so paintops_canvas_close_on_get_footer()
         // knows to swallow the theme footer. The app ends most of its routes with
         // `if (!is_admin()) { get_footer(); exit; }` (see paintops_fetch_csjobs in
@@ -6288,6 +6643,255 @@ if ( function_exists( 'paintops_fs' ) ) {
      * paintops_render_setup_health_section(). The old standalone section
      * renderer was removed when Settings was consolidated (2026-07-17). */
     /**
+     * A database-clock stamp read as SITE time (1.2.079).
+     *
+     * `jobs.updated_on` is `ON UPDATE CURRENT_TIMESTAMP`: the database server
+     * writes it from ITS clock, UTC on most hosts, while everything PaintClarity
+     * writes itself uses current_time() (site time). The two clocks can be
+     * hours apart, so "Last Updated On" read as UTC on US sites and the
+     * follow-up day count could land a day off near midnight. The column is
+     * READ through here: one `SELECT NOW()` per request measures the gap
+     * between the database clock and site time, rounded to the nearest
+     * quarter hour so second-level drift between the two reads cannot show,
+     * and that offset is applied to the stamp. On a host whose database clock
+     * already runs in site time the offset is zero and nothing changes.
+     *
+     * Since 1.2.086 (audit 2026-10-26 P3, decision 19a) every update of a
+     * jobs row ALSO writes the column by hand, through paintops_db_now(), in
+     * the database's own clock: on SQLite hosts (Playground, Studio) there is
+     * no ON UPDATE, so "Last Updated On" never moved and the two-people-
+     * editing guard on the job form had nothing to compare. Writing the
+     * database's clock rather than site time keeps every reader here, and
+     * the in-database comparisons below, on the one clock they always had.
+     *
+     * Comparisons that stay inside the database (`updated_on <= NOW() - n days`
+     * in dashboard-alerts.php) are already on one clock and do not use this.
+     */
+    function paintops_db_stamp_to_site_ts(  string $db_datetime  ) : int {
+        $ts = strtotime( $db_datetime );
+        if ( $ts === false ) {
+            return 0;
+        }
+        $clock = paintops_db_clock_offset();
+        // A database on UTC (the usual case) is converted per stamp through
+        // get_date_from_gmt(), so a January stamp gets January's offset and a
+        // July stamp July's; the fixed gap is only for a database running on
+        // some other clock (1.2.080, audit 2026-10-13).
+        if ( $clock['utc'] ) {
+            return (int) strtotime( get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ) ) );
+        }
+        return $ts + (int) $clock['offset'];
+    }
+
+    /**
+     * How far the database clock sits from site time, measured once per
+     * request with SELECT NOW(): ['offset' => seconds to ADD to a database
+     * stamp to get site time, rounded to the quarter hour; 'utc' => true when
+     * the database clock is UTC, which is when the per-stamp path above and
+     * the one-time conversion below can honour daylight saving].
+     */
+    function paintops_db_clock_offset() : array {
+        global $wpdb;
+        static $clock = null;
+        if ( $clock === null ) {
+            $db_now = (string) $wpdb->get_var( "SELECT NOW()" );
+            $db_ts = ( $db_now !== '' ? strtotime( $db_now ) : false );
+            $offset = ( $db_ts === false ? 0 : (int) (round( ((int) current_time( 'timestamp' ) - $db_ts) / 900 ) * 900) );
+            $utc = $db_ts !== false && abs( $db_ts - time() ) < 900;
+            $clock = [
+                'offset' => $offset,
+                'utc'    => $utc,
+            ];
+        }
+        return $clock;
+    }
+
+    /**
+     * "Now" on the DATABASE clock, for the one column the database used to
+     * stamp itself: jobs.updated_on (1.2.086, decision 19a). UTC when the
+     * database runs on UTC (the usual case), otherwise site time less the
+     * measured gap, so what is written here reads back through
+     * paintops_db_stamp_to_site_ts() as the moment of the save. Every update
+     * of a jobs row carries 'updated_on' => paintops_db_now() (format %s).
+     */
+    function paintops_db_now() : string {
+        $clock = paintops_db_clock_offset();
+        if ( $clock['utc'] ) {
+            return gmdate( 'Y-m-d H:i:s' );
+        }
+        return gmdate( 'Y-m-d H:i:s', (int) current_time( 'timestamp' ) - (int) $clock['offset'] );
+    }
+
+    /**
+     * One-time shift of the stamps the database used to write from its own
+     * clock (1.2.080, audit 2026-10-13 P2-6): job_photos.uploaded_at (every
+     * note and photo) and job_payments.created_at (the time of day on a
+     * payment in Communication History). Both are written in site time from
+     * 1.2.080 on, so the rows from before are moved onto the same clock here,
+     * once, at the upgrade; a fresh install just records that nothing needs
+     * moving. On a host whose database clock is site time the offset is zero
+     * and the rows are left alone. Stamps are moved one row at a time in PHP
+     * so the same code runs on MySQL and on SQLite hosts.
+     *
+     * Resumable (1.2.095, upgrade audit F2). The rows are moved in batches of
+     * 500 by id. Before a batch is touched, its ids and their old stamps are
+     * saved in paintops_site_time_stamps_progress, read straight from the
+     * database, never from a cache. If the request is cut off part way
+     * (timeout, crash), the next run first finishes that batch: a row whose
+     * stamp still equals its old value is moved, a row already moved is left
+     * alone, so no row is ever moved twice. The clock gap and the highest id
+     * of each table are fixed at the first run, so a resume uses the same
+     * shift and never touches a row saved later in site time. After about 20
+     * seconds it stops between batches and returns false; paintops_install()
+     * then leaves the version unsaved so the next page load carries on.
+     * Returns true once every row is done.
+     */
+    function paintops_convert_db_clock_stamps() : bool {
+        global $wpdb;
+        if ( get_option( 'paintops_site_time_stamps', '' ) !== '' ) {
+            return true;
+        }
+        $pkey = 'paintops_site_time_stamps_progress';
+        $tables = [['job_photos', 'uploaded_at'], ['job_payments', 'created_at']];
+        $batch = max( 1, (int) apply_filters( 'paintops_clock_convert_batch_size', 500 ) );
+        $budget = (float) apply_filters( 'paintops_clock_convert_time_budget', 20.0 );
+        $start = microtime( true );
+        $raw = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, $pkey ) );
+        $state = ( $raw === null ? null : maybe_unserialize( $raw ) );
+        if ( !is_array( $state ) || !isset( 
+            $state['clock'],
+            $state['max'],
+            $state['t'],
+            $state['last']
+         ) ) {
+            $clock = paintops_db_clock_offset();
+            $max = [];
+            if ( $clock['utc'] || (int) $clock['offset'] !== 0 ) {
+                foreach ( $tables as $i => [$key, $col] ) {
+                    $table = paintops_table( $key );
+                    $max[$i] = ( $table === '' ? 0 : (int) $wpdb->get_var( $wpdb->prepare( 'SELECT MAX(id) FROM %i', $table ) ) );
+                }
+            }
+            $state = [
+                'clock'   => [
+                    'utc'    => (bool) $clock['utc'],
+                    'offset' => (int) $clock['offset'],
+                ],
+                'max'     => $max,
+                't'       => 0,
+                'last'    => 0,
+                'pending' => [],
+                'moved'   => 0,
+            ];
+        }
+        $clock = $state['clock'];
+        $shift = static function ( string $stamp ) use($clock) : string {
+            $ts = strtotime( $stamp );
+            if ( $ts === false || $stamp === '' || strpos( $stamp, '0000-00-00' ) === 0 ) {
+                return $stamp;
+            }
+            if ( $clock['utc'] ) {
+                return get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $ts ), 'Y-m-d H:i:s' );
+            }
+            return gmdate( 'Y-m-d H:i:s', $ts + (int) $clock['offset'] );
+        };
+        $save = static function ( array $state ) use($pkey) : void {
+            update_option( $pkey, $state, false );
+        };
+        $moved = (int) $state['moved'];
+        $done = 0;
+        // batches done by this call; at least one runs before the time check
+        if ( $clock['utc'] || (int) $clock['offset'] !== 0 ) {
+            for ($i = (int) $state['t']; $i < count( $tables ); $i++) {
+                [$key, $col] = $tables[$i];
+                $table = paintops_table( $key );
+                $max = (int) ($state['max'][$i] ?? 0);
+                if ( $table === '' || $max <= 0 ) {
+                    continue;
+                }
+                if ( $i !== (int) $state['t'] ) {
+                    $state['t'] = $i;
+                    $state['last'] = 0;
+                    $state['pending'] = [];
+                }
+                // A batch left part way by a cut-off: move only the rows not moved yet.
+                if ( !empty( $state['pending'] ) && is_array( $state['pending'] ) ) {
+                    $ids = array_map( 'intval', array_keys( $state['pending'] ) );
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed column literal; ids are cast to int
+                    $now = ( $wpdb->get_results( $wpdb->prepare( "SELECT id, {$col} AS stamp FROM %i WHERE id IN (" . implode( ',', $ids ) . ')', $table ) ) ?: [] );
+                    foreach ( $now as $r ) {
+                        $old = (string) ($state['pending'][(int) $r->id] ?? '');
+                        if ( $old !== '' && (string) $r->stamp === $old ) {
+                            $wpdb->update(
+                                $table,
+                                [
+                                    $col => $shift( $old ),
+                                ],
+                                [
+                                    'id' => (int) $r->id,
+                                ],
+                                ['%s'],
+                                ['%d']
+                            );
+                            $moved++;
+                        }
+                    }
+                    $state['pending'] = [];
+                }
+                while ( (int) $state['last'] < $max ) {
+                    if ( $done > 0 && $budget > 0 && microtime( true ) - $start > $budget ) {
+                        $state['moved'] = $moved;
+                        $save( $state );
+                        return false;
+                    }
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed column literal from the list above
+                    $rows = ( $wpdb->get_results( $wpdb->prepare(
+                        "SELECT id, {$col} AS stamp FROM %i WHERE id > %d AND id <= %d AND {$col} IS NOT NULL ORDER BY id ASC LIMIT %d",
+                        $table,
+                        (int) $state['last'],
+                        $max,
+                        $batch
+                    ) ) ?: [] );
+                    if ( !$rows ) {
+                        break;
+                    }
+                    $todo = [];
+                    foreach ( $rows as $r ) {
+                        $old = (string) $r->stamp;
+                        if ( $shift( $old ) !== $old ) {
+                            $todo[(int) $r->id] = $old;
+                        }
+                    }
+                    // Save the batch before touching it, so a cut-off can finish it exactly once.
+                    $state['last'] = (int) end( $rows )->id;
+                    $state['pending'] = $todo;
+                    $state['moved'] = $moved;
+                    $save( $state );
+                    foreach ( $todo as $id => $old ) {
+                        $wpdb->update(
+                            $table,
+                            [
+                                $col => $shift( $old ),
+                            ],
+                            [
+                                'id' => $id,
+                            ],
+                            ['%s'],
+                            ['%d']
+                        );
+                        $moved++;
+                    }
+                    $state['pending'] = [];
+                    $done++;
+                }
+            }
+        }
+        update_option( 'paintops_site_time_stamps', gmdate( 'Y-m-d H:i:s' ) . ' moved=' . $moved, false );
+        delete_option( $pkey );
+        return true;
+    }
+
+    /**
      * Whether the site is served securely, checked robustly so a site that IS
      * on HTTPS behind a reverse proxy / CDN, where PHP's is_ssl() can wrongly
      * report HTTP, is not falsely flagged. Any reliable signal counts as
@@ -6318,10 +6922,12 @@ if ( function_exists( 'paintops_fs' ) ) {
      */
     function paintops_https_impacted_features() : array {
         return [
-            'The offline app and its automatic sync: service workers only run over HTTPS, so field crews lose offline job access and the offline time clock.',
-            'Installing PaintClarity to a phone\'s home screen ("Add to Home Screen"): browsers only offer this on secure sites.',
-            'Collecting Stripe deposits and online payments: Stripe refuses live payments over an insecure connection.',
-            'Encrypting logins, customer details, and payment info in transit: on plain HTTP this data travels unencrypted.'
+            // Plain words first (ease-of-use pass, 1.2.084); the technical reason
+            // in the parenthesis, where the Setup Health board folds it away.
+            'The phone app working offline and syncing later (browsers only run the offline part of a site over https).',
+            'Adding PaintClarity to a phone\'s home screen (browsers only offer that on a secure site).',
+            'Taking deposits and online payments through Stripe (Stripe refuses live payments on an insecure site).',
+            'Keeping logins, customer details and payment info private on the way to your site (on plain http they travel in the open).',
         ];
     }
 
@@ -6344,8 +6950,18 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !$screen || strpos( (string) $screen->id, 'paintops' ) === false ) {
             return;
         }
-        $settings_url = admin_url( 'admin.php?page=paintops-settings' );
-        echo '<div class="notice notice-error"><p><strong>PaintClarity:</strong> your site is not served over HTTPS. The offline app, home-screen install, and Stripe payments will not work, and customer and payment data is not encrypted in transit. <a href="' . esc_url( $settings_url ) . '">See details and what to do</a>.</p></div>';
+        // Not inside the Freemius welcome (opt-in) screen: WordPress moves admin
+        // notices into the first heading of the page, so this landed in the
+        // middle of the welcome card as the first thing a new painter read
+        // (setup audit 1.2.092, item 4). Setup Health keeps the full warning.
+        if ( function_exists( 'paintops_fs' ) && method_exists( paintops_fs(), 'is_activation_page' ) && paintops_fs()->is_activation_page() ) {
+            return;
+        }
+        // A calm note, not an error: PaintClarity works on http, only the extras
+        // below wait for it. The 1px border all round replaces the notice's
+        // thick colored left edge.
+        $settings_url = paintops_settings_open_url( 'admin.php?page=paintops-settings&po_open=setup-health' );
+        echo '<div class="notice notice-info paintops-https-notice" style="border:1px solid #c3c4c7;box-shadow:none;"><p>PaintClarity works on this site. Installing the app on a phone and working offline wait until your site has https (the padlock in the browser). Your web host can turn it on. <a href="' . esc_url( $settings_url ) . '">See Setup Health</a>.</p></div>';
     }
 
     add_action( 'admin_notices', 'paintops_https_admin_notice' );
@@ -6451,492 +7067,8 @@ if ( function_exists( 'paintops_fs' ) ) {
     }
 
     add_action( 'admin_enqueue_scripts', 'paintops_hide_pricing_contact_box' );
-    /**
-     * The items a fresh install still needs an Administrator to fill in
-     * before quotes look professional: the identity fields that print on
-     * every customer-facing document, plus the published Terms. Shared by
-     * the dashboard setup banner and the Help Center checklist so the two
-     * can never disagree. Empty array = fully set up.
-     */
-    function paintops_setup_attention_items() : array {
-        if ( !function_exists( 'paintops_company_profile' ) ) {
-            return [];
-        }
-        $profile = paintops_company_profile();
-        $business_url = paintops_settings_open_url( 'admin.php?page=paintops-business&po_open=company-profile' );
-        $items = [];
-        if ( trim( (string) ($profile['name'] ?? '') ) === '' ) {
-            $items[] = [
-                'label' => 'Business name',
-                'hint'  => 'Prints on every quote and invoice.',
-                'url'   => $business_url,
-            ];
-        }
-        if ( trim( (string) ($profile['logo'] ?? '') ) === '' ) {
-            $items[] = [
-                'label' => 'Business logo',
-                'hint'  => 'Shown at the top of quotes, invoices, and the customer pages.',
-                'url'   => $business_url,
-            ];
-        }
-        if ( trim( (string) ($profile['email'] ?? '') ) === '' ) {
-            $items[] = [
-                'label' => 'Business email',
-                'hint'  => 'Where customer questions and notifications go.',
-                'url'   => $business_url,
-            ];
-        }
-        if ( function_exists( 'paintops_quote_terms' ) && trim( paintops_quote_terms() ) === '' ) {
-            $items[] = [
-                'label' => 'Quote Terms &amp; Conditions',
-                'hint'  => 'Published terms customers sign against when accepting.',
-                'url'   => $business_url,
-            ];
-        }
-        return $items;
-    }
-
-    /**
-     * "Finish setting up PaintClarity" banner on the Jobs dashboard (Mike's
-     * request, 2026-07-21). Administrators only; renders nothing once the
-     * core identity items are filled in, and a dismissal (per user, nonce
-     * checked) hides it permanently for people who prefer the checklist in
-     * Help. The links go straight to the screens that need the attention.
-     */
-    function paintops_render_setup_banner() : void {
-        if ( !current_user_can( 'manage_options' ) ) {
-            return;
-        }
-        if ( isset( $_GET['dismissSetupBanner'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) ), 'paintops_dismiss_setup_banner' ) ) {
-            update_user_meta( get_current_user_id(), 'paintops_setup_banner_dismissed', '1' );
-            return;
-        }
-        if ( get_user_meta( get_current_user_id(), 'paintops_setup_banner_dismissed', true ) === '1' ) {
-            return;
-        }
-        $items = paintops_setup_attention_items();
-        if ( !$items ) {
-            return;
-            // fully set up, render nothing (house convention)
-        }
-        $dismiss_url = esc_url( wp_nonce_url( add_query_arg( 'dismissSetupBanner', '1' ), 'paintops_dismiss_setup_banner' ) );
-        $help_url = esc_url( paintops_admin_url( [
-            'help' => 1,
-        ] ) );
-        // The background here is hardcoded amber, so the INK has to be hardcoded
-        // too. Without it the heading inherits --po-heading and the list text
-        // inherits --po-text, both of which a dark theme sets to light colours
-        // meant for a near-black card: on this cream panel the heading measured
-        // about 1.9:1. Any panel that fixes its own background must fix its own
-        // text (2026-09-14).
-        echo '<div style="border:1px solid #e0c36a;background:#fff8e5;border-radius:10px;padding:16px 18px;margin:0 0 16px;color:#5c4a1a;">';
-        echo '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">';
-        echo '<h3 style="margin:0 0 6px;font-size:16px;color:#6b4f1a;">Finish setting up PaintClarity</h3>';
-        echo wp_kses( '<a href="' . esc_url( $dismiss_url ) . '" style="color:#8a6d3b;font-size:12px;white-space:nowrap;" title="Hide this permanently; the checklist stays available under More &gt; Help">Hide this</a>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '</div>';
-        echo '<p style="margin:0 0 10px;font-size:13px;color:#6b5a1f;">A few details are still missing that print on your customer-facing quotes and invoices:</p>';
-        echo '<ul style="margin:0 0 12px;padding-left:20px;font-size:14px;">';
-        foreach ( $items as $item ) {
-            echo wp_kses( '<li style="margin-bottom:4px;"><a href="' . esc_url( $item['url'] ) . '" style="font-weight:600;">' . esc_html( $item['label'] ) . '</a> <span style="color:#8a7f3f;font-size:12px;">' . esc_html( $item['hint'] ) . '</span></li>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        }
-        echo '</ul>';
-        echo wp_kses( '<a href="' . esc_url( $help_url ) . '" style="font-size:13px;font-weight:600;">Open the full setup checklist &rarr;</a>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '</div>';
-    }
-
-    /**
-     * The in-app Help page (?help=1, reachable from the More menu; Mike's
-     * request 2026-07-21). Everyone gets the Help Center link; only
-     * Administrators additionally see the setup checklist with status dots
-     * and direct links into wp-admin, since those screens are
-     * manage_options-gated anyway.
-     */
-    function paintops_render_help_center() : void {
-        $kb_url = 'https://paintclarity.com/help-center/';
-        echo '<div class="cs-financial-box">';
-        echo '<h3 style="margin-top:0;">Help Center</h3>';
-        echo '<p style="margin:0 0 12px;">Step-by-step guides for everything in PaintClarity: quoting, scheduling, crews, photos, payments, and reports.</p>';
-        echo '<p style="margin:0;"><a class="paintops-btn paintops-btn-primary" href="' . esc_url( $kb_url ) . '" target="_blank" rel="noopener noreferrer">Open the Help Center</a></p>';
-        echo '</div>';
-        if ( !current_user_can( 'manage_options' ) ) {
-            return;
-        }
-        $profile = ( function_exists( 'paintops_company_profile' ) ? paintops_company_profile() : [] );
-        $business_url = paintops_settings_open_url( 'admin.php?page=paintops-business&po_open=company-profile' );
-        $settings_url = admin_url( 'admin.php?page=paintops-settings' );
-        $health_url = paintops_settings_open_url( 'admin.php?page=paintops-settings&po_open=setup-health' );
-        $stripe_url = paintops_settings_open_url( 'admin.php?page=paintops-settings&po_open=stripe-payments' );
-        $openai_url = paintops_settings_open_url( 'admin.php?page=paintops-settings&po_open=ai-settings' );
-        // Each row: done?, label, hint, destination. The first four mirror
-        // paintops_setup_attention_items(); the rest are the wider setup
-        // surface. Stripe/OpenAI rows exist only in the premium build.
-        $rows = [
-            [
-                trim( (string) ($profile['name'] ?? '') ) !== '',
-                'Business name',
-                'Prints on every quote and invoice.',
-                $business_url
-            ],
-            [
-                trim( (string) ($profile['logo'] ?? '') ) !== '',
-                'Business logo',
-                'Tops your quotes, invoices, and customer pages.',
-                $business_url
-            ],
-            [
-                trim( (string) ($profile['email'] ?? '') ) !== '',
-                'Business email',
-                'Where customer questions and notifications go.',
-                $business_url
-            ],
-            [
-                !function_exists( 'paintops_quote_terms' ) || trim( paintops_quote_terms() ) !== '',
-                'Quote Terms &amp; Conditions',
-                'Customers sign against these when accepting.',
-                $business_url
-            ],
-            [
-                !function_exists( 'paintops_maps_api_key' ) || trim( (string) paintops_maps_api_key() ) !== '',
-                'Google Maps key',
-                'Powers address autocomplete and job maps.',
-                $health_url
-            ],
-            [
-                !function_exists( 'paintops_site_is_secure' ) || paintops_site_is_secure(),
-                'HTTPS',
-                'Required for the phone app, offline mode, and online payments.',
-                $health_url
-            ]
-        ];
-        if ( function_exists( 'paintops_stripe_is_configured' ) ) {
-            $rows[] = [
-                paintops_stripe_is_configured(),
-                'Stripe keys',
-                'Enables online deposits and invoice payments.',
-                $stripe_url
-            ];
-        }
-        if ( function_exists( 'paintops_openai_is_configured' ) ) {
-            $rows[] = [
-                paintops_openai_is_configured(),
-                'OpenAI key',
-                'Enables the AI estimating and receipt tools.',
-                $openai_url
-            ];
-        }
-        echo '<div class="cs-financial-box">';
-        echo '<h3 style="margin-top:0;">Setup checklist</h3>';
-        foreach ( $rows as $r ) {
-            [
-                $done,
-                $label,
-                $hint,
-                $url
-            ] = $r;
-            $dot = ( $done ? '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#46b450;flex:none;margin-top:4px;" title="Done"></span>' : '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#d68000;flex:none;margin-top:4px;" title="Needs attention"></span>' );
-            echo '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--po-card-border,#eee);">';
-            echo wp_kses( $dot, paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo wp_kses( '<div style="flex:1;"><strong>' . $label . '</strong><br><span style="font-size:12px;color:var(--po-text-muted,#777);">' . esc_html( $hint ) . '</span></div>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<a href="' . esc_url( $url ) . '" style="font-size:13px;font-weight:600;white-space:nowrap;">' . (( $done ? 'Review' : 'Set up' )) . '</a>';
-            echo '</div>';
-        }
-        echo '<p style="margin:12px 0 0;font-size:12px;color:var(--po-text-muted,#777);">The full Setup Health board (app page, email sending, security detail) lives in <a href="' . esc_url( $settings_url ) . '">PaintClarity &gt; Settings</a>.</p>';
-        echo '</div>';
-    }
-
-    /**
-     * Setup Health board: one consolidated, status-driven panel at the top of
-     * the Settings page. Shows at a glance whether each core piece of the
-     * install is set up, and folds the actual control for each item inline so
-     * the owner fixes it in place. Replaces the old standalone App Page, Date
-     * & Time, Security (HTTPS), Google Maps, Job Notification, and Email
-     * Deliverability sections (Mike's call, to thin Settings into a single
-     * setup surface and shorten the page). Stripe and AI keep their own
-     * sections for now (heavier Pro-gated forms, deferred).
-     *
-     * Every folded control still POSTs with the SAME field name + nonce it
-     * always used, so the save handlers at the top of
-     * paintops_render_settings_page() are untouched: only the markup moved.
-     *
-     * Status per item: 'good' green, 'attention' amber (recommended, take a
-     * look), 'blocked' red (a real feature is off), 'optional' gray (fine to
-     * leave unset). The summary chip counts attention + blocked only. A
-     * 'blocked' item (or the email test result) opens its row automatically so
-     * the problem is visible without a click.
-     */
-    function paintops_render_setup_health_section(
-        int $page_id,
-        string $app_url,
-        string $last_error,
-        ?bool $test_email_result
-    ) : void {
-        list( $tz_label, $tz_named ) = paintops_timezone_label();
-        $secure = paintops_site_is_secure();
-        $maps_set = paintops_maps_api_key() !== '';
-        $notif_on = paintops_notifications_enabled();
-        $mail_ok = function_exists( 'paintops_mail_transport_configured' ) && paintops_mail_transport_configured();
-        // Per-item status.
-        $st_app = ( $last_error ? 'blocked' : 'good' );
-        $st_time = ( $tz_named ? 'good' : 'attention' );
-        $st_https = ( $secure ? 'good' : 'blocked' );
-        $st_offline = ( $secure ? 'good' : 'blocked' );
-        $st_maps = ( $maps_set ? 'good' : 'optional' );
-        // Updates: only a pending update counts as needing attention. Having
-        // automatic updates switched off while the site is current is a
-        // legitimate choice (a lot of hosts and agencies manage updates
-        // centrally), so it reads as optional rather than nagging every owner
-        // forever in the section's summary chip.
-        $po_pending_update = paintops_pending_update_version();
-        $po_auto_supported = paintops_auto_updates_supported();
-        $po_auto_enabled = $po_auto_supported && paintops_auto_updates_enabled();
-        $po_upd_blocked = paintops_updates_blocked_by_license();
-        if ( $po_upd_blocked || $po_pending_update !== '' ) {
-            $st_upd = 'attention';
-        } else {
-            $st_upd = ( $po_auto_enabled ? 'good' : 'optional' );
-        }
-        $st_notif = ( $notif_on ? 'good' : 'attention' );
-        $st_mail = ( $mail_ok ? 'good' : 'attention' );
-        $need = 0;
-        foreach ( [
-            $st_app,
-            $st_upd,
-            $st_time,
-            $st_https,
-            $st_offline,
-            $st_maps,
-            $st_notif,
-            $st_mail
-        ] as $s ) {
-            if ( $s === 'attention' || $s === 'blocked' ) {
-                $need++;
-            }
-        }
-        if ( $need === 0 ) {
-            $chip = '<span style="color:#1a7f37;font-weight:600;">All set</span>';
-        } else {
-            $has_blocked = $st_app === 'blocked' || $st_https === 'blocked' || $st_offline === 'blocked';
-            $chip_color = ( $has_blocked ? '#a94442' : '#8a5a00' );
-            $chip = '<span style="color:' . $chip_color . ';font-weight:600;">' . esc_html( (string) $need ) . ' need' . (( $need === 1 ? 's' : '' )) . ' attention</span>';
-        }
-        $glyph = static function ( string $status ) : string {
-            switch ( $status ) {
-                case 'good':
-                    return '&#10003;';
-                case 'attention':
-                    return '!';
-                case 'blocked':
-                    return '&times;';
-                default:
-                    return '-';
-            }
-        };
-        paintops_enqueue_style( 'settings-health' );
-        echo wp_kses( '<details class="paintops-settings-section" open><summary>Setup Health' . paintops_settings_summary_right( $chip ) . '</summary><div class="paintops-settings-body">', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="po-health-intro">A quick status check of your PaintClarity setup. Open any item to fix it right here.</p>';
-        // Opens one status row. Force-open a blocked item (or an item flagged by
-        // the caller) so a real problem is visible without a click. The status
-        // text sits to the right of the name, then the shared entry caret.
-        $open_entry = static function (
-            string $status,
-            string $name,
-            string $stat_text,
-            bool $force_open = false
-        ) use($glyph) {
-            $open = ( $status === 'blocked' || $force_open ? ' open' : '' );
-            echo wp_kses( '<details class="paintops-settings-entry"' . esc_attr( $open ) . '><summary>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo wp_kses( '<span class="po-health-dot ' . esc_attr( $status ) . '">' . $glyph( $status ) . '</span> ', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo esc_html( $name );
-            echo '<span class="po-health-stat">' . esc_html( $stat_text ) . '</span>';
-            echo '</summary><div class="paintops-settings-entry-body">';
-        };
-        $close_entry = static function () {
-            echo '</div></details>';
-        };
-        // --- App Page ---
-        $open_entry( $st_app, 'App Page', ( $last_error ? 'Error, see below' : 'Page ID ' . $page_id ) );
-        echo '<table class="form-table" role="presentation">';
-        echo wp_kses( '<tr><th scope="row">Address</th><td><a href="' . esc_url( $app_url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $app_url ) . '</a>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<p class="description">Created automatically on activation; holds the <code>[paintops_app]</code> shortcode.</p></td></tr>';
-        echo '<tr><th scope="row">Page ID</th><td>' . esc_html( (string) $page_id ) . '</td></tr>';
-        if ( $last_error ) {
-            echo '<tr><th scope="row">Last Page Error</th><td><code>' . esc_html( (string) $last_error ) . '</code></td></tr>';
-        }
-        echo '</table>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_recreate_page_action' );
-        echo '<p><button type="submit" name="paintops_recreate_page" value="1" class="button">Check / Recreate App Page</button></p>';
-        echo '</form>';
-        $close_entry();
-        // --- Updates ---
-        // Placed high on purpose. The owner works on the front-end app page and
-        // may never open wp-admin > Plugins, so this and the in-app banner are
-        // the only two places PaintClarity ever tells them a version is waiting.
-        if ( $po_upd_blocked ) {
-            $upd_stat = 'Not receiving updates';
-        } elseif ( $po_pending_update !== '' ) {
-            $upd_stat = $po_pending_update . ' available';
-        } elseif ( !$po_auto_supported ) {
-            $upd_stat = 'Managed by your host';
-        } else {
-            $upd_stat = ( $po_auto_enabled ? 'Automatic' : 'Manual' );
-        }
-        $open_entry(
-            $st_upd,
-            'Updates',
-            $upd_stat,
-            $po_upd_blocked || $po_pending_update !== ''
-        );
-        echo '<p class="description">This is <strong>PaintClarity ' . esc_html( paintops_edition_label() ) . '</strong> on version <strong>' . esc_html( PAINTOPS_VERSION ) . '</strong>. Updates carry fixes, new features, and WordPress compatibility work.</p>';
-        if ( $po_upd_blocked ) {
-            echo '<div class="paintops-settings-info" style="border-left-color:#a94442;background:#fdecea;color:#8a1f1a;">';
-            echo '<strong>This site is not receiving updates.</strong> It is running PaintClarity Pro without an active license. ';
-            echo 'Pro sites are updated through your PaintClarity account rather than through WordPress.org, and that only happens while a license is active, so this copy will stay on version ' . esc_html( PAINTOPS_VERSION ) . ' until something changes.';
-            echo '</div>';
-            echo '<p>Two ways to fix it, whichever suits this site:</p>';
-            echo '<ul style="margin:0 0 12px 18px;list-style:disc;">';
-            echo wp_kses( '<li style="margin:4px 0;"><strong><a href="' . esc_url( paintops_license_activation_url() ) . '">Activate a license</a></strong> if you already have a key. That opens the license box on the Plugins screen, which is the only place WordPress lets a key be entered: the Upgrade screen is a checkout and has no key field. Updates resume straight away.</li>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<li style="margin:4px 0;"><strong>Switch to the free version</strong> from WordPress.org, if this site does not need the Pro features. Your jobs, quotes, customers and photos are not touched by the switch: they live in your database and media library, not in the plugin folder, and PaintClarity has no uninstall routine that removes them.</li>';
-            echo '</ul>';
-            // The plugin search screen is a dead end here and people get stuck on
-            // it: the free and Pro builds share the folder paintops/ and the
-            // wordpress.org slug on purpose (that shared identity is what lets a
-            // site move between channels without reinstalling), so Add Plugin
-            // matches by slug, reports "Installed" and offers no button. The
-            // upload route is the one that works. WordPress 6.9 allows the
-            // overwrite whether the uploaded zip is newer, older or the SAME
-            // version, it only blocks on a PHP or WordPress requirement mismatch,
-            // and both builds carry identical requirements. Verified in core:
-            // wp-admin/includes/class-plugin-installer-skin.php.
-            echo '<div class="paintops-settings-info" style="border-left-color:#3a6a94;background:#f3f9fd;color:#1f4f66;">';
-            echo '<strong>How to switch.</strong> The plugin search screen will show PaintClarity as <em>Installed</em> with no button. That is expected: the free and Pro builds share one plugin folder, so WordPress already sees it there. Use the upload route instead.';
-            echo '</div>';
-            echo '<ol style="margin:0 0 12px 18px;list-style:decimal;">';
-            echo wp_kses( '<li style="margin:4px 0;">Download the zip from <a href="https://wordpress.org/plugins/paintops/" target="_blank" rel="noopener noreferrer">wordpress.org/plugins/paintops</a>.</li>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-            echo '<li style="margin:4px 0;">Go to <strong>Plugins &rarr; Add Plugin</strong>, click <strong>Upload Plugin</strong> at the top, choose that zip, and click <strong>Install Now</strong>.</li>';
-            echo '<li style="margin:4px 0;">WordPress shows the installed copy beside the uploaded one. Click <strong>Replace current with uploaded</strong>.</li>';
-            echo '</ol>';
-            echo '<p class="description" style="margin:0 0 12px;">Do not delete PaintClarity first. Deleting and reinstalling also keeps your data, but between the two steps your app page shows unprocessed shortcode text to anyone who visits it.</p>';
-        } elseif ( $po_pending_update !== '' ) {
-            echo '<div class="paintops-settings-info" style="border-left-color:#d68000;background:#fff8ec;color:#8a5a00;">';
-            echo '<strong>Version ' . esc_html( $po_pending_update ) . ' is waiting to install.</strong> Updating takes a few seconds and does not touch your jobs, quotes, customers, or photos.';
-            echo '</div>';
-            echo wp_kses( '<p><a class="button button-primary" href="' . esc_url( paintops_update_now_url() ) . '">Update to ' . esc_html( $po_pending_update ) . ' now</a></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        } else {
-            echo '<div class="notice notice-success inline"><p>This site is running the newest version PaintClarity knows about.</p></div>';
-        }
-        if ( $po_upd_blocked ) {
-            // The automatic-updates switch is deliberately not offered here. It
-            // writes WordPress's list, and WordPress is not the update source for
-            // a Pro site, so turning it on would look like a fix and change
-            // nothing. Sort the license or the build first.
-            echo '';
-        } elseif ( !$po_auto_supported ) {
-            echo '<p class="description">Automatic updates are switched off for this whole site, usually by the host or by a setting in <code>wp-config.php</code>. Ask your host if you want them on. Until then, check back here now and then, or watch for the banner in the app.</p>';
-        } else {
-            echo '<form method="post">';
-            paintops_nonce_field( 'paintops_save_auto_updates_action' );
-            echo '<p><label><input type="checkbox" name="paintops_auto_updates" value="1"' . checked( $po_auto_enabled, true, false ) . '> Install PaintClarity updates automatically</label></p>';
-            echo '<p class="description">Recommended. WordPress installs each new version on its own, in the background, so the office never has to remember to. This is the same switch as the Auto-updates column on the Plugins screen, so turning it on here turns it on there too.</p>';
-            echo '<p><button type="submit" name="paintops_save_auto_updates" value="1" class="button button-primary">Save</button></p>';
-            echo '</form>';
-        }
-        $close_entry();
-        // --- Date & Time (timezone) ---
-        $open_entry( $st_time, 'Date & Time', $tz_label );
-        echo '<p class="description">PaintClarity shows every date and time (schedules, the calendar, check-in / check-out, and quote dates) in your site\'s timezone.</p>';
-        echo '<table class="form-table" role="presentation">';
-        echo '<tr><th scope="row">Current time</th><td><strong>' . esc_html( wp_date( 'l, F j, Y g:i a' ) ) . '</strong></td></tr>';
-        echo '<tr><th scope="row">Timezone</th><td>' . esc_html( $tz_label ) . '</td></tr>';
-        echo '</table>';
-        if ( !$tz_named ) {
-            echo '<div class="paintops-settings-info" style="border-left-color:#d68000;background:#fff8ec;color:#8a5a00;">';
-            echo '<strong>Heads up:</strong> your timezone is a fixed UTC offset, which does not adjust for daylight saving, so times can be an hour off for part of the year. For accurate local time year-round, pick your city (for example New York, Chicago, Denver, or Los Angeles) instead of an offset.';
-            echo '</div>';
-        }
-        echo '<p>If the time above looks wrong, set it under <a href="' . esc_url( admin_url( 'options-general.php#timezone_string' ) ) . '">Settings &rarr; General &rarr; Timezone</a>: choose your city, then Save Changes. This adjusts times everywhere in WordPress, not just PaintClarity.</p>';
-        $close_entry();
-        // --- Security (HTTPS) ---
-        $open_entry( $st_https, 'Security (HTTPS)', ( $secure ? 'Secure' : 'Not secure' ) );
-        if ( $secure ) {
-            echo '<p>Your site is served over <strong>HTTPS</strong>. Nothing to do: everything in PaintClarity works, and customer, login, and payment data is encrypted in transit.</p>';
-        } else {
-            echo '<div class="paintops-settings-info" style="border-left-color:#a94442;background:#fdecea;color:#8a1f1a;">';
-            echo '<strong>Your site is not being served over HTTPS.</strong> PaintClarity still runs, but the following will not work until the site is on HTTPS:';
-            echo '<ul style="margin:8px 0 0 18px;list-style:disc;">';
-            foreach ( paintops_https_impacted_features() as $item ) {
-                echo '<li style="margin:4px 0;">' . esc_html( $item ) . '</li>';
-            }
-            echo '</ul></div>';
-            echo '<p>Most hosts offer free SSL (Let\'s Encrypt) with a one-click toggle in your hosting panel, or a plugin such as Really Simple SSL can handle it. If your site actually is on HTTPS and this warning is wrong (some reverse-proxy setups can confuse the check), it\'s safe to ignore.</p>';
-        }
-        $close_entry();
-        // --- Offline app (PWA) ---
-        $open_entry( $st_offline, 'Offline app', ( $secure ? 'Ready' : 'Needs HTTPS' ) );
-        if ( $secure ) {
-            echo '<p>The offline app is <strong>ready</strong>. Crews can install PaintClarity to their phone home screen and keep reading jobs (and using the offline time clock) with no signal; queued check-ins sync when they reconnect.</p>';
-        } else {
-            echo '<p>The offline app and home-screen install need <strong>HTTPS</strong> to run, browsers only register the service worker on a secure site. Fix the Security item above and this turns on automatically.</p>';
-        }
-        $close_entry();
-        // --- Google Maps key ---
-        $open_entry( $st_maps, 'Google Maps key', ( $maps_set ? 'Configured' : 'Optional, not set' ) );
-        echo '<p class="description">Powers address autocomplete, embedded maps, and geocoding. Directions work without it. <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" rel="noopener noreferrer">Get / manage a key</a> and restrict it to your site\'s domain.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_maps_key_action' );
-        echo '<table class="form-table" role="presentation"><tr><th scope="row"><label for="paintops_maps_api_key">API Key</label></th><td>';
-        echo '<input type="text" id="paintops_maps_api_key" name="paintops_maps_api_key" class="regular-text" value="' . esc_attr( paintops_maps_api_key() ) . '">';
-        echo '</td></tr></table>';
-        echo '<p><button type="submit" name="paintops_save_maps_key" value="1" class="button button-primary">Save Key</button></p>';
-        echo '</form>';
-        $close_entry();
-        // --- Job notifications ---
-        $open_entry( $st_notif, 'Job notifications', ( $notif_on ? 'On' : 'Off' ) );
-        echo '<p class="description">Sends each assigned Painter/Helper a "job starts tomorrow" reminder email the day before, with the job address, customer, and time.</p>';
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_save_notifications_enabled_action' );
-        echo '<p><label><input type="checkbox" name="notifications_enabled" value="1"' . checked( $notif_on, true, false ) . '> Send job reminder notifications</label></p>';
-        echo '<p><button type="submit" name="paintops_save_notifications_enabled" value="1" class="button button-primary">Save</button></p>';
-        echo '</form>';
-        $notif_url = esc_url( add_query_arg( [
-            'sendNotif' => 1,
-            'token'     => paintops_notif_token(),
-        ], home_url( '/' ) ) );
-        echo '<p class="description">Notifications also run once a day via WP-Cron (when the setting above is on). On a low-traffic site WP-Cron can be unreliable, so you can optionally point an external uptime/cron service at this URL as a backup trigger. Keep it private: anyone with this exact URL (including the token) can trigger it.</p>';
-        echo wp_kses( '<p><code>' . esc_html( $notif_url ) . '</code></p>', paintops_kses_allowed_html(), paintops_kses_protocols() );
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_regen_token_action' );
-        echo '<p><button type="submit" name="paintops_regen_token" value="1" class="button" onclick="return confirm(\'This invalidates the current URL. Continue?\');">Regenerate Token</button></p>';
-        echo '</form>';
-        $close_entry();
-        // --- Email deliverability ---
-        $open_entry(
-            $st_mail,
-            'Email deliverability',
-            ( $mail_ok ? 'SMTP active' : 'No SMTP detected' ),
-            $test_email_result !== null
-        );
-        echo '<p class="description">PaintClarity emails quotes, deposit confirmations, and job reminders through WordPress\'s standard mail system. By default (with no SMTP plugin installed), WordPress sends mail through your web host using PHP\'s built-in <code>mail()</code> function, which most inboxes (Gmail, Outlook, Yahoo, etc.) are increasingly likely to reject or send straight to spam because it isn\'t authenticated. A missed quote or deposit email is a missed job.</p>';
-        if ( $mail_ok ) {
-            echo '<div class="notice notice-success inline"><p>An SMTP plugin (or other mail customization) appears to be active on this site. This is the recommended setup.</p></div>';
-        } else {
-            echo '<div class="notice notice-warning inline"><p><strong>No SMTP plugin detected.</strong> We recommend installing a free one and connecting it to your email provider (Gmail, Outlook, your hosting email, etc.) so quotes and notifications reliably reach customers\' inboxes instead of their spam folder. Two solid free options: <a href="https://wordpress.org/plugins/wp-mail-smtp/" target="_blank" rel="noopener noreferrer">WP Mail SMTP</a> or <a href="https://wordpress.org/plugins/post-smtp/" target="_blank" rel="noopener noreferrer">Post SMTP</a>.</p></div>';
-        }
-        if ( $test_email_result !== null ) {
-            if ( $test_email_result ) {
-                echo '<div class="notice notice-success inline"><p>Test email sent, check the inbox for your Company Profile email (or the site admin email if none is set). Delivery being accepted here doesn\'t guarantee it landed in the inbox rather than spam, so check both.</p></div>';
-            } else {
-                echo '<div class="notice notice-error inline"><p>wp_mail() reported failure sending the test email. This usually means your host\'s mail() function is disabled or an SMTP plugin is misconfigured, check your SMTP plugin\'s logs if you have one installed.</p></div>';
-            }
-        }
-        echo '<form method="post">';
-        paintops_nonce_field( 'paintops_send_test_email_action' );
-        echo '<p><button type="submit" name="paintops_send_test_email" value="1" class="button">Send Test Email</button></p>';
-        echo '</form>';
-        $close_entry();
-        echo '</div></details>';
-    }
-
+    // Setup banner, Help Center and Setup Health board: moved to includes/setup-health.php in the 1.2.083 second
+    // slimming pass (2026-10-20); loaded near the top of this file after schema.php.
     /**
      * Add a simple PaintClarity WP admin menu.
      */
@@ -6944,7 +7076,7 @@ if ( function_exists( 'paintops_fs' ) ) {
         $dashboard_hook = add_menu_page(
             'PaintClarity',
             'PaintClarity',
-            'edit_posts',
+            'manage_options',
             'paintops',
             'paintops_render_admin_page',
             'dashicons-admin-tools',
@@ -6961,7 +7093,7 @@ if ( function_exists( 'paintops_fs' ) ) {
             'paintops',
             'Dashboard',
             'Dashboard',
-            'edit_posts',
+            'manage_options',
             'paintops',
             'paintops_render_admin_page'
         );
@@ -7131,8 +7263,30 @@ if ( function_exists( 'paintops_fs' ) ) {
         $biz = ( trim( (string) ($company['name'] ?? '') ) !== '' ? (string) $company['name'] : get_bloginfo( 'name' ) );
         $nickname = (string) get_user_meta( $user->ID, 'paintops_worker_nickname', true );
         $first = ( $nickname !== '' ? $nickname : (( trim( (string) $user->first_name ) !== '' ? $user->first_name : $user->display_name )) );
-        $subject = $biz . ': your PaintClarity app login';
-        $body = "Hi {$first},\n\n" . "You're set up on {$biz}'s PaintClarity app, where you'll see your job schedule and log photos, hours, and receipts.\n\n" . "1) Set your password (this link works once and expires in 24 hours):\n{$set_url}\n\n" . "2) That drops you into the app. Bookmark it:\n{$app_url}\n\n" . "3) On your phone, use \"Add to Home Screen\" so it opens like a regular app and works on job sites with weak signal.\n\n" . "Your username: {$user->user_login}\n\n" . $biz;
+        // IN THE PAINTER'S LANGUAGE (1.2.083): the invite and its text-message
+        // copy are built in the language set for this person on the
+        // Painters/Helpers page (paintops_with_user_locale()); with none set,
+        // the exact English text as before.
+        $built = paintops_with_user_locale( (int) $user->ID, function () use(
+            $biz,
+            $first,
+            $set_url,
+            $app_url,
+            $user
+        ) {
+            /* translators: %s: the business name */
+            $subject = sprintf( __( '%s: your PaintClarity app login', 'paintops' ), $biz );
+            $body = sprintf( __( 'Hi %s,', 'paintops' ), $first ) . "\n\n" . sprintf( __( 'You\'re set up on %s\'s PaintClarity app, where you\'ll see your job schedule and log photos, hours, and receipts.', 'paintops' ), $biz ) . "\n\n" . __( '1) Set your password (this link works once and expires in 24 hours):', 'paintops' ) . "\n{$set_url}\n\n" . __( '2) That drops you into the app. Bookmark it:', 'paintops' ) . "\n{$app_url}\n\n" . __( '3) On your phone, use "Add to Home Screen" so it opens like a regular app and works on job sites with weak signal.', 'paintops' ) . "\n\n" . sprintf( __( 'Your username: %s', 'paintops' ), $user->user_login ) . "\n\n" . $biz;
+            /* translators: 1: the business name, 2: the set-password link, 3: the app link */
+            $sms = sprintf(
+                __( 'You\'re set up on %1$s\'s PaintClarity app. Set your password (works once, expires in 24h): %2$s Then open %3$s and use Add to Home Screen.', 'paintops' ),
+                $biz,
+                $set_url,
+                $app_url
+            );
+            return [$subject, $body, $sms];
+        } );
+        [$subject, $body, $sms] = $built;
         $sent = wp_mail(
             $user->user_email,
             $subject,
@@ -7142,7 +7296,6 @@ if ( function_exists( 'paintops_fs' ) ) {
         if ( !$sent ) {
             return new WP_Error('paintops_invite_mail', 'The invite email could not be sent. Check your site\'s email settings.');
         }
-        $sms = "You're set up on {$biz}'s PaintClarity app. Set your password (works once, expires in 24h): {$set_url} Then open {$app_url} and use Add to Home Screen.";
         return [
             'set_url' => $set_url,
             'app_url' => $app_url,
@@ -7185,9 +7338,38 @@ if ( function_exists( 'paintops_fs' ) ) {
     add_action( 'admin_menu', 'paintops_register_admin_menu' );
     register_activation_hook( __FILE__, 'paintops_install' );
     register_deactivation_hook( __FILE__, 'paintops_deactivate' );
+    /**
+     * Runs the install / upgrade when the saved version is behind (upgrade
+     * audit F1, 1.2.095). Only one page load at a time does it: the first to
+     * claim paintops_upgrade_lock runs paintops_install(), and any load that
+     * loses the race skips the upgrade and carries on serving the page, so
+     * several loads at once can no longer each move the same stamps or add
+     * the same starter Resources. The lock is released at the end, also
+     * when the load is cut off (shutdown function); one left by a process
+     * killed outright clears itself after 10 minutes. The version is still
+     * saved last, inside paintops_install().
+     */
     function paintops_maybe_install_or_upgrade() : void {
-        if ( get_option( 'paintops_db_version' ) !== PAINTOPS_VERSION ) {
-            paintops_install();
+        if ( get_option( 'paintops_db_version' ) === PAINTOPS_VERSION ) {
+            return;
+        }
+        $token = paintops_upgrade_lock_claim();
+        if ( $token === '' ) {
+            return;
+        }
+        // A load cut off part way (time limit, exit) skips the finally below
+        // but still runs shutdown functions, so the next load can resume at
+        // once instead of waiting out the 10 minutes.
+        register_shutdown_function( 'paintops_upgrade_lock_release', $token );
+        try {
+            // Another load may have finished the upgrade after this one read its options.
+            global $wpdb;
+            $saved = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, 'paintops_db_version' ) );
+            if ( $saved !== PAINTOPS_VERSION ) {
+                paintops_install();
+            }
+        } finally {
+            paintops_upgrade_lock_release( $token );
         }
     }
 
@@ -7213,6 +7395,11 @@ if ( function_exists( 'paintops_fs' ) ) {
         // handlers call, plus the data export/erase plumbing. A FREE
         // feature in every build, never behind the Pro gate.
         require_once PAINTOPS_PLUGIN_DIR . 'includes/privacy.php';
+        // Languages (1.2.083): the registry, the per-painter switch and the
+        // text domain. Loads early so every file after it can wrap strings.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/languages.php';
+        // Larger text per person and the screen leads' switch (ease-of-use pass, 1.2.084).
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/text-size.php';
         // The three big wp-admin settings screens. They live outside the main
         // file to keep it under the size at which Freemius's deployment fails to
         // emit it; see the docblock in that file before moving anything back.
@@ -7243,26 +7430,19 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/private-files.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/receipt-evidence.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/receipt-storage.php';
+        // Job photos in the same private folder, their own route and the
+        // thumbnail beside each one (1.2.081). After receipt-storage.php,
+        // whose migration batch and delete helper call into it.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/photo-storage.php';
+        // Review ask card at the foot of Checkup (free, administrators only).
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/checkup-review.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/expense-duplicates.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/dashboard-alerts.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/quote-stats-widget.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customer-payments.php';
-        // Quote request form and Leads. NOT wrapped in is__premium_only()
-        // anywhere inside, and loaded in BOTH builds on purpose: the block is
-        // physically stripped from the free zip, and a free site whose owner
-        // has pasted [paintops_quote_form] onto their live contact page must
-        // not show their visitors the raw shortcode text. The file gates
-        // itself on paintops_is_pro() instead.
-        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-capture.php';
-        // The public form. Loads AFTER lead-capture.php, which owns the
-        // settings and the record layer it calls into.
-        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-form.php';
-        // The Leads screens. Loads AFTER job-rows.php, whose row components
-        // and header strip they reuse, and after the two files above that own
-        // the record and the form.
-        require_once PAINTOPS_PLUGIN_DIR . 'includes/leads-screen.php';
-        // Lead to Request. Loads after the screens it adds an action to.
-        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-convert.php';
+        // Free retains privacy/cleanup and an inert shortcode, not premium intake or UI.
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-privacy.php';
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/lead-fallback.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/customers.php';
         // Customer import. FREE, and deliberately NOT inside any
         // is__premium_only() block, so it survives the Freemius strip into the
@@ -7278,11 +7458,17 @@ if ( function_exists( 'paintops_fs' ) ) {
         require_once PAINTOPS_PLUGIN_DIR . 'includes/import-requests.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/import-screen.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/import-requests-screen.php';
+        // Old records saved as Quote: a read-only list plus a one-record change back (FREE, every build).
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/old-doc-types.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/calendar-feed.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-paint-colors.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-communications.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-hours.php';
         // free hours log (1.2.064)
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/job-payments.php';
+        // free payment log (1.2.067)
+        require_once PAINTOPS_PLUGIN_DIR . 'includes/app-scripts.php';
+        // other plugins' assets off the app page (1.2.067)
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-photos.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/job-invoices.php';
         require_once PAINTOPS_PLUGIN_DIR . 'includes/app-themes.php';

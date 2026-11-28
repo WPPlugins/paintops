@@ -54,9 +54,14 @@ function paintops_private_allowed_types(): array {
     ];
 }
 
-/** The types safe to show in the browser rather than hand over as a download. */
+/**
+ * The types safe to show in the browser rather than hand over as a
+ * download. HEIC is included (1.2.081): a browser that can show it does,
+ * one that cannot shows nothing, and until now tapping a HEIC job photo
+ * opened it in Safari rather than downloading it.
+ */
 function paintops_private_inline_types(): array {
-    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf'];
+    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf'];
 }
 
 /**
@@ -186,6 +191,15 @@ function paintops_table_exists(string $table): bool {
  * misconfigured server, might still execute.
  */
 function paintops_private_store_upload(array $file) {
+    if (in_array((int) ($file['error'] ?? UPLOAD_ERR_OK), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+        // Over the site's PHP limit: name the limit instead of "did not
+        // finish" (bad-day audit 2026-10-26).
+        return new WP_Error('paintops_private_upload', sprintf(
+            /* translators: %s: the site's upload limit, e.g. "2 MB" */
+            __('That file is too big for this site (the limit is %s). A photo taken with the phone camera is usually fine; a scan or a PDF may need to be smaller.', 'paintops'),
+            size_format(wp_max_upload_size())
+        ));
+    }
     if (!isset($file['error']) || (int) $file['error'] !== UPLOAD_ERR_OK) {
         return new WP_Error('paintops_private_upload', 'That file did not finish uploading. Please try again.');
     }
@@ -258,10 +272,11 @@ function paintops_private_store_upload(array $file) {
  * on is_uploaded_file(), which is the right check there and impossible
  * here. Two callers legitimately have a real file and no upload:
  *
- *   1. the job photo handler, which runs wp_handle_upload() first (it
- *      reads EXIF and resizes the file in place before storing it), so
- *      by the time it decides where the file belongs it has been moved
- *      out of the temp directory already;
+ *   1. the job photo and receipt handler, which runs wp_handle_upload()
+ *      first (it reads EXIF and resizes the file in place before storing
+ *      it), so by the time it decides where the file belongs it has been
+ *      moved out of the temp directory already; the AI Visualizer's
+ *      "keep this render" does the same with its own file;
  *   2. the migration, which is moving files that have been sitting in
  *      the media library for months.
  *

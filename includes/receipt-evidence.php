@@ -86,8 +86,8 @@ function paintops_expense_scopes(): array {
             'desc_col'   => 'description',
             // WHO ENTERED THE ROW. Used to decide what a viewer without
             // financial visibility may be told about it: their own
-            // receipts, and nothing else. See
-            // paintops_expense_scope_owner_clause().
+            // receipts, and nothing else. Read by
+            // paintops_evidence_parent().
             'owner_col'  => 'created_by',
             'label'      => 'job receipt',
             'label_plural' => 'job receipts',
@@ -419,7 +419,12 @@ function paintops_evidence_handle_post(): string {
     // overnight is the common case, and a notice the person can act on is a
     // better answer than a dead end. Nothing is written either way.
     if (!wp_verify_nonce(sanitize_text_field(wp_unslash((string) ($_POST['_wpnonce'] ?? ''))), 'paintops_evidence_' . $scope . '_' . $eid)) {
-        $done = '<div class="paintops-notice is-error">That request expired. Reload the page and try again.</div>';
+        $done = '<div class="paintops-notice is-error">' . esc_html__('That request expired. Reload the page and try again.', 'paintops') . '</div>';
+        return $done;
+    }
+    // A resent upload form (Back then "Resend") added the file again (2026-10-26).
+    if (function_exists('paintops_once_check') && !paintops_once_check()) {
+        $done = '<div class="paintops-notice">' . esc_html__('That was already saved once, so it was not added again.', 'paintops') . '</div>';
         return $done;
     }
 
@@ -429,13 +434,13 @@ function paintops_evidence_handle_post(): string {
     // role sees the documents and no buttons; this is the check that
     // matters if someone posts the form anyway.
     if (!paintops_evidence_can_edit($scope, $eid, $parentJob)) {
-        $done = '<div class="paintops-notice is-error">You do not have permission to change the documents on this receipt.</div>';
+        $done = '<div class="paintops-notice is-error">' . esc_html__('You do not have permission to change the documents on this receipt.', 'paintops') . '</div>';
         return $done;
     }
 
     global $wpdb;
     if (!paintops_evidence_table_ready()) {
-        $done = '<div class="paintops-notice is-error">PaintClarity has not finished setting up supporting documents on this site yet. Open the WordPress admin once to complete the update, then try again.</div>';
+        $done = '<div class="paintops-notice is-error">' . esc_html__('PaintClarity has not finished setting up supporting documents on this site yet. Open the WordPress admin once to complete the update, then try again.', 'paintops') . '</div>';
         return $done;
     }
     $t = paintops_table('expense_files');
@@ -444,7 +449,7 @@ function paintops_evidence_handle_post(): string {
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the FILES entry is sanitized field by field by paintops_sanitize_upload() and then type-checked in paintops_private_store_upload()
         $file = function_exists('paintops_sanitize_upload') ? paintops_sanitize_upload($_FILES['evidence_file'] ?? null) : null;
         if (!$file || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            $done = '<div class="paintops-notice is-error">Pick a file to add first.</div>';
+            $done = '<div class="paintops-notice is-error">' . esc_html__('Pick a file to add first.', 'paintops') . '</div>';
             return $done;
         }
         $stored = paintops_private_store_upload($file);
@@ -474,12 +479,12 @@ function paintops_evidence_handle_post(): string {
             if (function_exists('paintops_report_db_error')) {
                 paintops_report_db_error('supporting document add');
             }
-            $done = '<div class="paintops-notice is-error">That document could not be saved, so nothing was kept. Please try again.</div>';
+            $done = '<div class="paintops-notice is-error">' . esc_html__('That document could not be saved, so nothing was kept. Please try again.', 'paintops') . '</div>';
             return $done;
         }
 
         paintops_evidence_memo('', null, true);
-        $done = '<div class="paintops-notice is-success">Supporting document added.</div>';
+        $done = '<div class="paintops-notice is-success">' . esc_html__('Supporting document added.', 'paintops') . '</div>';
         return $done;
     }
 
@@ -507,7 +512,7 @@ function paintops_evidence_handle_post(): string {
         // delete here is permanent, so whoever did not upload it does
         // not get to remove it unless they are the office.
         if (!paintops_evidence_can_remove($scope, $eid, (int) $row->uploaded_by, $parentJob)) {
-            $done = '<div class="paintops-notice is-error">You can only remove a document you uploaded yourself.</div>';
+            $done = '<div class="paintops-notice is-error">' . esc_html__('You can only remove a document you uploaded yourself.', 'paintops') . '</div>';
             return $done;
         }
 
@@ -516,7 +521,7 @@ function paintops_evidence_handle_post(): string {
             if (function_exists('paintops_report_db_error')) {
                 paintops_report_db_error('supporting document remove');
             }
-            $done = '<div class="paintops-notice is-error">That document could not be removed, please try again.</div>';
+            $done = '<div class="paintops-notice is-error">' . esc_html__('That document could not be removed, please try again.', 'paintops') . '</div>';
             return $done;
         }
 
@@ -526,7 +531,7 @@ function paintops_evidence_handle_post(): string {
         // which reads to everyone as a document that will not open.
         paintops_private_delete_file((string) $row->stored_file);
         paintops_evidence_memo('', null, true);
-        $done = '<div class="paintops-notice is-success">Supporting document removed.</div>';
+        $done = '<div class="paintops-notice is-success">' . esc_html__('Supporting document removed.', 'paintops') . '</div>';
         return $done;
     }
 
@@ -775,13 +780,13 @@ function paintops_evidence_panel(string $scope, int $expense_id, int $parent_job
     $formId = 'po-ev-add-' . $scope . '-' . $expense_id;
 
     $html  = '<div class="po-ev">';
-    $html .= '<div class="po-ev-head">Supporting documents</div>';
-    $html .= '<p class="po-ev-lead">Extra proof that goes with this receipt: the itemized order page for a reference-number receipt, a statement line, a warranty. Screenshots and PDFs both work.</p>';
+    $html .= '<div class="po-ev-head">' . esc_html__('Supporting documents', 'paintops') . '</div>';
+    $html .= '<p class="po-ev-lead">' . esc_html__('Extra proof that goes with this receipt: the itemized order page for a reference-number receipt, a statement line, a warranty. Screenshots and PDFs both work.', 'paintops') . '</p>';
 
     if (!empty($docs)) {
         $html .= '<ul class="po-ev-list">';
         foreach ($docs as $doc) {
-            $name  = (string) ($doc->label !== null && $doc->label !== '' ? $doc->label : ($doc->original_name ?: 'Document'));
+            $name  = (string) ($doc->label !== null && $doc->label !== '' ? $doc->label : ($doc->original_name ?: __('Document', 'paintops')));
             $view  = paintops_evidence_url((int) $doc->id, false);
             $down  = paintops_evidence_url((int) $doc->id, true);
             $html .= '<li class="po-ev-item">';
@@ -792,7 +797,7 @@ function paintops_evidence_panel(string $scope, int $expense_id, int $parent_job
                 $html .= '<span class="po-ev-file">' . esc_html((string) $doc->original_name) . '</span>';
             }
             $html .= '<span class="po-ev-acts">';
-            $html .= '<a href="' . esc_url($down) . '">Download</a>';
+            $html .= '<a href="' . esc_url($down) . '">' . esc_html__('Download', 'paintops') . '</a>';
             // REMOVE IS PER DOCUMENT, NOT PER EXPENSE. A painter may add
             // to their own receipt and remove what they added, and never
             // what the office attached. Same rule the receipt photos on
@@ -806,7 +811,7 @@ function paintops_evidence_panel(string $scope, int $expense_id, int $parent_job
                 $html .= '<input type="hidden" name="evidence_expense_id" value="' . esc_attr((string) $expense_id) . '">';
                 $html .= '<input type="hidden" name="evidence_doc_id" value="' . esc_attr((string) (int) $doc->id) . '">';
                 $html .= '</form>';
-                $html .= '<button type="submit" form="' . esc_attr($rmId) . '" class="po-ev-remove" onclick="return confirm(\'Remove this supporting document? The file is deleted.\');">Remove</button>';
+                $html .= '<button type="submit" form="' . esc_attr($rmId) . '" class="po-ev-remove" onclick="return confirm(\'' . esc_js(__('Remove this supporting document? The file is deleted.', 'paintops')) . '\');">' . esc_html__('Remove', 'paintops') . '</button>';
             }
             $html .= '</span>';
             $html .= '</li>';
@@ -817,12 +822,13 @@ function paintops_evidence_panel(string $scope, int $expense_id, int $parent_job
     if ($canAdd) {
         $html .= '<form method="post" id="' . esc_attr($formId) . '" class="po-ev-add" enctype="multipart/form-data">';
         $html .= paintops_nonce_field('paintops_evidence_' . $scope . '_' . $expense_id, '_wpnonce', true, false);
+        $html .= function_exists('paintops_once_field') ? paintops_once_field() : ''; // one render, one upload (2026-10-26)
         $html .= '<input type="hidden" name="paintops_evidence_action" value="add">';
         $html .= '<input type="hidden" name="evidence_scope" value="' . esc_attr($scope) . '">';
         $html .= '<input type="hidden" name="evidence_expense_id" value="' . esc_attr((string) $expense_id) . '">';
-        $html .= '<label class="po-ev-label">What it shows (optional)<input type="text" name="evidence_label" maxlength="150" placeholder="i.e. Itemized order detail"></label>';
-        $html .= '<label class="po-ev-label">File<input type="file" name="evidence_file" accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.pdf,image/*,application/pdf"></label>';
-        $html .= '<button type="submit" class="po-ev-btn">Add document</button>';
+        $html .= '<label class="po-ev-label">' . esc_html__('What it shows (optional)', 'paintops') . '<input type="text" name="evidence_label" maxlength="150" placeholder="' . esc_attr__('i.e. Itemized order detail', 'paintops') . '"></label>';
+        $html .= '<label class="po-ev-label">' . esc_html__('File', 'paintops') . '<input type="file" name="evidence_file" accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.pdf,image/*,application/pdf"></label>';
+        $html .= '<button type="submit" class="po-ev-btn">' . esc_html__('Add document', 'paintops') . '</button>';
         $html .= '</form>';
     }
 

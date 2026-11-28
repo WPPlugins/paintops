@@ -33,7 +33,7 @@ if ( !defined( 'ABSPATH' ) ) {
 }
 // end paintops_fs()->is__premium_only()
 if ( !function_exists( 'paintops_render_profit_by_classification' ) ) {
-    function paintops_render_profit_by_classification() : string {
+    function paintops_render_profit_by_classification(  int $year = 0  ) : string {
         // The report exists only in the premium build; the free build's
         // UI never links here.
         if ( !function_exists( 'paintops_pro_code_present' ) ) {

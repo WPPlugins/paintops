@@ -15,7 +15,9 @@
  *
  * So receipts now live in the same private directory as everything else
  * PaintClarity keeps to itself (see includes/private-files.php) and come
- * back out through ONE route that checks who is asking.
+ * back out through ONE route that checks who is asking. Job PHOTOS
+ * followed in 1.2.081 (includes/photo-storage.php, its own route with a
+ * wider rule); the migration card and batch below move both.
  *
  * ---------------------------------------------------------------------
  * WHAT A RECEIPT IS ATTACHED TO
@@ -170,7 +172,13 @@ function paintops_receipt_store(array $file) {
  */
 function paintops_receipt_delete(string $stored_file, int $attachment_id): void {
     if ($stored_file !== '') {
-        paintops_private_delete_file($stored_file);
+        // A job photo has a thumbnail beside it (includes/photo-storage.php);
+        // a receipt has none, and deleting a name that is not there is a no-op.
+        if (function_exists('paintops_photo_delete_files')) {
+            paintops_photo_delete_files($stored_file);
+        } else {
+            paintops_private_delete_file($stored_file);
+        }
     }
     if ($attachment_id > 0) {
         wp_delete_attachment($attachment_id, true);
@@ -315,12 +323,9 @@ function paintops_receipt_row(string $kind, int $ref_id): ?array {
  * is deliberately wider than it is for the supporting documents attached
  * to them:
  *
- *   job       anyone who can view the job. A painter on the job has
- *             always been able to see the receipts filed against it, and
- *             usually took the photo. Note the job receipts table hides
- *             the AMOUNTS from a painter without financial visibility,
- *             and that is unchanged: a photo of a receipt is not the
- *             job's cost breakdown.
+ *   job       the person who filed it, on a job they can view (1.2.080,
+ *             decision 17a; it was anyone on the job until then). The
+ *             office, with financial visibility, sees every one.
  *   business  financial visibility. Overhead is the office's books.
  *   vehicle   financial visibility, or the driver's own entry.
  *
@@ -339,7 +344,16 @@ function paintops_receipt_can_view(string $kind, int $ref_id): bool {
     }
 
     if ($kind === 'job') {
+        // THEIR OWN RECEIPTS ONLY (1.2.080, audit 2026-10-13, decision
+        // 17a). A painter on the job used to be able to open any receipt
+        // image filed on it, a colleague's included; the amount was hidden
+        // on the screen but the photo itself shows it. The line now
+        // matches the 1.2.064 note and the supporting documents: the
+        // person who filed it, or the office.
+        $me = get_current_user_id();
         return $row['job'] > 0
+            && $me > 0
+            && $row['owner'] === $me
             && function_exists('paintops_user_can_view_job')
             && paintops_user_can_view_job($row['job']);
     }
@@ -477,7 +491,7 @@ add_action('admin_post_nopriv_paintops_receipt', 'paintops_receipt_serve');
  */
 function paintops_receipt_migration_counts(): array {
     global $wpdb;
-    $out = ['job' => 0, 'business' => 0, 'vehicle' => 0, 'total' => 0];
+    $out = ['job' => 0, 'business' => 0, 'vehicle' => 0, 'photo' => 0, 'total' => 0];
 
     foreach (paintops_receipt_kinds() as $kind => $cfg) {
         if (!paintops_receipt_columns_ready($kind)) {
@@ -487,14 +501,24 @@ function paintops_receipt_migration_counts(): array {
         $where = '%i > 0 AND (%i IS NULL OR %i = %s)';
         $args  = [$t, $cfg['att_col'], $cfg['file_col'], $cfg['file_col'], ''];
         if ($kind === 'job') {
-            // Job PHOTOS stay in the media library on purpose. Only
-            // context='receipt' rows are moving.
+            // The receipt rows of the shared table; the photo rows are
+            // counted below, on their own line of the card.
             $where .= ' AND %i = %s';
             array_push($args, 'context', 'receipt');
         }
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the only interpolation is the literal clause assembled directly above; every identifier and value is bound
         $out[$kind] = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM %i WHERE {$where}", $args));
         $out['total'] += $out[$kind];
+    }
+
+    // JOB PHOTOS (1.2.081, includes/photo-storage.php): every non-receipt
+    // row that still points at a media-library attachment.
+    if (paintops_receipt_columns_ready('job')) {
+        $out['photo'] = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM %i WHERE attachment_id > 0 AND (private_file IS NULL OR private_file = '') AND context <> 'receipt'",
+            paintops_table('job_photos')
+        ));
+        $out['total'] += $out['photo'];
     }
     return $out;
 }
@@ -521,54 +545,97 @@ function paintops_receipt_migration_counts(): array {
  * there and the row still points at it, so the next run simply tries
  * again.
  *
- * Returns ['moved' => int, 'failed' => int, 'remaining' => int].
+ * Returns ['moved', 'kept', 'missing', 'failed', 'remaining'] (ints):
+ * kept = copied, but the attachment stays in the media library because
+ * the website uses it (photos only); missing = the file is not on the
+ * server right now and the row was left alone; failed = nothing changed.
+ * A batch also stops after about twenty seconds of work, so a slow host
+ * never runs into its own execution limit part way through a row.
  */
 function paintops_receipt_migrate_batch(int $limit = 100): array {
     global $wpdb;
 
-    $limit  = max(1, min(500, $limit));
-    $moved  = 0;
-    $failed = 0;
+    $limit   = max(1, min(500, $limit));
+    $moved   = 0;
+    $kept    = 0;
+    $missing = 0;
+    $failed  = 0;
+    $started = microtime(true);
+    $budget  = (float) apply_filters('paintops_migration_batch_seconds', 20.0);
+    $out_of_time = static function () use ($started, $budget): bool {
+        return (microtime(true) - $started) > $budget;
+    };
+
+    // Rows are walked by id with a cursor, a page at a time, so a run of
+    // rows that are skipped (missing files) at the low end does not hide
+    // the movable rows behind them on every batch (review of 1.2.081).
+    // $reached_end is true when every kind has been walked to its last
+    // row; only then can "nothing but missing files" be said of the site.
+    $reached_end = true;
+    $done_work   = static function () use (&$moved, &$kept, &$failed): int {
+        return $moved + $kept + $failed;
+    };
 
     foreach (paintops_receipt_kinds() as $kind => $cfg) {
-        if ($moved + $failed >= $limit) {
+        if ($done_work() >= $limit) {
+            $reached_end = false;
             break;
         }
         if (!paintops_receipt_columns_ready($kind)) {
             continue;
         }
         $t     = paintops_table($cfg['table']);
-        $take  = $limit - ($moved + $failed);
-        $where = '%i > 0 AND (%i IS NULL OR %i = %s)';
-        $args  = [$t, $cfg['att_col'], $cfg['file_col'], $cfg['file_col'], ''];
-        if ($kind === 'job') {
-            $where .= ' AND %i = %s';
-            array_push($args, 'context', 'receipt');
-        }
-        array_push($args, 'id', $take);
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the only interpolation is the literal clause assembled directly above; every identifier and value is bound
-        $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT id, {$cfg['att_col']} AS att FROM %i WHERE {$where} ORDER BY %i ASC LIMIT %d",
-            $args
-        ));
+        $after = 0;
+        while ($done_work() < $limit) {
+            if ($out_of_time()) {
+                $reached_end = false;
+                break 2;
+            }
+            $take  = $limit - $done_work();
+            $where = '%i > 0 AND (%i IS NULL OR %i = %s) AND %i > %d';
+            $args  = [$t, $cfg['att_col'], $cfg['file_col'], $cfg['file_col'], '', 'id', $after];
+            if ($kind === 'job') {
+                $where .= ' AND %i = %s';
+                array_push($args, 'context', 'receipt');
+            }
+            array_push($args, 'id', $take);
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the only interpolation is the literal clause assembled directly above; every identifier and value is bound
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id, {$cfg['att_col']} AS att FROM %i WHERE {$where} ORDER BY %i ASC LIMIT %d",
+                $args
+            ));
+            if (!$rows) {
+                break; // this kind is walked to the end
+            }
 
         foreach ((array) $rows as $row) {
-            $att  = (int) $row->att;
+            $after = max($after, (int) $row->id);
+            if ($out_of_time()) {
+                $reached_end = false;
+                break 3;
+            }
+            $att = (int) $row->att;
+
+            if ($att > 0 && get_post($att) === null) {
+                // The attachment itself was deleted from the Media Library:
+                // nothing can come back, so the row stops pointing at it.
+                $wpdb->update($t, [$cfg['att_col'] => null], ['id' => (int) $row->id], ['%d'], ['%d']);
+                $moved++;
+                continue;
+            }
             $path = $att > 0 ? (string) get_attached_file($att) : '';
 
             if ($path === '' || !is_file($path)) {
-                // The attachment row exists but its file is gone, which
-                // happens when someone tidied the uploads folder by
-                // hand. There is nothing to move, and leaving the row
-                // pointing at a dead attachment would make it come back
-                // in every future batch forever. Clear it instead and
-                // count it as moved: the receipt was already lost, and
-                // now the record says so.
-                $wpdb->update($t, [$cfg['att_col'] => null], ['id' => (int) $row->id], ['%d'], ['%d']);
-                if ($att > 0) {
-                    wp_delete_attachment($att, true);
-                }
-                $moved++;
+                // The file is not on the server right now. Until 1.2.081
+                // this cleared the row and deleted the attachment on the
+                // reasoning that the receipt was already lost; on a site
+                // whose uploads are offloaded, being restored from a
+                // backup, or on a mount that is briefly away, that turned
+                // every receipt into a row pointing at nothing and
+                // reported success. Now the row and the attachment are
+                // left exactly as they are and counted so the card can say
+                // so (review of 1.2.081).
+                $missing++;
                 continue;
             }
 
@@ -601,10 +668,50 @@ function paintops_receipt_migrate_batch(int $limit = 100): array {
             wp_delete_attachment($att, true);
             $moved++;
         }
+        }
+    }
+
+    // JOB PHOTOS, with whatever is left of the batch (1.2.081). The same
+    // copy, point, delete order, plus the thumbnail; see
+    // paintops_photo_migrate_row() in includes/photo-storage.php.
+    if ($done_work() < $limit && $reached_end && function_exists('paintops_photo_migrate_row') && paintops_receipt_columns_ready('job')) {
+        $after = 0;
+        while ($done_work() < $limit) {
+            if ($out_of_time()) {
+                $reached_end = false;
+                break;
+            }
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT id, attachment_id AS att FROM %i WHERE attachment_id > 0 AND (private_file IS NULL OR private_file = '') AND context <> 'receipt' AND id > %d ORDER BY id ASC LIMIT %d",
+                paintops_table('job_photos'), $after, $limit - $done_work()
+            ));
+            if (!$rows) {
+                break;
+            }
+            foreach ((array) $rows as $row) {
+                $after = max($after, (int) $row->id);
+                if ($out_of_time()) {
+                    $reached_end = false;
+                    break 2;
+                }
+                $res = paintops_photo_migrate_row((int) $row->id, (int) $row->att);
+                if ($res === 'failed') {
+                    $failed++;
+                } elseif ($res === 'missing') {
+                    $missing++;
+                } elseif ($res === 'kept') {
+                    $kept++;
+                } else {
+                    $moved++;
+                }
+            }
+        }
+    } elseif ($done_work() >= $limit) {
+        $reached_end = false;
     }
 
     $counts = paintops_receipt_migration_counts();
-    return ['moved' => $moved, 'failed' => $failed, 'remaining' => (int) $counts['total']];
+    return ['moved' => $moved, 'kept' => $kept, 'missing' => $missing, 'failed' => $failed, 'remaining' => (int) $counts['total'], 'reached_end' => $reached_end];
 }
 
 /**
@@ -622,36 +729,61 @@ function paintops_receipt_migration_card(): string {
         return '';
     }
 
-    $n     = (int) $counts['total'];
-    $done  = (int) get_option('paintops_receipts_moved_total', 0);
-    $fails = (int) get_option('paintops_receipts_move_failed', 0);
+    $n       = (int) $counts['total'];
+    $photos  = (int) ($counts['photo'] ?? 0);
+    $rcpts   = $n - $photos;
+    $done    = (int) get_option('paintops_receipts_moved_total', 0);
+    $fails   = (int) get_option('paintops_receipts_move_failed', 0);
+    $kept    = (int) get_option('paintops_photos_kept_public', 0);
+    // The last batch found nothing it could do (every row left is a file
+    // that is not on the server right now): say so instead of offering a
+    // button that would say the same thing again. The option holds the
+    // count at that moment; a count that has changed since means there
+    // is something new to try.
+    $stalled = ((int) get_option('paintops_files_move_stalled', 0) === $n);
+    $parts   = [];
+    if ($photos > 0) {
+        $parts[] = $photos === 1 ? 'one job photo' : number_format_i18n($photos) . ' job photos';
+    }
+    if ($rcpts > 0) {
+        $parts[] = $rcpts === 1 ? 'one receipt image' : number_format_i18n($rcpts) . ' receipt images';
+    }
+    $what = implode(' and ', $parts);
 
     ob_start();
     ?>
     <div class="cs-financial-box po-receipt-move">
-        <h3 style="margin-top:0;">Move receipts into private storage</h3>
+        <h3 style="margin-top:0;">Move <?php echo esc_html($photos > 0 && $rcpts > 0 ? 'photos and receipts' : ($photos > 0 ? 'photos' : 'receipts')); ?> into private storage</h3>
         <p class="description" style="margin-top:0;">
-            <?php echo esc_html($n === 1
-                ? 'One receipt image is still stored in your WordPress media library.'
-                : number_format_i18n($n) . ' receipt images are still stored in your WordPress media library.'); ?>
+            <?php echo esc_html(ucfirst($what) . ($n === 1 ? ' is' : ' are') . ' still stored in your WordPress media library.'); ?>
             Anything in the media library sits at a web address that works for anyone who has it, signed in or not.
-            Moving them puts each one behind the same permission check as the rest of PaintClarity, so a receipt
-            opens for you and your crew and for nobody else.
+            Moving them puts each one behind the same permission check as the rest of PaintClarity<?php
+                echo $photos > 0 ? ': a job photo opens for you and the crew on that job' : '';
+                echo $rcpts > 0 ? ($photos > 0 ? ', a receipt' : ': a receipt') . ' for you and the person who filed it' : '';
+            ?>, and for nobody else.
         </p>
         <p class="description">
             This runs in batches so it never ties up your site. You can stop after any batch and pick it up later.
-            Receipts you have already moved keep working the whole time.
+            Everything you have already moved keeps working the whole time<?php echo $photos > 0 ? ', and a photo on an invoice still shows to the customer holding that invoice link' : ''; ?>.
+            <?php if ($photos > 0) : ?>A photo that your website also uses (in a page or a gallery) is copied and left in the media library as well, so the website keeps it.<?php endif; ?>
         </p>
-        <?php if ($done > 0) : ?>
-            <p class="description"><strong><?php echo esc_html(number_format_i18n($done)); ?></strong> moved so far<?php
+        <?php if ($done > 0 || $kept > 0 || $fails > 0) : ?>
+            <p class="description"><strong translate="no" class="notranslate"><?php echo esc_html(number_format_i18n($done)); ?></strong> moved so far<?php
+                echo $kept > 0 ? ', ' . esc_html(number_format_i18n($kept)) . ' copied and also left in the media library because your website uses them' : '';
                 echo $fails > 0 ? ', ' . esc_html(number_format_i18n($fails)) . ' could not be moved and were left alone' : ''; ?>.</p>
         <?php endif; ?>
+        <?php if ($stalled) : ?>
+            <p class="description"><strong>Nothing more can be moved right now.</strong>
+                <?php echo esc_html(($n === 1 ? 'The file for the remaining one is' : 'The files for the remaining ' . number_format_i18n($n) . ' are') . ' not on the server at the moment (an uploads folder that is offloaded, being restored, or missing). They were left exactly as they are; if the files come back, this card will offer the button again.'); ?>
+            </p>
+        <?php else : ?>
         <form method="post" style="margin:12px 0 0;">
             <?php paintops_nonce_field('paintops_move_receipts', 'paintops_move_receipts_nonce'); ?>
             <button type="submit" name="paintops_move_receipts" value="1" class="paintops-btn paintops-btn-primary">
                 <?php echo esc_html($n <= 100 ? 'Move all ' . number_format_i18n($n) : 'Move the next 100'); ?>
             </button>
         </form>
+        <?php endif; ?>
     </div>
     <?php
     return (string) ob_get_clean();
@@ -675,27 +807,44 @@ function paintops_receipt_migration_handle_post(): string {
         return $done;
     }
     if (!function_exists('paintops_user_can_view_financials') || !paintops_user_can_view_financials()) {
-        $done = '<div class="paintops-notice is-error">You do not have permission to move receipts.</div>';
+        $done = '<div class="paintops-notice is-error">You do not have permission to move files.</div>';
         return $done;
     }
 
     $res = paintops_receipt_migrate_batch(100);
 
-    update_option('paintops_receipts_moved_total', (int) get_option('paintops_receipts_moved_total', 0) + (int) $res['moved'], false);
-    if ((int) $res['failed'] > 0) {
-        update_option('paintops_receipts_move_failed', (int) $res['failed'], false);
+    $did = (int) $res['moved'] + (int) $res['kept'];
+    update_option('paintops_receipts_moved_total', (int) get_option('paintops_receipts_moved_total', 0) + $did, false);
+    if ((int) $res['kept'] > 0) {
+        update_option('paintops_photos_kept_public', (int) get_option('paintops_photos_kept_public', 0) + (int) $res['kept'], false);
     }
+    // The failure count is this batch's, not a running total: a clean
+    // batch clears it, so the card does not repeat an old number forever.
+    update_option('paintops_receipts_move_failed', (int) $res['failed'], false);
+    // Every row left is a missing file: remember the count so the card
+    // stops offering the button until that count changes.
+    update_option('paintops_files_move_stalled', ($did === 0 && (int) $res['failed'] === 0 && (int) $res['missing'] > 0 && !empty($res['reached_end'])) ? (int) $res['remaining'] : 0, false);
 
-    if ((int) $res['moved'] === 0 && (int) $res['failed'] === 0) {
+    if ($did === 0 && (int) $res['failed'] === 0 && (int) $res['missing'] === 0) {
         $done = '<div class="paintops-notice is-success">There was nothing left to move.</div>';
         return $done;
     }
+    if ($did === 0 && (int) $res['failed'] === 0) {
+        $done = '<div class="paintops-notice is-warning">' . esc_html(number_format_i18n((int) $res['missing']) . ' file' . ((int) $res['missing'] === 1 ? ' is' : 's are') . ' not on the server right now, so nothing was moved. They were left exactly as they are.' . (empty($res['reached_end']) ? ' Press the button again to carry on past them.' : '')) . '</div>';
+        return $done;
+    }
 
-    $msg = number_format_i18n((int) $res['moved']) . ' receipt' . ((int) $res['moved'] === 1 ? '' : 's') . ' moved into private storage.';
+    $msg = number_format_i18n((int) $res['moved']) . ' file' . ((int) $res['moved'] === 1 ? '' : 's') . ' moved into private storage.';
+    if ((int) $res['kept'] > 0) {
+        $msg .= ' ' . number_format_i18n((int) $res['kept']) . ' ' . ((int) $res['kept'] === 1 ? 'photo was' : 'photos were') . ' copied and also left in the media library because your website uses ' . ((int) $res['kept'] === 1 ? 'it' : 'them') . '.';
+    }
     if ((int) $res['remaining'] > 0) {
         $msg .= ' ' . number_format_i18n((int) $res['remaining']) . ' still to go, press the button again to continue.';
     } else {
         $msg .= ' That was the last of them.';
+    }
+    if ((int) $res['missing'] > 0) {
+        $msg .= ' ' . number_format_i18n((int) $res['missing']) . ' ' . ((int) $res['missing'] === 1 ? 'is' : 'are') . ' not on the server right now and ' . ((int) $res['missing'] === 1 ? 'was' : 'were') . ' left alone.';
     }
     if ((int) $res['failed'] > 0) {
         // Named plainly rather than buried: a file that would not move is
@@ -704,6 +853,6 @@ function paintops_receipt_migration_handle_post(): string {
         $msg .= ' ' . number_format_i18n((int) $res['failed']) . ' could not be moved and were left where they are.';
     }
 
-    $done = '<div class="paintops-notice ' . ((int) $res['failed'] > 0 ? 'is-warning' : 'is-success') . '">' . esc_html($msg) . '</div>';
+    $done = '<div class="paintops-notice ' . (((int) $res['failed'] > 0 || (int) $res['missing'] > 0) ? 'is-warning' : 'is-success') . '">' . esc_html($msg) . '</div>';
     return $done;
 }

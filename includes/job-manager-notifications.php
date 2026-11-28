@@ -86,11 +86,39 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
     // who still needs an email, so re-runs only mail the newly added.
     // The job-save handler (manage-jobs.php) clears the ledger when the
     // start date changes, so a rescheduled job re-notifies everyone.
+    // TOMORROW ON THE SITE'S CALENDAR, computed here (audit 2026-10-13):
+    // the query used CURDATE() + INTERVAL 1 DAY, the database server's day,
+    // UTC on most hosts, so a US site sent the night-before email an
+    // evening early after 8 pm, and the STR_TO_DATE / INTERVAL syntax does
+    // not exist on SQLite hosts (WordPress Playground, Studio), where no
+    // email ever went. The three date columns compare as plain integers.
+    $po_now      = (int) current_time('timestamp');
+    $po_tomorrow = $po_now + DAY_IN_SECONDS;
+    // JOBS ONLY (audit 2026-10-26 P2-9, decision 13a): a record that is
+    // still a request or quote (jobType 1), a completed job, or a lost one
+    // (not_won) used to email its crew too, and a crew drove to a cancelled
+    // job. The three date columns compare as plain integers.
     $jobs = $wpdb->get_results($wpdb->prepare("
-        SELECT *
+        SELECT *, 'tomorrow' AS po_when
         FROM %i
-        WHERE STR_TO_DATE(CONCAT(startYear, '-', LPAD(startMonth, 2, '0'), '-', LPAD(startDay, 2, '0')), '%%Y-%%m-%%d') = CURDATE() + INTERVAL 1 DAY
-    ", paintops_table('jobs')));
+        WHERE startYear = %d AND startMonth = %d AND startDay = %d
+          AND jobType = 2 AND completed = 0 AND not_won = 0
+    ", paintops_table('jobs'), (int) gmdate('Y', $po_tomorrow), (int) gmdate('n', $po_tomorrow), (int) gmdate('j', $po_tomorrow)));
+    // THE MORNING CATCH-UP (2026-10-26, audit proposal 5). WP-cron only
+    // runs when the site gets a visit, so a quiet evening can skip the run
+    // and the first visit next morning fires it late. A run before 2 pm
+    // site time therefore also takes TODAY's jobs: anyone on them who was
+    // never emailed gets the same note with "today" in it. Later in the
+    // day the job is mostly done and the note would only confuse.
+    if ((int) gmdate('G', $po_now) < 14) {
+        $po_today_jobs = $wpdb->get_results($wpdb->prepare("
+            SELECT *, 'today' AS po_when
+            FROM %i
+            WHERE startYear = %d AND startMonth = %d AND startDay = %d
+              AND jobType = 2 AND completed = 0 AND not_won = 0
+        ", paintops_table('jobs'), (int) gmdate('Y', $po_now), (int) gmdate('n', $po_now), (int) gmdate('j', $po_now)));
+        $jobs = array_merge((array) $jobs, (array) $po_today_jobs);
+    }
 
     foreach ($jobs as $job) {
         $userIds = paintops_parse_worker_ids($job->reqWorkers ?? '');
@@ -117,16 +145,54 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
                 // Tomorrow" email): reqDays is optional and follow-up
                 // visits store 0, but no real job takes zero days.
                 $subjectDays = max(1, (int) $reqDays);
-                $subject = "$subjectDays Day Job Begins Tomorrow";
-                $dayWithSuffix = paintops_ordinal_suffix((int)$job->startDay);
 				$job_url = paintops_admin_url(['viewEid' => $jobID]);
 				// No hardcoded state, this plugin has no state field, and
 				// a literal "FL" here was wrong for any business outside
 				// Florida (leftover from before the plugin was made
 				// business-agnostic).
 				// "at ." when the job has no start time (audit 2026-09-29).
-				$startAt = trim((string) $job->startTime) !== '' ? " at {$job->startTime}" : '';
-				$message = "Hi $first_name.\n\nA new job ({$job->jobTitle}) begins tomorrow, the {$dayWithSuffix}{$startAt}.\nCustomer: {$job->custFirst} {$job->custLast}\nAddress: {$job->custServiceAddress} {$job->custServiceCity}\nPhone: {$job->custPhone}\n\nSee all the details at {$job_url}.\n\nIf you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job.";
+				// IN THE PAINTER'S LANGUAGE (1.2.083): the subject and body
+				// are built inside paintops_with_user_locale(), so a painter
+				// set to Spanish on the Painters/Helpers page reads this in
+				// Spanish; everyone else gets the exact text as before.
+				$po_is_today = (($job->po_when ?? 'tomorrow') === 'today');
+				$built = paintops_with_user_locale($userId, function () use ($subjectDays, $job, $first_name, $job_url, $po_is_today) {
+					$subject = $po_is_today
+						/* translators: %d: how many days the job is scheduled for */
+						? sprintf(_n('%d Day Job Begins Today', '%d Day Job Begins Today', $subjectDays, 'paintops'), $subjectDays)
+						/* translators: %d: how many days the job is scheduled for */
+						: sprintf(_n('%d Day Job Begins Tomorrow', '%d Day Job Begins Tomorrow', $subjectDays, 'paintops'), $subjectDays);
+					$dayWithSuffix = (function_exists('paintops_locale_is_switched') && paintops_locale_is_switched())
+						? (string) (int) $job->startDay
+						: paintops_ordinal_suffix((int) $job->startDay);
+					$startAt = trim((string) $job->startTime) !== ''
+						/* translators: %s: the start time, as typed on the job (8:00 AM) */
+						? sprintf(__(' at %s', 'paintops'), $job->startTime)
+						: '';
+					$message = implode("\n", [
+						/* translators: %s: the painter's first name */
+						sprintf(__('Hi %s.', 'paintops'), $first_name),
+						'',
+						$po_is_today
+							/* translators: 1: the job title, 2: the day of the month (10th), 3: " at 8:00 AM" or nothing */
+							? sprintf(__('A new job (%1$s) begins today, the %2$s%3$s.', 'paintops'), $job->jobTitle, $dayWithSuffix, $startAt)
+							/* translators: 1: the job title, 2: the day of the month (10th), 3: " at 8:00 AM" or nothing */
+							: sprintf(__('A new job (%1$s) begins tomorrow, the %2$s%3$s.', 'paintops'), $job->jobTitle, $dayWithSuffix, $startAt),
+						/* translators: %s: the customer's name */
+						sprintf(__('Customer: %s', 'paintops'), $job->custFirst . ' ' . $job->custLast),
+						/* translators: 1: the street address, 2: the city */
+						sprintf(__('Address: %1$s %2$s', 'paintops'), $job->custServiceAddress, $job->custServiceCity),
+						/* translators: %s: the customer's phone number */
+						sprintf(__('Phone: %s', 'paintops'), $job->custPhone),
+						'',
+						/* translators: %s: the link to the job */
+						sprintf(__('See all the details at %s.', 'paintops'), $job_url),
+						'',
+						__('If you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job.', 'paintops'),
+					]);
+					return [$subject, $message];
+				});
+				[$subject, $message] = $built;
                 $headers = function_exists('paintops_mail_headers') ? paintops_mail_headers() : ['From: PaintClarity <' . get_option('admin_email') . '>'];
 
                 $sent = wp_mail($email, $subject, $message, $headers);
@@ -152,9 +218,9 @@ function paintops_run_job_notifications(bool $echo_progress = false) {
 		$ledger_str = $ledger ? '#' . implode('##', array_map('intval', $ledger)) . '#' : '';
 		$result = $wpdb->update(
 			paintops_table('jobs'),
-			['notified_worker_ids' => $ledger_str, 'notifsSent' => 1],
+			['notified_worker_ids' => $ledger_str, 'notifsSent' => 1, 'updated_on' => paintops_db_now()],
 			['id' => $jobID],
-			['%s', '%d'],
+			['%s', '%d', '%s'],
 			['%d']
 		);
 		if ($wpdb->last_error) {

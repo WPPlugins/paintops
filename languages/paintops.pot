@@ -1,0 +1,2852 @@
+# PaintClarity painter screens.
+# This file is distributed under the same license as the plugin.
+msgid ""
+msgstr ""
+"Project-Id-Version: PaintClarity\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Domain: paintops\n"
+"MIME-Version: 1.0\n"
+
+#. translators: %s: the start time, as typed on the job (8:00 AM)
+#: includes/job-manager-notifications.php:170
+msgid " at %s"
+msgstr ""
+
+#: includes/job-view.php:1629
+msgid "# Days"
+msgstr ""
+
+#. translators: 1: Job or Request, 2: the job number
+#: includes/job-view.php:736
+msgid "%1$s #%2$s"
+msgstr ""
+
+#. translators: 1: Job or Request, 2: the job number, 3: the section, e.g. Add Expense
+#: includes/job-view.php:733
+msgid "%1$s #%2$s · %3$s"
+msgstr ""
+
+#. translators: 1: "Checked in" in bold, 2: the check-in time, 3: the time on the clock so far, e.g. "2h 15m"
+#: includes/job-checkin.php:577
+msgid "%1$s since %2$s (%3$s so far)."
+msgstr ""
+
+#. translators: 1: opening link tag, 2: closing link tag
+#: includes/job-communications.php:304
+msgid "%1$sAdd contact info%2$s and these turn on."
+msgstr ""
+
+#. translators: 1: opening link tag, 2: the main job number with its customer name, 3: closing link tag
+#: includes/job-financials-addon.php:1473
+msgid "%1$sAdd this expense to Job #%2$s instead%3$s, or continue below to keep it on this visit."
+msgstr ""
+
+#. translators: %d: how many days the job is scheduled for
+#: includes/job-manager-notifications.php:162
+msgid "%d Day Job Begins Today"
+msgid_plural "%d Day Job Begins Today"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: how many days the job is scheduled for
+#: includes/job-manager-notifications.php:164
+msgid "%d Day Job Begins Tomorrow"
+msgid_plural "%d Day Job Begins Tomorrow"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of saved check-ins or check-outs
+#: includes/pwa.php:325
+msgid "%d check-ins or check-outs saved on this phone are waiting to send. Log in and it will send on its own."
+msgstr ""
+
+#. translators: %d: number of saved check-ins or check-outs
+#: includes/pwa-timeclock.php:195
+msgid "%d check-ins or check-outs saved on this phone were more than a week old and could not be sent. Please give the office the times so they can be entered by hand."
+msgstr ""
+
+#. translators: %d: number of days
+#: includes/job-view.php:971
+msgid "%d day"
+msgid_plural "%d days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of hours
+#: includes/job-view.php:973
+msgid "%d hour"
+msgid_plural "%d hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of minutes
+#: includes/job-view.php:975
+msgid "%d minute"
+msgid_plural "%d minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of months
+#: includes/job-view.php:969
+msgid "%d month"
+msgid_plural "%d months"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of notes
+#: includes/job-photos.php:588
+msgid "%d note"
+msgid_plural "%d notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of before/after pairs
+#: includes/job-photos.php:591
+msgid "%d pair"
+msgid_plural "%d pairs"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of photos
+#: includes/job-photos.php:585
+msgid "%d photo"
+msgid_plural "%d photos"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: how many supporting documents are attached
+#: includes/vehicle-log.php:933 includes/job-photos.php:2416
+msgid "%d supporting document"
+msgid_plural "%d supporting documents"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of years
+#: includes/job-view.php:967
+msgid "%d year"
+msgid_plural "%d years"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: the amount still owed, with its currency symbol
+#: includes/job-view.php:1050
+msgid "%s Balance Due"
+msgstr ""
+
+#. translators: %s: the number of hours
+#: includes/job-checkin.php:511
+msgid "%s hours"
+msgstr ""
+
+#. translators: %s: the feature's name
+#: paintops.php:346
+msgid "%s is a PaintClarity Pro feature"
+msgstr ""
+
+#. translators: %s: the business name
+#: paintops.php:6600
+msgid "%s: your PaintClarity app login"
+msgstr ""
+
+#: includes/job-checkin.php:633
+msgid "(capped)"
+msgstr ""
+
+#: includes/vehicle-log.php:800
+msgid "(retired)"
+msgstr ""
+
+#: includes/job-photos.php:799
+msgid "(unpaired)"
+msgstr ""
+
+#: includes/job-photos.php:2329
+msgid "(yours)"
+msgstr ""
+
+#: includes/manage-jobs.php:1675
+msgid "+ New"
+msgstr ""
+
+#: includes/job-financials-addon.php:1617
+msgid "+ New Vendor"
+msgstr ""
+
+#: paintops.php:6604
+msgid "1) Set your password (this link works once and expires in 24 hours):"
+msgstr ""
+
+#: paintops.php:6605
+msgid "2) That drops you into the app. Bookmark it:"
+msgstr ""
+
+#: paintops.php:6606
+msgid "3) On your phone, use \"Add to Home Screen\" so it opens like a regular app and works on job sites with weak signal."
+msgstr ""
+
+#: includes/pwa-timeclock.php:190
+msgid "A check-in is saved on your phone, waiting to sync."
+msgstr ""
+
+#: includes/pwa.php:323
+msgid "A check-in or check-out saved on this phone is waiting to send. Log in and it will send on its own."
+msgstr ""
+
+#: includes/pwa-timeclock.php:196
+msgid "A check-in or check-out saved on this phone was for a job you are no longer on, so it could not be sent. Please give the office the times."
+msgstr ""
+
+#: includes/pwa-timeclock.php:193
+msgid "A check-in or check-out saved on this phone was more than a week old and could not be sent. Please give the office the times so they can be entered by hand."
+msgstr ""
+
+#: includes/pwa-timeclock.php:191
+msgid "A check-out is saved on your phone, waiting to sync."
+msgstr ""
+
+#: includes/setup-health.php:181
+msgid "A five-minute tour of PaintClarity, from the first quote to the finished job, with chapter links so you can jump straight to the part you need."
+msgstr ""
+
+#. translators: 1: the job title, 2: the day of the month (10th), 3: " at 8:00 AM" or nothing
+#: includes/job-manager-notifications.php:178
+msgid "A new job (%1$s) begins today, the %2$s%3$s."
+msgstr ""
+
+#. translators: 1: the job title, 2: the day of the month (10th), 3: " at 8:00 AM" or nothing
+#: includes/job-manager-notifications.php:180
+msgid "A new job (%1$s) begins tomorrow, the %2$s%3$s."
+msgstr ""
+
+#: includes/manage-jobs.php:1151
+msgid "A request or a job"
+msgstr ""
+
+#: includes/job-followups.php:49
+msgid "ADD-ON"
+msgstr ""
+
+#: includes/job-financials-addon.php:1523
+msgid "AI can read photos and PDFs, tap Scan to fill in the details automatically."
+msgstr ""
+
+#. WordPress meridiem, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "AM"
+msgstr ""
+
+#: includes/job-photos.php:2307
+msgid "Actions"
+msgstr ""
+
+#: includes/job-view.php:466
+msgid "Add Callback / Punchlist"
+msgstr ""
+
+#: includes/job-view.php:419 includes/job-financials-addon.php:1521 includes/manage-jobs.php:2309
+msgid "Add Expense"
+msgstr ""
+
+#: includes/job-financials-addon.php:1655
+msgid "Add Expense & Receipt"
+msgstr ""
+
+#: includes/job-photos.php:2367
+msgid "Add Receipt"
+msgstr ""
+
+#: includes/job-photos.php:1991
+msgid "Add a Before Photo"
+msgstr ""
+
+#: includes/job-photos.php:1558
+msgid "Add a note or a photo to log an entry."
+msgstr ""
+
+#: includes/job-photos.php:805
+msgid "Add a note..."
+msgstr ""
+
+#: includes/vehicle-log.php:934 includes/job-photos.php:2417
+msgid "Add a supporting document"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:290
+msgid "Add a trip"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:290
+msgid "Add an expense"
+msgstr ""
+
+#: includes/job-photos.php:1987
+msgid "Add another Before photo"
+msgstr ""
+
+#: includes/receipt-evidence.php:831
+msgid "Add document"
+msgstr ""
+
+#: includes/job-photos.php:756
+msgid "Add to Log"
+msgstr ""
+
+#: includes/job-view.php:1811 includes/job-financials-addon.php:1462
+msgid "Add-On"
+msgstr ""
+
+#: includes/job-view.php:1635
+msgid "Added By"
+msgstr ""
+
+#: includes/job-view.php:1432
+msgid "Address:"
+msgstr ""
+
+#. translators: 1: the street address, 2: the city
+#: includes/job-manager-notifications.php:184
+msgid "Address: %1$s %2$s"
+msgstr ""
+
+#: includes/job-photos.php:425 includes/job-photos.php:431 includes/job-photos.php:799 includes/job-photos.php:1920 includes/job-photos.php:2038
+msgid "After"
+msgstr ""
+
+#: includes/job-photos.php:378
+msgid "After photo"
+msgstr ""
+
+#: includes/job-photos.php:362
+msgid "After photo opacity"
+msgstr ""
+
+#: includes/job-photos.php:1722
+msgid "After photo uploaded and paired. Your Before/After comparison is ready below."
+msgstr ""
+
+#: includes/vehicle-log.php:341 includes/vehicle-log.php:782
+msgid "All time"
+msgstr ""
+
+#: includes/vehicle-log.php:798
+msgid "All vehicles"
+msgstr ""
+
+#: includes/expense-duplicates.php:273
+msgid "Already logged with the same date and amount (or close to it):"
+msgstr ""
+
+#. translators: %s: the vendor name already on file
+#: paintops.php:1450
+msgid "Already on your books as %s. Use it?"
+msgstr ""
+
+#: includes/vehicle-log.php:851 includes/vehicle-log.php:898 includes/job-photos.php:2296 includes/job-financials-addon.php:1632
+msgid "Amount"
+msgstr ""
+
+#. translators: %s: the currency symbol
+#: includes/vehicle-entry-form.php:365
+msgid "Amount (%s)"
+msgstr ""
+
+#: includes/job-financials-addon.php:1600
+msgid "Analyze Receipt"
+msgstr ""
+
+#: includes/job-financials-addon.php:1686
+msgid "Analyzing receipt... this can take up to 30 seconds."
+msgstr ""
+
+#: includes/job-communications.php:679
+msgid "Anything you record here goes straight to the office. The full contact history for this customer is kept on the office side rather than in the field."
+msgstr ""
+
+#: includes/job-view.php:86
+msgid "Apple Maps"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "April"
+msgstr ""
+
+#. translators: %s: how far away, e.g. "2 months, 12 days"
+#: includes/job-view.php:996
+msgid "Arrive in %s"
+msgstr ""
+
+#: includes/resource-links.php:455
+msgid "Ascending"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "August"
+msgstr ""
+
+#: paintops.php:1071
+msgid "Back to my jobs"
+msgstr ""
+
+#: includes/job-photos.php:424 includes/job-photos.php:431 includes/job-photos.php:799 includes/job-photos.php:1919 includes/job-photos.php:1951 includes/job-photos.php:2034
+msgid "Before"
+msgstr ""
+
+#: includes/job-photos.php:837 includes/job-photos.php:1905
+msgid "Before / After"
+msgstr ""
+
+#: includes/job-photos.php:429
+msgid "Before and after comparison position"
+msgstr ""
+
+#: includes/manage-jobs.php:564
+msgid "Before and after photos and notes for this job, for the office and the customer."
+msgstr ""
+
+#: includes/job-photos.php:373
+msgid "Before photo"
+msgstr ""
+
+#: includes/job-photos.php:356
+msgid "Before photo (ghost overlay)"
+msgstr ""
+
+#: includes/job-photos.php:1685
+msgid "Before photo uploaded. Use \"Take Matching After Photo\" below when you're ready to line up the After shot."
+msgstr ""
+
+#: includes/languages.php:410
+msgid "Bid"
+msgstr ""
+
+#: includes/manage-jobs.php:1022 includes/manage-jobs.php:1184 includes/manage-jobs.php:1400
+msgid "Business"
+msgstr ""
+
+#. translators: 1: "miles" or "kilometers", 2: the period (this month, this year, all time)
+#: includes/vehicle-log.php:556
+msgid "Business %1$s, %2$s"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:384
+msgid "Business purpose (recommended for taxes)"
+msgstr ""
+
+#: includes/vehicle-log.php:569
+msgid "By category:"
+msgstr ""
+
+#: includes/vehicle-log.php:581
+msgid "By vehicle:"
+msgstr ""
+
+#: includes/job-followups.php:47
+msgid "CALLBACK"
+msgstr ""
+
+#: includes/manage-jobs.php:965 includes/manage-jobs.php:1071 includes/manage-jobs.php:1155 includes/manage-jobs.php:1367
+msgid "Calendar"
+msgstr ""
+
+#: includes/job-view.php:1122 includes/job-view.php:1420 includes/job-communications.php:255 includes/job-communications.php:348
+msgid "Call"
+msgstr ""
+
+#. translators: 1: painter name, 2: phone number
+#. translators: 1: customer name, 2: phone number
+#: includes/job-view.php:1122 includes/job-view.php:1420
+msgid "Call %1$s (%2$s)"
+msgstr ""
+
+#: includes/job-view.php:493
+msgid "Call Customer"
+msgstr ""
+
+#: includes/manage-jobs.php:573
+msgid "Call or text the customer or the office from here, and note the contact so the office knows."
+msgstr ""
+
+#: includes/job-communications.php:313
+msgid "Call, Text and Email open your own phone or mail app and log themselves below. The rest are composed by PaintClarity."
+msgstr ""
+
+#: includes/job-view.php:1811 includes/job-financials-addon.php:1462
+msgid "Callback"
+msgstr ""
+
+#: includes/job-photos.php:371
+msgid "Camera preview isn't available here, use your device's camera/photo picker below instead. Your Before photo is shown above for reference while you line up the shot."
+msgstr ""
+
+#: includes/job-photos.php:366 includes/job-view.php:1500
+msgid "Cancel"
+msgstr ""
+
+#: includes/job-photos.php:367
+msgid "Capture"
+msgstr ""
+
+#: includes/pro-services.php:440
+msgid "Car Wash"
+msgstr ""
+
+#: includes/vehicle-log.php:851 includes/job-photos.php:2295 includes/job-financials-addon.php:1624 includes/vehicle-entry-form.php:355
+msgid "Category"
+msgstr ""
+
+#: includes/job-view.php:1849 includes/job-checkin.php:597 includes/pwa-timeclock.php:184
+msgid "Check In"
+msgstr ""
+
+#: includes/job-view.php:1849 includes/job-checkin.php:585 includes/pwa-timeclock.php:185
+msgid "Check Out"
+msgstr ""
+
+#: includes/manage-jobs.php:1158
+msgid "Check-ins and totals"
+msgstr ""
+
+#: includes/pwa-timeclock.php:188
+msgid "Check-out saved on your phone. It will sync automatically when you are back online."
+msgstr ""
+
+#: includes/job-checkin.php:578
+msgid "Checked in"
+msgstr ""
+
+#: includes/pwa-timeclock.php:187
+msgid "Checked in and saved on your phone. It will sync automatically when you are back online."
+msgstr ""
+
+#. translators: %s: the check-in time
+#: includes/job-checkin.php:480
+msgid "Checked in at %s."
+msgstr ""
+
+#: includes/dashboard-alerts.php:498
+msgid "Checked in more than a long shift ago and never checked out. The next check-in closes it at 12 logged hours; fix the hours on the job if the real time was different."
+msgstr ""
+
+#. translators: %s: the number of hours
+#: includes/job-checkin.php:497
+msgid "Checked out, but the hours row could not be saved, please add %s hours manually in Financials & Profitability."
+msgstr ""
+
+#. translators: 1: the number of hours, wrapped in <strong>, 2: the date
+#: includes/job-checkin.php:508
+msgid "Checked out. Logged %1$s for %2$s."
+msgstr ""
+
+#: includes/manage-jobs.php:1019 includes/manage-jobs.php:1199 includes/manage-jobs.php:1421
+msgid "Checkup"
+msgstr ""
+
+#: includes/job-photos.php:286
+msgid "Choose Photo"
+msgstr ""
+
+#: includes/job-photos.php:286
+msgid "Choose Photo/PDF"
+msgstr ""
+
+#: includes/job-photos.php:284
+msgid "Choose a photo"
+msgstr ""
+
+#: includes/job-photos.php:284
+msgid "Choose a photo or PDF"
+msgstr ""
+
+#: includes/job-photos.php:1737
+msgid "Choose both a Before and an After photo to pair."
+msgstr ""
+
+#: includes/job-view.php:240
+msgid "Choose maps app"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:258
+msgid "Choose or snap a receipt photo first."
+msgstr ""
+
+#: includes/job-financials-addon.php:1685
+msgid "Choose or take a receipt photo first."
+msgstr ""
+
+#: includes/job-view.php:1014
+msgid "Click to mark as not complete"
+msgstr ""
+
+#: includes/job-view.php:1014
+msgid "Click to mark complete"
+msgstr ""
+
+#: includes/job-photos.php:435
+msgid "Close"
+msgstr ""
+
+#: includes/job-view.php:462
+msgid "Color Visualizer"
+msgstr ""
+
+#: includes/job-view.php:462
+msgid "Colour Visualizer"
+msgstr ""
+
+#: paintops.php:2926 includes/job-view.php:485 includes/job-communications.php:611
+msgid "Communication History"
+msgstr ""
+
+#: includes/expense-duplicates.php:315
+msgid "Compare before saving. If it is the same purchase, this one does not need to be logged again."
+msgstr ""
+
+#: includes/job-view.php:1007
+msgid "Complete"
+msgstr ""
+
+#: includes/job-view.php:746 includes/job-view.php:952 includes/job-view.php:1372
+msgid "Completed"
+msgstr ""
+
+#. translators: %s: the completion date
+#: includes/job-view.php:951
+msgid "Completed %s"
+msgstr ""
+
+#: includes/job-communications.php:176
+msgid "Contact recorded."
+msgstr ""
+
+#: includes/job-financials-addon.php:1470
+msgid "Costs for non-billable visits usually belong on the main job's books, otherwise they can slip through accounting."
+msgstr ""
+
+#: includes/job-photos.php:1626
+msgid "Could not delete that photo."
+msgstr ""
+
+#: includes/job-photos.php:2150
+msgid "Could not delete that receipt."
+msgstr ""
+
+#: includes/job-photos.php:1762
+msgid "Could not pair those photos, make sure both are unpaired photos on this job."
+msgstr ""
+
+#: includes/job-financials-addon.php:1690 includes/vehicle-entry-form.php:262
+msgid "Could not reach the server, check your connection and try again."
+msgstr ""
+
+#: includes/pwa-timeclock.php:189
+msgid "Could not save offline on this device. Please try again when you have signal."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:199
+msgid "Could not save that entry, please try again."
+msgstr ""
+
+#: includes/job-photos.php:1648
+msgid "Could not save that note."
+msgstr ""
+
+#: includes/job-checkin.php:469
+msgid "Could not save the check-in, please try again."
+msgstr ""
+
+#: includes/job-checkin.php:492
+msgid "Could not save the check-out, please try again."
+msgstr ""
+
+#. translators: %s: the database error
+#: includes/job-financials-addon.php:1355
+msgid "Could not save this expense (%s). Nothing was uploaded."
+msgstr ""
+
+#: includes/job-photos.php:1780
+msgid "Could not unpair that photo."
+msgstr ""
+
+#: includes/file-receipt.php:101
+msgid "Create a job first and you can file receipts against it."
+msgstr ""
+
+#: includes/file-receipt.php:526 includes/job-communications.php:666
+msgid "Customer"
+msgstr ""
+
+#: includes/job-view.php:1631
+msgid "Customer Email"
+msgstr ""
+
+#: includes/job-view.php:1630
+msgid "Customer Phone"
+msgstr ""
+
+#: includes/job-view.php:887 includes/job-view.php:1414
+msgid "Customer:"
+msgstr ""
+
+#. translators: %s: the customer's name
+#: includes/job-manager-notifications.php:182
+msgid "Customer: %s"
+msgstr ""
+
+#: includes/manage-jobs.php:968 includes/manage-jobs.php:1106 includes/manage-jobs.php:1165 includes/manage-jobs.php:1368
+msgid "Customers"
+msgstr ""
+
+#: includes/vehicle-log.php:845 includes/job-photos.php:2292 includes/resource-links.php:450 includes/vehicle-entry-form.php:326
+msgid "Date"
+msgstr ""
+
+#: includes/job-financials-addon.php:1636
+msgid "Date of Receipt"
+msgstr ""
+
+#. translators: 1: the day number within the job, 2: the number of scheduled days
+#: includes/job-view.php:1381
+msgid "Day %1$d of %2$d"
+msgstr ""
+
+#: includes/manage-jobs.php:575
+msgid "Days people are away, blocked out on the calendar."
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "December"
+msgstr ""
+
+#: includes/vehicle-log.php:871 includes/job-photos.php:821 includes/job-photos.php:1846 includes/job-photos.php:2351 includes/job-photos.php:2550
+msgid "Delete"
+msgstr ""
+
+#: includes/vehicle-log.php:872 includes/job-photos.php:819
+msgid "Delete this entry?"
+msgstr ""
+
+#: includes/job-photos.php:1844 includes/job-photos.php:2548
+msgid "Delete this photo?"
+msgstr ""
+
+#: includes/job-photos.php:2349
+msgid "Delete this receipt?"
+msgstr ""
+
+#: includes/resource-links.php:454
+msgid "Descending"
+msgstr ""
+
+#: includes/job-view.php:1445
+msgid "Description of Work:"
+msgstr ""
+
+#: includes/job-financials-addon.php:1688
+msgid "Details filled in, double-check before saving."
+msgstr ""
+
+#: includes/job-view.php:240 includes/job-view.php:470 includes/job-view.php:792 includes/job-view.php:1851
+msgid "Directions"
+msgstr ""
+
+#: includes/job-view.php:153
+msgid "Directions open in"
+msgstr ""
+
+#: includes/receipt-evidence.php:789
+msgid "Document"
+msgstr ""
+
+#: includes/job-followups.php:131
+msgid "Done"
+msgstr ""
+
+#: includes/receipt-evidence.php:800
+msgid "Download"
+msgstr ""
+
+#: includes/vehicle-log.php:829
+msgid "Download CSV"
+msgstr ""
+
+#: includes/job-photos.php:2378 includes/job-view.php:1494
+msgid "Edit"
+msgstr ""
+
+#: includes/communications-log.php:185 includes/job-communications.php:259 includes/job-communications.php:352
+msgid "Email"
+msgstr ""
+
+#: includes/job-photos.php:2216 includes/file-receipt.php:229
+msgid "Enter an amount greater than 0."
+msgstr ""
+
+#: includes/job-financials-addon.php:1305
+msgid "Enter at least a vendor or an amount before saving."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:189
+msgid "Enter the amount."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:134
+msgid "Enter the miles driven."
+msgstr ""
+
+#: includes/vehicle-log.php:565
+msgid "Entries"
+msgstr ""
+
+#: includes/vehicle-log.php:120
+msgid "Entry deleted."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:201
+msgid "Entry logged."
+msgstr ""
+
+#: includes/job-communications.php:178
+msgid "Entry removed."
+msgstr ""
+
+#: includes/job-communications.php:177
+msgid "Entry updated."
+msgstr ""
+
+#: includes/languages.php:428
+msgid "Equipment/Rental"
+msgstr ""
+
+#. translators: 1: the current year, 2: that year's rate in cents, 3: "mi" or "km"
+#: includes/vehicle-log.php:559
+msgid "Est. deduction, each trip at its year's rate (%1$s: %2$s¢/%3$s)"
+msgstr ""
+
+#: includes/languages.php:408
+msgid "Estimate"
+msgstr ""
+
+#: includes/manage-jobs.php:571
+msgid "Every call, text and email about this job, in one list."
+msgstr ""
+
+#: includes/job-view.php:1474
+msgid "Exclusions:"
+msgstr ""
+
+#: includes/job-view.php:790
+msgid "Expense"
+msgstr ""
+
+#. translators: %d: the expense's position in the list
+#: includes/job-photos.php:2333
+msgid "Expense #%d"
+msgstr ""
+
+#. translators: %s: the vendor name
+#: includes/job-financials-addon.php:1360
+msgid "Expense for \"%s\" saved."
+msgstr ""
+
+#: includes/job-photos.php:2184
+msgid "Expense removed, along with its receipt image."
+msgstr ""
+
+#: includes/job-photos.php:2224
+msgid "Expense updated."
+msgstr ""
+
+#: includes/job-photos.php:2281 includes/manage-jobs.php:1021 includes/manage-jobs.php:1183 includes/manage-jobs.php:1399
+msgid "Expenses"
+msgstr ""
+
+#: includes/receipt-evidence.php:784
+msgid "Extra proof that goes with this receipt: the itemized order page for a reference-number receipt, a statement line, a warranty. Screenshots and PDFs both work."
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "February"
+msgstr ""
+
+#: includes/receipt-evidence.php:830
+msgid "File"
+msgstr ""
+
+#: includes/manage-jobs.php:955 includes/manage-jobs.php:1009 includes/manage-jobs.php:1127 includes/manage-jobs.php:1153 includes/manage-jobs.php:1378 includes/manage-jobs.php:1493 includes/manage-jobs.php:1932
+msgid "File a Receipt"
+msgstr ""
+
+#: includes/job-photos.php:2344
+msgid "Filed by a colleague"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:261
+msgid "Filled in the amount and date, pick the category and double-check before saving."
+msgstr ""
+
+#: includes/job-checkin.php:643
+msgid "Financials & Profitability"
+msgstr ""
+
+#: includes/job-followups.php:119
+msgid "Follow-up for:"
+msgstr ""
+
+#: includes/job-communications.php:648
+msgid "For anything that happened outside PaintClarity: a call from your own phone, a text thread, an email you pasted into your mail app, a conversation on site. Saved as your own account of it, never as something the app confirmed."
+msgstr ""
+
+#: includes/vehicle-log.php:866 includes/dashboard-alerts.php:501 includes/job-checkin.php:622
+msgid "Former team member"
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Fri"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Friday"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:346
+msgid "From (optional)"
+msgstr ""
+
+#: includes/vehicle-log.php:849
+msgid "From → To"
+msgstr ""
+
+#: includes/job-financials-addon.php:1315
+msgid "Fuel is tracked on the company vehicle, not on jobs; hang onto the receipt and hand it to the office. If this really is a job expense (propane, supplies bought at a gas station), tick “Not vehicle fuel” below, re-attach the photo, and save again."
+msgstr ""
+
+#: includes/file-receipt.php:294
+msgid "Fuel, maintenance, repairs, insurance, tolls. Goes on the vehicle tax deduction, not on any one job."
+msgstr ""
+
+#: includes/pro-services.php:433
+msgid "Gas"
+msgstr ""
+
+#: includes/job-view.php:1181
+msgid "Get Directions"
+msgstr ""
+
+#: includes/job-photos.php:361
+msgid "Ghost opacity"
+msgstr ""
+
+#: includes/manage-jobs.php:3061
+msgid "Go to Jobs"
+msgstr ""
+
+#: includes/job-view.php:85
+msgid "Google Maps"
+msgstr ""
+
+#: includes/job-checkin.php:480
+msgid "Have a good one, remember to check out when you leave."
+msgstr ""
+
+#. translators: %s: the visit type (Callback, Punch List, Add-On)
+#: includes/job-financials-addon.php:1469
+msgid "Heads up: this is a %s visit with no price of its own."
+msgstr ""
+
+#: paintops.php:2930 includes/manage-jobs.php:604 includes/manage-jobs.php:1030 includes/manage-jobs.php:1201 includes/manage-jobs.php:1423 includes/manage-jobs.php:2339
+msgid "Help"
+msgstr ""
+
+#: includes/setup-health.php:186
+msgid "Help Center"
+msgstr ""
+
+#. translators: %s: the painter's first name
+#: includes/job-view.php:1901
+msgid "Hi %s"
+msgstr ""
+
+#: paintops.php:6601
+msgid "Hi %s,"
+msgstr ""
+
+#. translators: %s: the painter's first name
+#: includes/job-manager-notifications.php:174
+msgid "Hi %s."
+msgstr ""
+
+#: includes/job-rows.php:144
+msgid "Hide crew names"
+msgstr ""
+
+#: includes/resource-links.php:507
+msgid "Hide player"
+msgstr ""
+
+#: includes/vehicle-log.php:478
+msgid "Holding a gas receipt?"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:347
+msgid "Home / Shop / Prev job"
+msgstr ""
+
+#: paintops.php:2926 includes/job-view.php:400 includes/manage-jobs.php:1075
+msgid "Hours"
+msgstr ""
+
+#: includes/dashboard-alerts.php:513
+msgid "Hours on this job"
+msgstr ""
+
+#: includes/manage-jobs.php:1637
+msgid "Hours view unavailable."
+msgstr ""
+
+#: includes/job-communications.php:653
+msgid "How"
+msgstr ""
+
+#: includes/job-manager-notifications.php:191
+msgid "If you are asked to log in first, tap the Log In button and use your team username and password. You will land right back on this job."
+msgstr ""
+
+#: paintops.php:1070
+msgid "If you think you should, ask the office to check your permissions."
+msgstr ""
+
+#: includes/communications-log.php:186
+msgid "In person"
+msgstr ""
+
+#: includes/job-view.php:1379
+msgid "In progress today"
+msgstr ""
+
+#: includes/pwa.php:359
+msgid "Install PaintClarity"
+msgstr ""
+
+#: includes/pwa.php:358
+msgid "Install PaintClarity app"
+msgstr ""
+
+#: includes/pwa.php:326
+msgid "Install: tap Share, then Add to Home Screen"
+msgstr ""
+
+#: includes/pro-services.php:436
+msgid "Insurance"
+msgstr ""
+
+#: includes/job-view.php:1634
+msgid "Invoice ID"
+msgstr ""
+
+#: includes/job-view.php:441
+msgid "Invoices"
+msgstr ""
+
+#: includes/job-photos.php:2298
+msgid "Item"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "January"
+msgstr ""
+
+#: paintops.php:2926 includes/job-view.php:1816 includes/file-receipt.php:532 includes/languages.php:402
+msgid "Job"
+msgstr ""
+
+#. translators: %d: job number
+#: includes/job-view.php:1987 includes/file-receipt.php:497
+msgid "Job #%d"
+msgstr ""
+
+#: includes/job-view.php:1636
+msgid "Job Added On"
+msgstr ""
+
+#: includes/job-view.php:1627
+msgid "Job Category"
+msgstr ""
+
+#: includes/job-view.php:1628
+msgid "Job Class"
+msgstr ""
+
+#: includes/file-receipt.php:484
+msgid "Job Cost"
+msgstr ""
+
+#: includes/job-view.php:1461 includes/job-view.php:1466 includes/job-view.php:1622
+msgid "Job Description:"
+msgstr ""
+
+#: includes/job-view.php:379
+msgid "Job Financials"
+msgstr ""
+
+#: includes/job-photos.php:2528
+msgid "Job Notes & Photos"
+msgstr ""
+
+#: includes/job-view.php:370 includes/job-view.php:1402
+msgid "Job Pulse"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:351
+msgid "Job address / destination"
+msgstr ""
+
+#: includes/job-photos.php:746
+msgid "Job note"
+msgstr ""
+
+#: includes/job-photos.php:794 includes/job-photos.php:2542
+msgid "Job photo"
+msgstr ""
+
+#: includes/manage-jobs.php:1745
+msgid "Job view unavailable."
+msgstr ""
+
+#: paintops.php:2946 includes/manage-jobs.php:943 includes/manage-jobs.php:1067 includes/manage-jobs.php:1365
+msgid "Jobs"
+msgstr ""
+
+#: includes/job-view.php:1870
+msgid "Jobs past their scheduled day that are not marked complete."
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "July"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "June"
+msgstr ""
+
+#: includes/job-photos.php:791
+msgid "Just added"
+msgstr ""
+
+#: paintops.php:1453
+msgid "Keep what I typed"
+msgstr ""
+
+#: includes/text-size.php:67
+msgid "Larger text"
+msgstr ""
+
+#: includes/text-size.php:67
+msgid "Larger text on your phone"
+msgstr ""
+
+#: includes/job-view.php:1641
+msgid "Last Updated On"
+msgstr ""
+
+#: includes/job-view.php:1972
+msgid "Last week"
+msgstr ""
+
+#: includes/job-photos.php:1907
+msgid "Line up a matching \"After\" shot against a \"Before\" photo, then compare them side by side with a drag slider."
+msgstr ""
+
+#: includes/manage-jobs.php:559
+msgid "Links and videos the office keeps for the crew."
+msgstr ""
+
+#: includes/pro-services.php:437
+msgid "Loan / Lease"
+msgstr ""
+
+#: includes/vehicle-log.php:775
+msgid "Log & Report"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:389
+msgid "Log Expense"
+msgstr ""
+
+#: paintops.php:5156
+msgid "Log In"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:389
+msgid "Log Trip"
+msgstr ""
+
+#: includes/manage-jobs.php:1161
+msgid "Log a trip or gas"
+msgstr ""
+
+#: includes/job-communications.php:646
+msgid "Log communication"
+msgstr ""
+
+#: includes/job-communications.php:673
+msgid "Log it"
+msgstr ""
+
+#: includes/vehicle-log.php:43
+msgid "Log trips and mileage per vehicle, pick the standard-mileage rate or actual expenses, and keep the running totals your accountant asks for at year end."
+msgstr ""
+
+#: includes/manage-jobs.php:566
+msgid "Log what you bought and attach the receipt; the chooser files it under the right job."
+msgstr ""
+
+#: includes/manage-jobs.php:565
+msgid "Log what you bought for this job and attach the receipt."
+msgstr ""
+
+#: includes/job-financials-addon.php:1523
+msgid "Log what you bought for this job and attach the receipt: snap a photo with your phone, choose an existing one, or upload a PDF."
+msgstr ""
+
+#. translators: %s: a link reading "Financials & Profitability"
+#: includes/job-checkin.php:642
+msgid "Logged hours land in this job's %s box, where any session can be corrected or removed."
+msgstr ""
+
+#: includes/manage-jobs.php:1487
+msgid "Logged in as"
+msgstr ""
+
+#. translators: 1: "miles" or "kilometers", 2: the per-mile rate in cents, 3: "mile" or "kilometer"
+#: includes/vehicle-log.php:469
+msgid "Logging %1$s for the standard mileage deduction (currently %2$s¢/%3$s). Each driver logs their own trips."
+msgstr ""
+
+#. translators: %s: "actual vehicle expenses", in bold
+#: includes/vehicle-log.php:483
+msgid "Logging %s (fuel, maintenance, insurance, etc.) for the actual-expense deduction. Keep your receipts; this log is your running total."
+msgstr ""
+
+#: includes/job-financials-addon.php:1621
+msgid "Looks like fuel. Fuel goes in the Vehicle Log, not on jobs; hand the receipt to the office, or tick “Not vehicle fuel” below if this really is a job expense."
+msgstr ""
+
+#: includes/pro-services.php:434
+msgid "Maintenance"
+msgstr ""
+
+#: includes/job-financials-addon.php:1565 includes/vehicle-entry-form.php:296
+msgid "Manually Enter"
+msgstr ""
+
+#: includes/job-view.php:792 includes/job-view.php:1600
+msgid "Map"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "March"
+msgstr ""
+
+#: includes/job-view.php:1322
+msgid "Mark Job Complete"
+msgstr ""
+
+#: includes/job-view.php:1349
+msgid "Mark as Not Won"
+msgstr ""
+
+#: includes/job-view.php:1013
+msgid "Mark this job as NOT complete?"
+msgstr ""
+
+#: includes/job-view.php:1013
+msgid "Mark this job complete?"
+msgstr ""
+
+#: includes/job-view.php:1319
+msgid "Mark this job complete? The office will be notified."
+msgstr ""
+
+#: includes/job-view.php:1493
+msgid "Master Notes"
+msgstr ""
+
+#: includes/job-view.php:1499
+msgid "Master notes for this job"
+msgstr ""
+
+#: includes/languages.php:424
+msgid "Materials/Supplies"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "May"
+msgstr ""
+
+#: includes/manage-jobs.php:1479
+msgid "Menu"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:342
+msgid "Miles"
+msgstr ""
+
+#: includes/manage-jobs.php:555
+msgid "Miles and vehicle costs for taxes. Log a trip or a gas receipt."
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Mon"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Monday"
+msgstr ""
+
+#: includes/manage-jobs.php:1396
+msgid "Money"
+msgstr ""
+
+#: includes/job-view.php:715 includes/manage-jobs.php:1004 includes/manage-jobs.php:1114 includes/manage-jobs.php:1130
+msgid "More"
+msgstr ""
+
+#: includes/job-view.php:1617
+msgid "More Details"
+msgstr ""
+
+#: includes/job-view.php:1931 includes/manage-jobs.php:983 includes/manage-jobs.php:1158 includes/manage-jobs.php:1374
+msgid "My Hours"
+msgstr ""
+
+#: includes/job-view.php:1901 includes/manage-jobs.php:943 includes/manage-jobs.php:1365
+msgid "My Jobs"
+msgstr ""
+
+#: paintops.php:2932
+msgid "My hours"
+msgstr ""
+
+#: includes/job-view.php:1870
+msgid "Needs attention"
+msgstr ""
+
+#: includes/manage-jobs.php:952 includes/manage-jobs.php:960 includes/manage-jobs.php:1081 includes/manage-jobs.php:1082 includes/manage-jobs.php:1101 includes/manage-jobs.php:1124
+msgid "New"
+msgstr ""
+
+#: includes/job-photos.php:735
+msgid "New Photo or Note"
+msgstr ""
+
+#: includes/manage-jobs.php:954 includes/manage-jobs.php:959 includes/manage-jobs.php:1100 includes/manage-jobs.php:1126 includes/manage-jobs.php:1151 includes/manage-jobs.php:1492
+msgid "New Request / Job"
+msgstr ""
+
+#: includes/job-financials-addon.php:1619
+msgid "New vendor name"
+msgstr ""
+
+#: includes/job-photos.php:1946
+msgid "Next step: take the matching After photo"
+msgstr ""
+
+#: includes/manage-jobs.php:1738
+msgid "Nice work! The job is marked complete and the office has been notified."
+msgstr ""
+
+#: includes/vehicle-log.php:945
+msgid "No entries for this period yet."
+msgstr ""
+
+#: includes/job-photos.php:2287
+msgid "No expenses logged yet."
+msgstr ""
+
+#: includes/job-view.php:1934
+msgid "No hours logged in the last 12 weeks. Hours show up here when you check in and out with the Time Clock on a job (or when the office logs them for you)."
+msgstr ""
+
+#: includes/job-view.php:1888
+msgid "No jobs are assigned to you yet. When the office assigns you to a job, it will show up here (and you'll get an email the day before with the details)."
+msgstr ""
+
+#: includes/job-photos.php:830
+msgid "No notes yet. Add the first one above."
+msgstr ""
+
+#: includes/job-communications.php:301
+msgid "No phone number or email address on this record yet."
+msgstr ""
+
+#: includes/resource-links.php:480
+msgid "No resources found."
+msgstr ""
+
+#: includes/job-view.php:1186
+msgid "No service address on file for this job."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:77
+msgid "No work vehicle is set up yet, so this entry was not saved."
+msgstr ""
+
+#: includes/job-photos.php:2371
+msgid "None"
+msgstr ""
+
+#: includes/job-view.php:1007
+msgid "Not Complete"
+msgstr ""
+
+#: includes/job-view.php:1026
+msgid "Not Won"
+msgstr ""
+
+#: includes/expense-duplicates.php:350
+msgid "Not a duplicate, save it anyway"
+msgstr ""
+
+#: includes/job-view.php:934 includes/job-view.php:998 includes/job-view.php:1819
+msgid "Not scheduled yet"
+msgstr ""
+
+#: includes/job-financials-addon.php:1641
+msgid "Not vehicle fuel, save to this job anyway"
+msgstr ""
+
+#: includes/job-photos.php:1567
+msgid "Note added (photo). It is at the top of the log below."
+msgstr ""
+
+#: includes/job-photos.php:1567
+msgid "Note added with photo. It is at the top of the log below."
+msgstr ""
+
+#: includes/job-photos.php:1575
+msgid "Note added. It is at the top of the log below."
+msgstr ""
+
+#: includes/job-photos.php:1977
+msgid "Note for this before photo"
+msgstr ""
+
+#: includes/job-photos.php:1645
+msgid "Note saved."
+msgstr ""
+
+#: includes/job-financials-addon.php:1689
+msgid "Note:"
+msgstr ""
+
+#: includes/vehicle-log.php:853 includes/job-view.php:791 includes/manage-jobs.php:1028 includes/manage-jobs.php:1192 includes/manage-jobs.php:1415 includes/job-communications.php:670
+msgid "Notes"
+msgstr ""
+
+#: paintops.php:2927 includes/job-photos.php:777 includes/job-view.php:423 includes/manage-jobs.php:2257
+msgid "Notes & Photos"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:383
+msgid "Notes (optional)"
+msgstr ""
+
+#: includes/resource-links.php:478
+msgid "Nothing here yet. The office can add links and videos for the crew."
+msgstr ""
+
+#: includes/file-receipt.php:97
+msgid "Nothing to file a receipt against yet"
+msgstr ""
+
+#: includes/expense-duplicates.php:313
+msgid "Nothing was saved yet, and your typed details are still below. Compare the receipt with the one above. If this really is a separate purchase, tick “Not a duplicate” next to the save button, re-attach the receipt photo, and save again. If it is the same one, open the link and keep that copy instead."
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "November"
+msgstr ""
+
+#: includes/job-communications.php:666
+msgid "Number or address"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "October"
+msgstr ""
+
+#: includes/text-size.php:73
+msgid "Off"
+msgstr ""
+
+#: includes/manage-jobs.php:1018 includes/manage-jobs.php:1181 includes/manage-jobs.php:1186
+msgid "Office"
+msgstr ""
+
+#: includes/job-view.php:1440
+msgid "Office:"
+msgstr ""
+
+#: includes/job-view.php:1882
+msgid "Old jobs you were on, in case there's a note to leave, a receipt still to upload, or a callback to follow up on."
+msgstr ""
+
+#: includes/text-size.php:73
+msgid "On"
+msgstr ""
+
+#: includes/manage-jobs.php:1006 includes/manage-jobs.php:1145
+msgid "On the job"
+msgstr ""
+
+#: includes/vehicle-log.php:478
+msgid "On this method you do not log it anywhere: fuel, repairs and insurance are already inside that per-mile rate, so claiming a receipt as well would count the same cost twice. Log the trip and keep the receipt with your records."
+msgstr ""
+
+#: includes/job-photos.php:1754
+msgid "One of those photos is no longer available to pair, it may have just been paired or deleted, or this may be a resubmit of a pairing that already went through. Refresh the page and check the Before/After list below."
+msgstr ""
+
+#: includes/job-financials-addon.php:1642
+msgid "Only for a genuine job purchase from a gas station (propane, supplies). Vehicle fuel goes to the office."
+msgstr ""
+
+#: includes/job-photos.php:2197
+msgid "Only staff can edit an expense record, ask the office if this one needs a change."
+msgstr ""
+
+#: includes/job-photos.php:2165
+msgid "Only staff can remove an expense record, ask the office if this one needs to go."
+msgstr ""
+
+#: includes/file-receipt.php:534
+msgid "Open"
+msgstr ""
+
+#: includes/expense-duplicates.php:299
+msgid "Open it"
+msgstr ""
+
+#: includes/setup-health.php:188
+msgid "Open the Help Center"
+msgstr ""
+
+#: includes/file-receipt.php:300
+msgid "Open the full Vehicle Log"
+msgstr ""
+
+#: includes/manage-jobs.php:2695
+msgid "Open the job as it is now"
+msgstr ""
+
+#: includes/job-communications.php:626
+msgid "Opens your own phone or mail app with the job already named, and logs itself on the office side."
+msgstr ""
+
+#: includes/job-photos.php:1977
+msgid "Optional note"
+msgstr ""
+
+#: includes/pro-services.php:441 includes/communications-log.php:187 includes/languages.php:430
+msgid "Other"
+msgstr ""
+
+#. WordPress meridiem, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "PM"
+msgstr ""
+
+#: includes/job-followups.php:48
+msgid "PUNCH LIST"
+msgstr ""
+
+#: includes/manage-jobs.php:1455
+msgid "Page Settings"
+msgstr ""
+
+#: includes/job-view.php:1062
+msgid "Paid in full"
+msgstr ""
+
+#. translators: %s: the overpaid amount, with its currency symbol
+#: includes/job-view.php:1062
+msgid "Paid in full, %s over"
+msgstr ""
+
+#: includes/file-receipt.php:485
+msgid "Paint, sundries, a rental, a sub. Charged to one job, so it lands in that job's costs and profit."
+msgstr ""
+
+#: includes/receipt-evidence.php:443
+msgid "PaintClarity has not finished setting up supporting documents on this site yet. Open the WordPress admin once to complete the update, then try again."
+msgstr ""
+
+#: includes/manage-jobs.php:1222
+msgid "Painters/Helpers"
+msgstr ""
+
+#: includes/job-view.php:1435
+msgid "Painters:"
+msgstr ""
+
+#: includes/job-photos.php:2042
+msgid "Pair Photos"
+msgstr ""
+
+#: includes/job-photos.php:1998
+msgid "Pair Two Existing Photos"
+msgstr ""
+
+#: includes/job-photos.php:1777
+msgid "Pair removed, both photos are now ordinary, unpaired photos."
+msgstr ""
+
+#: includes/pro-services.php:439
+msgid "Parking & Tolls"
+msgstr ""
+
+#. translators: %d: number of completed jobs this painter was on
+#: includes/job-view.php:1880
+msgid "Past Jobs (%d)"
+msgstr ""
+
+#: includes/job-view.php:412
+msgid "Payments"
+msgstr ""
+
+#: includes/vehicle-log.php:778
+msgid "Period"
+msgstr ""
+
+#: includes/communications-log.php:183
+msgid "Phone call"
+msgstr ""
+
+#. translators: %s: the customer's phone number
+#: includes/job-manager-notifications.php:186
+msgid "Phone: %s"
+msgstr ""
+
+#: includes/job-photos.php:1623
+msgid "Photo deleted."
+msgstr ""
+
+#: includes/job-photos.php:1605
+msgid "Photo uploaded."
+msgstr ""
+
+#: includes/job-photos.php:1759
+msgid "Photos paired as Before/After."
+msgstr ""
+
+#: includes/file-receipt.php:499
+msgid "Pick a different job"
+msgstr ""
+
+#: includes/receipt-evidence.php:452
+msgid "Pick a file to add first."
+msgstr ""
+
+#: includes/resource-links.php:507
+msgid "Play here"
+msgstr ""
+
+#: includes/job-photos.php:1594
+msgid "Please choose a photo to upload."
+msgstr ""
+
+#: includes/job-photos.php:2119
+msgid "Please choose a receipt photo to upload."
+msgstr ""
+
+#: includes/job-photos.php:1667
+msgid "Please choose or take a \"Before\" photo to upload."
+msgstr ""
+
+#: paintops.php:5154
+msgid "Please log in to access PaintClarity"
+msgstr ""
+
+#: includes/manage-jobs.php:1758
+msgid "Please log in to access PaintClarity."
+msgstr ""
+
+#: includes/file-receipt.php:64
+msgid "Please log in to file a receipt."
+msgstr ""
+
+#: includes/job-photos.php:1710
+msgid "Please take or choose the matching After photo."
+msgstr ""
+
+#: includes/manage-jobs.php:941 includes/manage-jobs.php:1064 includes/manage-jobs.php:1337
+msgid "Primary"
+msgstr ""
+
+#: includes/vehicle-log.php:831
+msgid "Print Report"
+msgstr ""
+
+#: includes/manage-jobs.php:1398
+msgid "Profits"
+msgstr ""
+
+#: includes/job-view.php:1811 includes/job-financials-addon.php:1462
+msgid "Punch List"
+msgstr ""
+
+#: includes/job-view.php:1816 includes/languages.php:406
+msgid "Quote"
+msgstr ""
+
+#: includes/job-view.php:1633
+msgid "Quote ID"
+msgstr ""
+
+#: includes/manage-jobs.php:1371
+msgid "Quote Requests"
+msgstr ""
+
+#: includes/manage-jobs.php:1413
+msgid "Rates"
+msgstr ""
+
+#: includes/job-communications.php:300 includes/job-communications.php:312
+msgid "Reach the customer"
+msgstr ""
+
+#: includes/job-communications.php:626
+msgid "Reach the office"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:259
+msgid "Reading receipt... this can take up to 30 seconds."
+msgstr ""
+
+#: includes/vehicle-log.php:851 includes/job-photos.php:2300 includes/job-photos.php:2329 includes/job-financials-addon.php:1582 includes/manage-jobs.php:1110
+msgid "Receipt"
+msgstr ""
+
+#: includes/job-photos.php:2147
+msgid "Receipt deleted."
+msgstr ""
+
+#. translators: %s: the reason the receipt file was refused
+#: includes/vehicle-entry-form.php:203
+msgid "Receipt not attached: %s"
+msgstr ""
+
+#: includes/job-financials-addon.php:1378
+msgid "Receipt photo attached."
+msgstr ""
+
+#: includes/vehicle-entry-form.php:310
+msgid "Receipt photo or PDF (optional)"
+msgstr ""
+
+#. translators: %s: why the upload was refused
+#: includes/job-financials-addon.php:1376
+msgid "Receipt photo: %s"
+msgstr ""
+
+#. translators: %d: the photo's row number
+#: includes/job-photos.php:2129
+msgid "Receipt uploaded (photo row #%d)."
+msgstr ""
+
+#: includes/file-receipt.php:99
+msgid "Receipts attach to a job you are assigned to. Once the office puts you on a job it will show up here."
+msgstr ""
+
+#. translators: %d: number of recent sessions
+#: includes/job-checkin.php:614
+msgid "Recent time on this job (%d)"
+msgstr ""
+
+#: includes/job-view.php:1052
+msgid "Record a payment"
+msgstr ""
+
+#: includes/job-view.php:1308
+msgid "Refresh status"
+msgstr ""
+
+#: includes/pro-services.php:438
+msgid "Registration & Fees"
+msgstr ""
+
+#: includes/job-followups.php:126
+msgid "Related Visits:"
+msgstr ""
+
+#: includes/job-photos.php:2385 includes/receipt-evidence.php:814
+msgid "Remove"
+msgstr ""
+
+#: includes/receipt-evidence.php:814
+msgid "Remove this supporting document? The file is deleted."
+msgstr ""
+
+#: includes/pro-services.php:435
+msgid "Repairs"
+msgstr ""
+
+#. translators: %d: how many receipts the PDF includes
+#: includes/vehicle-log.php:835
+msgid "Report + %d Receipt (PDF)"
+msgid_plural "Report + %d Receipts (PDF)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/languages.php:404
+msgid "Request"
+msgstr ""
+
+#: includes/manage-jobs.php:1016 includes/manage-jobs.php:1163 includes/manage-jobs.php:1418 includes/manage-jobs.php:2348
+msgid "Resources"
+msgstr ""
+
+#: includes/vehicle-log.php:585 includes/vehicle-log.php:880
+msgid "Retired vehicle"
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Sat"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Saturday"
+msgstr ""
+
+#: includes/vehicle-log.php:899
+msgid "Save"
+msgstr ""
+
+#: includes/job-view.php:1500
+msgid "Save Notes"
+msgstr ""
+
+#: includes/job-photos.php:806
+msgid "Save note"
+msgstr ""
+
+#: includes/pwa-timeclock.php:186
+msgid "Saved offline"
+msgstr ""
+
+#: includes/job-financials-addon.php:1564 includes/vehicle-entry-form.php:295
+msgid "Scan Receipt with AI"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:318
+msgid "Scan this receipt with AI"
+msgstr ""
+
+#. translators: %s: the date the scheduled days ended
+#: includes/job-view.php:1385
+msgid "Scheduled days ended %s"
+msgstr ""
+
+#: includes/job-view.php:895 includes/job-view.php:1433
+msgid "Scheduled:"
+msgstr ""
+
+#: includes/file-receipt.php:520
+msgid "Search by customer or title..."
+msgstr ""
+
+#: includes/file-receipt.php:520
+msgid "Search jobs by customer or title"
+msgstr ""
+
+#: includes/resource-links.php:448
+msgid "Search resources"
+msgstr ""
+
+#: includes/resource-links.php:448
+msgid "Search resources..."
+msgstr ""
+
+#: includes/job-photos.php:1583 includes/job-photos.php:1613 includes/job-photos.php:1634 includes/job-photos.php:1656 includes/job-photos.php:1693 includes/job-photos.php:1730 includes/job-photos.php:1770 includes/job-photos.php:2106 includes/job-photos.php:2137 includes/job-photos.php:2162 includes/job-photos.php:2194 includes/job-financials-addon.php:1248 includes/job-checkin.php:450
+msgid "Security check failed or expired, please refresh the page and try again."
+msgstr ""
+
+#. translators: %s: the link to the job
+#: includes/job-manager-notifications.php:189
+msgid "See all the details at %s."
+msgstr ""
+
+#: includes/job-view.php:1402
+msgid "See how this job is tracking against its quote, hours, and profit"
+msgstr ""
+
+#: includes/job-financials-addon.php:1613
+msgid "Select vendor"
+msgstr ""
+
+#: includes/job-photos.php:282
+msgid "Selected photo"
+msgstr ""
+
+#: includes/job-photos.php:282
+msgid "Selected photo or PDF"
+msgstr ""
+
+#. WordPress month name, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "September"
+msgstr ""
+
+#: includes/job-checkin.php:633
+msgid "Session ran past the cap, hours were capped. Adjust in Financials & Profitability."
+msgstr ""
+
+#. translators: 1: opening link tag to the Business page, 2: closing link tag.
+#: includes/pro-services.php:1035
+msgid "Set your company profile and branding (logo, colors, quote wording) under %1$sPaintClarity > Business%2$s. It brands every customer-facing page."
+msgstr ""
+
+#: includes/manage-jobs.php:1222 includes/manage-jobs.php:1455
+msgid "Settings"
+msgstr ""
+
+#: includes/job-view.php:1416
+msgid "Show call/text options"
+msgstr ""
+
+#: includes/job-rows.php:144
+msgid "Show crew names"
+msgstr ""
+
+#: includes/job-view.php:1997
+msgid "Showing the last 12 weeks. Rates are what was in effect when each day was logged; questions about hours or pay go to the office."
+msgstr ""
+
+#: paintops.php:5155
+msgid "Sign in with your team username and password. You will land right back where you were headed."
+msgstr ""
+
+#: includes/manage-jobs.php:1141 includes/manage-jobs.php:1444
+msgid "Sign out"
+msgstr ""
+
+#: includes/manage-jobs.php:1153
+msgid "Snap it, pick the job"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:313
+msgid "Snap or attach the receipt. It's saved with this expense for your records."
+msgstr ""
+
+#: includes/job-financials-addon.php:1687 includes/vehicle-entry-form.php:260
+msgid "Something went wrong, please try again."
+msgstr ""
+
+#: includes/resource-links.php:457
+msgid "Sort"
+msgstr ""
+
+#: includes/resource-links.php:449
+msgid "Sort by"
+msgstr ""
+
+#: includes/resource-links.php:453
+msgid "Sort direction"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:294
+msgid "Start from a receipt and let AI read the amount and date, or enter it by hand."
+msgstr ""
+
+#: includes/job-financials-addon.php:1524
+msgid "Start from the receipt and let AI read the vendor, category, amount, and date, or enter them by hand."
+msgstr ""
+
+#. translators: %s: how long ago, e.g. "22 days"
+#: includes/job-view.php:993
+msgid "Started %s ago"
+msgstr ""
+
+#. translators: %d: number of days until the job starts
+#: includes/job-view.php:1377
+msgid "Starts in %d days"
+msgstr ""
+
+#: includes/job-view.php:1375
+msgid "Starts tomorrow"
+msgstr ""
+
+#: includes/job-view.php:1408
+msgid "Status:"
+msgstr ""
+
+#: includes/setup-health.php:187
+msgid "Step-by-step guides for everything in PaintClarity: quoting, scheduling, crews, photos, payments, and reports."
+msgstr ""
+
+#: includes/dashboard-alerts.php:497
+msgid "Still on the Clock"
+msgstr ""
+
+#: includes/languages.php:426
+msgid "Subcontractor"
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Sun"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Sunday"
+msgstr ""
+
+#: includes/receipt-evidence.php:487
+msgid "Supporting document added."
+msgstr ""
+
+#: includes/receipt-evidence.php:534
+msgid "Supporting document removed."
+msgstr ""
+
+#: includes/receipt-evidence.php:783
+msgid "Supporting documents"
+msgstr ""
+
+#: includes/job-photos.php:317
+msgid "Take Matching After Photo"
+msgstr ""
+
+#: includes/job-photos.php:285
+msgid "Take Photo"
+msgstr ""
+
+#: includes/job-photos.php:283
+msgid "Take a photo"
+msgstr ""
+
+#. translators: %s: the date and time the photo was taken
+#: includes/job-photos.php:2535
+msgid "Taken %s"
+msgstr ""
+
+#: includes/job-checkin.php:594
+msgid "Tap Check In when you arrive and Check Out when you leave, your hours are logged to this job automatically."
+msgstr ""
+
+#: includes/job-view.php:1125 includes/job-view.php:1423 includes/job-communications.php:256 includes/job-communications.php:349
+msgid "Text"
+msgstr ""
+
+#. translators: 1: painter name, 2: phone number
+#. translators: 1: customer name, 2: phone number
+#: includes/job-view.php:1125 includes/job-view.php:1423
+msgid "Text %1$s (%2$s)"
+msgstr ""
+
+#: includes/job-view.php:498
+msgid "Text Customer"
+msgstr ""
+
+#: includes/communications-log.php:184
+msgid "Text message"
+msgstr ""
+
+#: includes/job-photos.php:1699
+msgid "That Before photo is no longer available to pair with, it may have already been matched or deleted. Refresh the page and try again."
+msgstr ""
+
+#: includes/vehicle-log.php:105
+msgid "That delete request is invalid or expired."
+msgstr ""
+
+#: includes/receipt-evidence.php:524
+msgid "That document could not be removed, please try again."
+msgstr ""
+
+#: includes/receipt-evidence.php:482
+msgid "That document could not be saved, so nothing was kept. Please try again."
+msgstr ""
+
+#: includes/job-communications.php:180
+msgid "That entry cannot be changed. Anything PaintClarity sent itself is a permanent record."
+msgstr ""
+
+#: includes/job-communications.php:179
+msgid "That entry could not be saved. Pick how you made contact and try again."
+msgstr ""
+
+#: includes/job-photos.php:2172 includes/job-photos.php:2204
+msgid "That expense could not be found on this job."
+msgstr ""
+
+#. translators: %s: the site's upload limit, e.g. "2 MB"
+#: includes/private-files.php:199
+msgid "That file is too big for this site (the limit is %s). A photo taken with the phone camera is usually fine; a scan or a PDF may need to be smaller."
+msgstr ""
+
+#: includes/manage-jobs.php:2922 includes/manage-jobs.php:3060
+msgid "That form was already saved once, so nothing was added a second time."
+msgstr ""
+
+#: includes/job-communications.php:593
+msgid "That job could not be found."
+msgstr ""
+
+#: includes/job-photos.php:1549
+msgid "That note was already saved once, so it was not added again."
+msgstr ""
+
+#: includes/receipt-evidence.php:422
+msgid "That request expired. Reload the page and try again."
+msgstr ""
+
+#. translators: 1: hours the session ran, 2: the cap in hours
+#: includes/job-checkin.php:517
+msgid "That session ran %1$s hours, so it was capped at %2$s, looks like a checkout may have been forgotten. Staff can adjust it under Financials & Profitability."
+msgstr ""
+
+#: includes/receipt-evidence.php:427
+msgid "That was already saved once, so it was not added again."
+msgstr ""
+
+#. translators: %s: the site's limit, e.g. "8 MB"
+#: paintops.php:812
+msgid "That was too big to send (this site takes up to %s at a time), so nothing was saved. Try a smaller photo, or one photo at a time, and fill the form in again."
+msgstr ""
+
+#: includes/job-view.php:1184
+msgid "The inline map preview needs a Google Maps API key (PaintClarity > Settings). These links work without one and open the maps app."
+msgstr ""
+
+#: includes/job-photos.php:1587 includes/job-photos.php:1660 includes/job-photos.php:1703 includes/job-photos.php:2112
+msgid "The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself."
+msgstr ""
+
+#: includes/manage-jobs.php:560
+msgid "The walkthrough, the Help Center and what is still unset."
+msgstr ""
+
+#: includes/manage-jobs.php:563
+msgid "The work, the schedule, the crew and everything filed under this job."
+msgstr ""
+
+#: includes/manage-jobs.php:2694
+msgid "Their save went in after you opened this form, so yours was not saved: it would have put their change back the way it was."
+msgstr ""
+
+#: includes/job-communications.php:661
+msgid "They contacted us"
+msgstr ""
+
+#: includes/file-receipt.php:295
+msgid "This business claims the standard mileage rate, so a gas receipt is not filed anywhere: fuel is already inside the per-mile figure. Log the drive instead and keep the receipt with your records."
+msgstr ""
+
+#. translators: %d: the job's photo limit
+#: includes/job-photos.php:741
+msgid "This job has hit its %d-photo limit, so new entries can be text-only until you remove a photo below (or raise the limit under PaintClarity > Business > Company Profile)."
+msgstr ""
+
+#: includes/job-checkin.php:592
+msgid "This job is marked complete, so the Time Clock is closed. Hours already logged are below and can still be corrected in Financials."
+msgstr ""
+
+#: includes/job-checkin.php:461
+msgid "This job is marked complete, so there is nothing left to check in to. If that is wrong, ask the office to reopen it."
+msgstr ""
+
+#: includes/manage-jobs.php:2693
+msgid "This job was changed by someone else while you had it open"
+msgstr ""
+
+#: includes/job-financials-addon.php:1315
+msgid "This looks like a fuel receipt."
+msgstr ""
+
+#: includes/expense-duplicates.php:273
+msgid "This may be a duplicate."
+msgstr ""
+
+#: includes/vehicle-log.php:337 includes/vehicle-log.php:780
+msgid "This month"
+msgstr ""
+
+#: includes/job-photos.php:1543
+msgid "This page sat open too long, so the note was not saved. Your text is still in the box: pick the photo again if there was one, then press the button again."
+msgstr ""
+
+#: includes/manage-jobs.php:3070
+msgid "This page sat open too long, so the save was not accepted. What you typed is still here: check it and press the button again."
+msgstr ""
+
+#: includes/job-view.php:1971
+msgid "This week"
+msgstr ""
+
+#: includes/vehicle-log.php:781
+msgid "This year"
+msgstr ""
+
+#. translators: %d: the year
+#: includes/vehicle-log.php:348
+msgid "This year (%d)"
+msgstr ""
+
+#: includes/job-photos.php:1741
+msgid "Those are the same photo, choose two different photos for Before and After."
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Thu"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Thursday"
+msgstr ""
+
+#: includes/job-checkin.php:564
+msgid "Time Clock"
+msgstr ""
+
+#: includes/manage-jobs.php:1888
+msgid "Time Off"
+msgstr ""
+
+#: includes/manage-jobs.php:567
+msgid "Time logged on this job from the Time Clock."
+msgstr ""
+
+#: includes/resource-links.php:451
+msgid "Title"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:350
+msgid "To (optional)"
+msgstr ""
+
+#: includes/job-view.php:1868
+msgid "Today"
+msgstr ""
+
+#: includes/manage-jobs.php:1407
+msgid "Tools"
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Tue"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Tuesday"
+msgstr ""
+
+#: includes/job-view.php:1133
+msgid "Unknown"
+msgstr ""
+
+#: includes/job-photos.php:1926
+msgid "Unpair"
+msgstr ""
+
+#: includes/job-view.php:1869
+msgid "Upcoming"
+msgstr ""
+
+#: paintops.php:356 includes/manage-jobs.php:1032 includes/manage-jobs.php:1203
+msgid "Upgrade to Pro"
+msgstr ""
+
+#: includes/job-photos.php:1979
+msgid "Upload Before Photo"
+msgstr ""
+
+#. translators: %s: the vendor name already on file
+#: paintops.php:1452
+msgid "Use %s"
+msgstr ""
+
+#: includes/job-financials-addon.php:1603
+msgid "Use AI to add details. Reads the receipt photo and fills in Vendor, Category, Amount, and Date below for you to double-check."
+msgstr ""
+
+#: paintops.php:2929 includes/vehicle-log.php:796 includes/vehicle-log.php:847 includes/manage-jobs.php:1011 includes/manage-jobs.php:1161 includes/manage-jobs.php:1403 includes/vehicle-entry-form.php:373
+msgid "Vehicle"
+msgstr ""
+
+#: includes/vehicle-log.php:42
+msgid "Vehicle & Mileage Tracking"
+msgstr ""
+
+#: includes/file-receipt.php:292
+msgid "Vehicle / Gas"
+msgstr ""
+
+#: includes/file-receipt.php:292
+msgid "Vehicle / Mileage"
+msgstr ""
+
+#: includes/manage-jobs.php:1895
+msgid "Vehicle Log"
+msgstr ""
+
+#. translators: %s: the period (this month, this year, all time)
+#: includes/vehicle-log.php:563
+msgid "Vehicle expenses, %s"
+msgstr ""
+
+#: includes/job-photos.php:2294 includes/job-financials-addon.php:1611
+msgid "Vendor"
+msgstr ""
+
+#: includes/manage-jobs.php:1163
+msgid "Videos and links"
+msgstr ""
+
+#: includes/vehicle-log.php:905 includes/job-photos.php:2347 includes/job-view.php:789
+msgid "View"
+msgstr ""
+
+#: includes/job-photos.php:394
+msgid "View Comparison"
+msgstr ""
+
+#: includes/job-photos.php:2528
+msgid "View all & add"
+msgstr ""
+
+#: includes/manage-jobs.php:2923
+msgid "View it"
+msgstr ""
+
+#: includes/job-view.php:1182
+msgid "View on Google Maps"
+msgstr ""
+
+#: includes/vehicle-log.php:905
+msgid "View receipt"
+msgstr ""
+
+#: includes/manage-jobs.php:1027 includes/manage-jobs.php:1191 includes/manage-jobs.php:1414
+msgid "Visualizer"
+msgstr ""
+
+#: includes/manage-jobs.php:1201
+msgid "Walkthrough and guides"
+msgstr ""
+
+#: includes/setup-health.php:180 includes/setup-health.php:182
+msgid "Watch the walkthrough"
+msgstr ""
+
+#: includes/job-view.php:87
+msgid "Waze"
+msgstr ""
+
+#: includes/job-communications.php:660
+msgid "We contacted them"
+msgstr ""
+
+#. WordPress weekday abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Wed"
+msgstr ""
+
+#. WordPress weekday, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "Wednesday"
+msgstr ""
+
+#: includes/job-photos.php:746
+msgid "What happened on the job? (e.g. \"Second coat done on the north wall. Customer wants the trim a shade darker.\")"
+msgstr ""
+
+#: includes/receipt-evidence.php:829
+msgid "What it shows (optional)"
+msgstr ""
+
+#: includes/job-communications.php:668
+msgid "What it was about"
+msgstr ""
+
+#: includes/job-communications.php:670
+msgid "What was said, and anything agreed."
+msgstr ""
+
+#: includes/estimates.php:2514
+msgid "What your customer sees"
+msgstr ""
+
+#: includes/job-communications.php:664
+msgid "When"
+msgstr ""
+
+#: includes/file-receipt.php:264
+msgid "Where does this receipt go? Open the one it belongs to."
+msgstr ""
+
+#: includes/file-receipt.php:517
+msgid "Which job is this receipt for?"
+msgstr ""
+
+#: includes/job-communications.php:659
+msgid "Which way"
+msgstr ""
+
+#: includes/job-view.php:1115
+msgid "You"
+msgstr ""
+
+#: includes/pwa.php:356
+msgid "You are offline. Showing saved job info. Check-ins and check-outs are saved on this phone and sent when you reconnect; other changes wait until then."
+msgstr ""
+
+#: includes/job-photos.php:1619
+msgid "You can only delete a photo you uploaded yourself, ask an Administrator if it needs to come down."
+msgstr ""
+
+#: includes/job-photos.php:2143
+msgid "You can only delete a receipt you uploaded yourself, ask an Administrator if it needs to come down."
+msgstr ""
+
+#: includes/vehicle-log.php:122
+msgid "You can only delete your own entries."
+msgstr ""
+
+#: includes/job-photos.php:1641
+msgid "You can only edit the note on a photo you uploaded yourself, ask an Administrator if it needs to change."
+msgstr ""
+
+#: includes/receipt-evidence.php:515
+msgid "You can only remove a document you uploaded yourself."
+msgstr ""
+
+#. translators: %s: what was asked for, e.g. "this job's figures"
+#: paintops.php:1069
+msgid "You do not have access to %s"
+msgstr ""
+
+#: paintops.php:6067
+msgid "You do not have permission to access PaintClarity."
+msgstr ""
+
+#: includes/job-financials-addon.php:1256
+msgid "You do not have permission to add an expense to this job."
+msgstr ""
+
+#: includes/receipt-evidence.php:437
+msgid "You do not have permission to change the documents on this receipt."
+msgstr ""
+
+#: includes/admin-pages.php:515
+msgid "You do not have permission to manage PaintClarity business settings."
+msgstr ""
+
+#: includes/admin-pages.php:29
+msgid "You do not have permission to manage PaintClarity settings."
+msgstr ""
+
+#: includes/admin-pages.php:1869
+msgid "You do not have permission to manage PaintClarity workers."
+msgstr ""
+
+#: includes/job-communications.php:597
+msgid "You do not have permission to view this job's communications."
+msgstr ""
+
+#. translators: %s: the job number(s) that were checked out, e.g. "#4" or "#4, #7"
+#: includes/job-checkin.php:476
+msgid "You were still checked in on Job %s, so that one was checked out at the same time."
+msgstr ""
+
+#. translators: %s: the check-in time
+#: includes/job-checkin.php:466
+msgid "You're already checked in to this job (since %s). Check out first."
+msgstr ""
+
+#: includes/job-checkin.php:489
+msgid "You're not currently checked in to this job, so there's nothing to check out of. (If you double-tapped or refreshed, your earlier checkout already went through, see the list below.)"
+msgstr ""
+
+#. translators: 1: the business name, 2: the set-password link, 3: the app link
+#: paintops.php:6611
+msgid "You're set up on %1$s's PaintClarity app. Set your password (works once, expires in 24h): %2$s Then open %3$s and use Add to Home Screen."
+msgstr ""
+
+#. translators: %s: the business name
+#: paintops.php:6603
+msgid "You're set up on %s's PaintClarity app, where you'll see your job schedule and log photos, hours, and receipts."
+msgstr ""
+
+#: includes/job-photos.php:1947
+msgid "Your Before photo is saved. Tap \"Take Matching After Photo\" to line up the same angle and shoot the After; the two pair up automatically."
+msgstr ""
+
+#: includes/vehicle-log.php:544 includes/vehicle-entry-form.php:280
+msgid "Your administrator needs to set up a work vehicle before you can log mileage or expenses here. Please check back once that's done."
+msgstr ""
+
+#: includes/manage-jobs.php:574
+msgid "Your jobs, soonest first. Tap one to check in, add photos or file a receipt."
+msgstr ""
+
+#: includes/pwa-timeclock.php:192
+msgid "Your saved check-ins have not reached the office yet. Open this page again once you are online and signed in; they will send automatically."
+msgstr ""
+
+#. translators: %s: the login username
+#: paintops.php:6608
+msgid "Your username: %s"
+msgstr ""
+
+#: includes/vehicle-log.php:484
+msgid "actual vehicle expenses"
+msgstr ""
+
+#. WordPress meridiem, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "am"
+msgstr ""
+
+#: includes/job-followups.php:132
+msgid "billable"
+msgstr ""
+
+#. translators: %s: "miles" or "kilometers"
+#: includes/vehicle-log.php:472
+msgid "business %s"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:343
+msgid "e.g. 24.5"
+msgstr ""
+
+#: includes/vehicle-entry-form.php:366
+msgid "e.g. 62.40"
+msgstr ""
+
+#: includes/job-communications.php:668
+msgid "e.g. Confirmed the bedroom color"
+msgstr ""
+
+#: includes/job-financials-addon.php:1463
+msgid "follow-up"
+msgstr ""
+
+#. translators: %d: number of scheduled days
+#: includes/job-view.php:860 includes/job-view.php:1076
+msgid "for %d days"
+msgstr ""
+
+#: includes/job-view.php:856 includes/job-view.php:1072
+msgid "for 1 day"
+msgstr ""
+
+#: includes/job-view.php:862 includes/job-view.php:1078
+msgid "for < a day"
+msgstr ""
+
+#: includes/job-followups.php:132
+msgid "free/warranty"
+msgstr ""
+
+#. translators: abbreviation of hours, printed after a number
+#: includes/job-checkin.php:633
+msgid "h"
+msgstr ""
+
+#: includes/job-view.php:1976 includes/job-view.php:1990
+msgid "hrs"
+msgstr ""
+
+#: includes/receipt-evidence.php:829
+msgid "i.e. Itemized order detail"
+msgstr ""
+
+#: includes/expense-duplicates.php:330
+msgid "job receipt"
+msgstr ""
+
+#: paintops.php:3021
+msgid "kilometer"
+msgstr ""
+
+#: paintops.php:3021
+msgid "kilometers"
+msgstr ""
+
+#: paintops.php:3019
+msgid "kilometre"
+msgstr ""
+
+#. translators: the Commonwealth spelling; one word in most other languages
+#: paintops.php:3019
+msgid "kilometres"
+msgstr ""
+
+#: includes/job-photos.php:814
+msgid "location"
+msgstr ""
+
+#: paintops.php:3015
+msgid "mile"
+msgstr ""
+
+#: paintops.php:3015
+msgid "miles"
+msgstr ""
+
+#: includes/job-view.php:988
+msgid "moments"
+msgstr ""
+
+#: includes/expense-duplicates.php:281
+msgid "no date"
+msgstr ""
+
+#: includes/job-photos.php:567
+msgid "none yet"
+msgstr ""
+
+#: includes/job-checkin.php:629
+msgid "on the clock"
+msgstr ""
+
+#: includes/expense-duplicates.php:332
+msgid "overhead expense"
+msgstr ""
+
+#. WordPress meridiem, through the gettext bridge
+#: includes/languages.php:bridge
+msgid "pm"
+msgstr ""
+
+#: includes/manage-jobs.php:2276
+msgid "receipts on this job"
+msgstr ""
+
+#. translators: 1: the check-in day and time, 2: hours open so far
+#: includes/dashboard-alerts.php:511
+msgid "since %1$s (%2$s h so far)"
+msgstr ""
+
+#. translators: %s: the site's upload limit, e.g. "2 MB"
+#: includes/job-photos.php:1158
+msgid "that file is too big for this site (the limit is %s). A photo taken with the phone camera is usually fine; a scan or a PDF may need to be smaller."
+msgstr ""
+
+#: includes/job-financials-addon.php:1360
+msgid "this item"
+msgstr ""
+
+#: includes/manage-jobs.php:2185
+msgid "this job's figures"
+msgstr ""
+
+#: includes/manage-jobs.php:2067
+msgid "this job's financials"
+msgstr ""
+
+#: includes/job-hours.php:97
+msgid "this job's hours"
+msgstr ""
+
+#: includes/manage-jobs.php:2043
+msgid "this job's invoices"
+msgstr ""
+
+#: includes/job-payments.php:134 includes/job-payments.php:138
+msgid "this job's payments"
+msgstr ""
+
+#: includes/manage-jobs.php:2240
+msgid "this job's photos"
+msgstr ""
+
+#: paintops.php:1063
+msgid "this page"
+msgstr ""
+
+#: includes/estimates.php:49
+msgid "this quote"
+msgstr ""
+
+#: includes/manage-jobs.php:2696
+msgid "to see what changed. Your values are still below: press Save again to keep yours."
+msgstr ""
+
+#: includes/expense-duplicates.php:334
+msgid "vehicle entry"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "April abbreviation"
+msgid "Apr"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "August abbreviation"
+msgid "Aug"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "December abbreviation"
+msgid "Dec"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "February abbreviation"
+msgid "Feb"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "January abbreviation"
+msgid "Jan"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "July abbreviation"
+msgid "Jul"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "June abbreviation"
+msgid "Jun"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "March abbreviation"
+msgid "Mar"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "May abbreviation"
+msgid "May"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "November abbreviation"
+msgid "Nov"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "October abbreviation"
+msgid "Oct"
+msgstr ""
+
+#. WordPress month abbreviation, through the gettext bridge
+#: includes/languages.php:bridge
+msgctxt "September abbreviation"
+msgid "Sep"
+msgstr ""
+
+#: includes/job-checkin.php:130 includes/job-checkin.php:165
+msgctxt "bottom bar label"
+msgid "Check In"
+msgstr ""
+
+#: includes/job-checkin.php:141
+msgctxt "bottom bar label"
+msgid "Check Out"
+msgstr ""
+
+#: includes/manage-jobs.php:1067
+msgctxt "bottom bar label"
+msgid "My Jobs"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "D, M j"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "D, M jS"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "F j, Y"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "M j"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "M jS"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "M jS, Y"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "Y-m-d"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "d/m/Y"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "g:i a"
+msgstr ""
+
+#. PHP date format; reorder the letters for the language, keep them as letters
+#: includes/languages.php:bridge
+msgctxt "date format"
+msgid "m/d/Y"
+msgstr ""
+

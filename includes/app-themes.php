@@ -239,7 +239,7 @@ input[type="text"], input[type="email"], input[type="date"], input[type="number"
             'css'         => '
 body, body.paintops-app-canvas { background: #e9eaec; }
 .cs-financial-box, .job-card, .paintops-email-quote-box, .cs-rank-card { border-width: 2px; }
-.job-form-section { letter-spacing: 1px; border-left-width: 6px; }
+.job-form-section { letter-spacing: 1px; }
 h1.job-title, .job-card .job-title { text-transform: uppercase; letter-spacing: 0.5px; }
 .job-badge { border-radius: 2px; }
 /* Square the corners that use hardcoded radii (Resources cards, Job Board

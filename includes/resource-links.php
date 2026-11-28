@@ -288,7 +288,9 @@ function paintops_rebrand_resource_titles(): void {
 }
 
 function paintops_display_resources() {
-    if (isset($_POST['rl_submit_url']) && current_user_can('manage_options')) {
+    paintops_resource_assets();
+    if (isset($_POST['rl_submit_url']) && current_user_can('manage_options')
+        && (!function_exists('paintops_once_check') || paintops_once_check())) { // a resent form added the link twice (2026-10-26)
         check_admin_referer('paintops_add_resource', 'paintops_resource_form_nonce');
 
         $title = isset($_POST['rl_title']) ? sanitize_text_field(wp_unslash($_POST['rl_title'])) : '';
@@ -336,6 +338,7 @@ function paintops_display_resources() {
         $output .= '<button type="button" onclick="document.getElementById(\'rl-admin-form\').classList.toggle(\'hidden\');" class="paintops-btn paintops-btn-primary" style="margin-top:20px;margin-bottom:10px;">+ New Resource</button>';
         $output .= '<div id="rl-admin-form" class="hidden rl-admin-form-card"><form method="POST">';
         $output .= paintops_nonce_field('paintops_add_resource', 'paintops_resource_form_nonce', true, false);
+        $output .= function_exists('paintops_once_field') ? paintops_once_field() : ''; // one render, one save (2026-10-26)
         $output .= '<input type="text" name="rl_title" placeholder="Title" aria-label="Resource title" required />';
         $output .= '<input type="url" name="rl_url" placeholder="https://example.com" aria-label="Resource URL" required />';
         $output .= '<button type="submit" class="paintops-btn paintops-btn-primary" name="rl_submit_url" style="margin-top:6px;">Add Resource</button>';
@@ -426,24 +429,32 @@ genBtn.addEventListener('click',function(){
         paintops_add_inline_script('(function(){var CFG=' . $rl_ai_cfg . ';' . $rl_ai_js . '})();');
     }
 
+    $head = $output; // everything above the search toolbar (the add button, the AI box)
     $output .= '<form method="GET" class="rl-toolbar">';
 
     if (is_admin()) {
         $output .= '<input type="hidden" name="page" value="' . esc_attr(isset($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : 'paintops-resources') . '" />';
     } else {
         $output .= '<input type="hidden" name="resources" value="1" />';
+        // On plain permalinks the app page is ?page_id=N, and a GET form
+        // replaces the whole query string, so Sort used to land on the
+        // front page (found by a reviewer 2026-10-19). Carry the page.
+        $rl_page_id = function_exists('paintops_get_app_page_id') ? (int) paintops_get_app_page_id() : 0;
+        if ($rl_page_id > 0 && (string) get_option('permalink_structure') === '') {
+            $output .= '<input type="hidden" name="page_id" value="' . (int) $rl_page_id . '" />';
+        }
     }
 
-    $output .= '<input type="text" name="rl_search" value="' . esc_attr($search_term) . '" placeholder="Search resources..." aria-label="Search resources" />';
-    $output .= '<select name="rl_orderby" aria-label="Sort by">';
-    $output .= '<option value="date"' . selected($orderby, 'date', false) . '>Date</option>';
-    $output .= '<option value="title"' . selected($orderby, 'title', false) . '>Title</option>';
+    $output .= '<input type="text" name="rl_search" value="' . esc_attr($search_term) . '" placeholder="' . esc_attr__('Search resources...', 'paintops') . '" aria-label="' . esc_attr__('Search resources', 'paintops') . '" />';
+    $output .= '<select name="rl_orderby" aria-label="' . esc_attr__('Sort by', 'paintops') . '">';
+    $output .= '<option value="date"' . selected($orderby, 'date', false) . '>' . esc_html__('Date', 'paintops') . '</option>';
+    $output .= '<option value="title"' . selected($orderby, 'title', false) . '>' . esc_html__('Title', 'paintops') . '</option>';
     $output .= '</select>';
-    $output .= '<select name="rl_order" aria-label="Sort direction">';
-    $output .= '<option value="DESC"' . selected($order, 'DESC', false) . '>Descending</option>';
-    $output .= '<option value="ASC"' . selected($order, 'ASC', false) . '>Ascending</option>';
+    $output .= '<select name="rl_order" aria-label="' . esc_attr__('Sort direction', 'paintops') . '">';
+    $output .= '<option value="DESC"' . selected($order, 'DESC', false) . '>' . esc_html__('Descending', 'paintops') . '</option>';
+    $output .= '<option value="ASC"' . selected($order, 'ASC', false) . '>' . esc_html__('Ascending', 'paintops') . '</option>';
     $output .= '</select>';
-    $output .= '<button type="submit" class="button">Sort</button>';
+    $output .= '<button type="submit" class="button">' . esc_html__('Sort', 'paintops') . '</button>';
     $output .= '</form>';
 
     $args = [
@@ -461,7 +472,12 @@ genBtn.addEventListener('click',function(){
     $query = new WP_Query($args);
 
     if (!$query->have_posts()) {
-        return $output . '<p>No resources found.</p>';
+        if ($search_term === '') {
+            // Nothing to search yet: no search box, no sort menus, one plain
+            // sentence (ease-of-use pass, 1.2.084).
+            return $head . '<p class="po-empty-note">' . esc_html__('Nothing here yet. The office can add links and videos for the crew.', 'paintops') . '</p>';
+        }
+        return $output . '<p>' . esc_html__('No resources found.', 'paintops') . '</p>';
     }
 
     $output .= '<ul class="rl-resource-list">';
@@ -488,7 +504,7 @@ genBtn.addEventListener('click',function(){
 
         if ($embed_url !== '') {
             $output .= '<div class="rl-resource-meta">';
-            $output .= "<button type='button' class='button button-small rl-play-toggle' data-target='{$embed_id}'>&#9654; Play here</button>";
+            $output .= "<button type='button' class='button button-small rl-play-toggle' data-target='{$embed_id}' data-play='" . esc_attr__('Play here', 'paintops') . "' data-hide='" . esc_attr__('Hide player', 'paintops') . "'>&#9654; " . esc_html__('Play here', 'paintops') . "</button>";
             $output .= '</div>';
         }
 
@@ -512,37 +528,26 @@ genBtn.addEventListener('click',function(){
 }
 add_shortcode('paintops_resources', 'paintops_display_resources');
 
-function paintops_resource_styles() {
-    // Static CSS, now a bundled stylesheet through the styles API
-    // (assets/css/resource-links.css). Enqueued from the same head hooks
-    // as before; the enqueue helper handles the late timing (late styles
-    // print with the footer).
-    paintops_enqueue_style('resource-links');
-}
-add_action('wp_head', 'paintops_resource_styles');
-add_action('admin_head', 'paintops_resource_styles');
-
 /**
- * Click handler for the "Play here" buttons. Event-delegated on
- * document so it works no matter how many resource lists render on a
- * page, and printed once regardless of how many hooks fire it.
+ * The resource list's stylesheet and "Play here" click handler
+ * (assets/css/resource-links.css, assets/js/resource-links.js).
+ *
+ * ONLY WHERE A LIST RENDERS (Mike 2026-10-03). These used to hang on
+ * wp_head / wp_footer and admin_head / admin_footer unconditionally, so
+ * every page of the site, and every wp-admin screen, loaded the two files
+ * whether or not a resource list was on it (seen on an unrelated page of
+ * creditwww.com). They are now enqueued from paintops_display_resources()
+ * itself, which is the shortcode handler and the app's Resources page, so
+ * they ship exactly where the markup they serve is. Late enqueues are
+ * fine: the helpers register on demand and WordPress prints late styles
+ * and scripts with the footer. The click handler is event-delegated on
+ * document, so one copy serves any number of lists on a page, and repeat
+ * enqueues are no-ops.
  */
-function paintops_resource_scripts() {
-    static $printed = false;
-
-    if ($printed) {
-        return;
-    }
-    $printed = true;
-
-    // Static JS, now a bundled file through the scripts API
-    // (assets/js/resource-links.js). wp_footer/admin_footer at default
-    // priority still run before the footer scripts print, so enqueueing
-    // here is not too late (and repeat enqueues no-op anyway).
+function paintops_resource_assets(): void {
+    paintops_enqueue_style('resource-links');
     paintops_enqueue_script('resource-links');
 }
-add_action('wp_footer', 'paintops_resource_scripts');
-add_action('admin_footer', 'paintops_resource_scripts');
 
 function paintops_add_custom_columns($columns) {
     $columns['rl_url'] = 'URL';

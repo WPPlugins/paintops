@@ -134,7 +134,7 @@ function paintops_render_job_paint_colors_box(int $job_id, bool $embedded = fals
     ?>
     <div class="cs-financial-box">
         <h3>Paint Colors</h3>
-        <p style="color:#777;font-size:13px;margin-top:0;">Color/code, where it's needed (e.g. "Trim and doors" or "Baby's room"), how much, and the sheen - shown to the painter on the job page.</p>
+        <p style="color:#777;font-size:13px;margin-top:0;">Record the color name or code, where it goes, the amount and the sheen. Your painters see these details on the job page.</p>
         <?php paintops_enqueue_style('job-paint-colors-box'); ?>
 
         <?php if (!$embedded): ?><form method="post"><?php endif; ?>
@@ -224,8 +224,8 @@ function paintops_render_paint_colors_list(int $job_id): string {
             <tbody>
                 <?php foreach ($colors as $color): ?>
                     <tr>
-                        <td data-label="Color"><?php echo esc_html($color['color_name'] ?? ''); ?></td>
-                        <td data-label="Product"><?php echo esc_html($color['product'] ?? ''); ?></td>
+                        <td data-label="Color" translate="no" class="notranslate"><?php echo esc_html($color['color_name'] ?? ''); ?></td>
+                        <td data-label="Product" translate="no" class="notranslate"><?php echo esc_html($color['product'] ?? ''); ?></td>
                         <td data-label="Area / Purpose"><?php echo esc_html($color['area'] ?? ''); ?></td>
                         <td data-label="Quantity"><?php echo esc_html($color['quantity'] ?? ''); ?></td>
                         <td data-label="Sheen"><?php echo esc_html($color['sheen'] ?? ''); ?></td>

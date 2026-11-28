@@ -27,7 +27,7 @@ if ( !function_exists( 'paintops_user_can_manage' ) || !paintops_user_can_manage
 }
 // Save the per-user "show excluded jobs" toggle (Mike 2026-09-10). When on it
 // (a) reveals the view-only "Excluded jobs" section below AND (b) folds flagged
-// jobs back into the on-screen tiles (Income / Job Materials / Total Deductions)
+// jobs back into the on-screen tiles (Income / Job Materials / Materials, Vehicle and Overhead)
 // -- Mike 2026-09-12. The coversheets and the Business Financial Report ALWAYS
 // exclude flagged jobs (Mike's rule); they live in pro-expense-reports.php with
 // their own hardcoded filter and are never touched by this toggle.

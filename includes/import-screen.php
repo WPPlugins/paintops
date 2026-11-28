@@ -186,9 +186,9 @@ function paintops_import_handle_download(): void {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="paintclarity-rows-not-imported.csv"');
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['row_in_your_file', 'name', 'why_it_was_skipped']);
+        paintops_fputcsv($out, ['row_in_your_file', 'name', 'why_it_was_skipped']);
         foreach ($rows as $row) {
-            fputcsv($out, [
+            paintops_fputcsv($out, [
                 (int) ($row['line'] ?? 0),
                 (string) ($row['name'] ?? ''),
                 (string) ($row['reason'] ?? ''),

@@ -6,12 +6,22 @@ function toggleFade(id) {
 
     (function() {
         var dateField = document.getElementById('jobDate');
+        if (!dateField) return;
         dateField.addEventListener('change', function() {
             var parts = this.value.split('-');
-            if (parts.length !== 3) return;
-            document.getElementById('pyear').value = parseInt(parts[0], 10);
-            document.getElementById('pmonth').value = parseInt(parts[1], 10);
-            document.getElementById('pday').value = parseInt(parts[2], 10);
+            var y = document.getElementById('pyear');
+            var m = document.getElementById('pmonth');
+            var d = document.getElementById('pday');
+            if (!y || !m || !d) return;
+            if (parts.length !== 3 || !this.value) {
+                y.value = '0';
+                m.value = '0';
+                d.value = '0';
+                return;
+            }
+            y.value = parseInt(parts[0], 10);
+            m.value = parseInt(parts[1], 10);
+            d.value = parseInt(parts[2], 10);
         });
     })();
 

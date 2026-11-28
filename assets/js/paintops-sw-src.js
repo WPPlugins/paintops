@@ -12,9 +12,13 @@ var SHELL_CACHE = 'paintops-shell-' + VERSION;
 // Versioned so a plugin update clears stale cached pages. Without this, a
 // job page cached before a feature shipped (e.g. offline check-in) would
 // be served offline forever, missing the new code. Re-populated fresh by
-// the tier-2 pre-cache and by warmPageCache() on the next online visit.
+// the tier-2 pre-cache and by the next online visit (network first).
 var PAGE_CACHE = 'paintops-pages-' + VERSION;
 var ASSET_CACHE = 'paintops-assets-' + VERSION;
+/* Photos, receipts and documents served through the permission-checked
+ * routes, kept apart from the public assets so that signing out can drop
+ * them without throwing away the shell (1.2.081). */
+var PRIVATE_CACHE = 'paintops-private-' + VERSION;
 
 /* On install: cache the icons (must succeed) and opportunistically the
  * app's start page so the shell is available even on a cold offline
@@ -48,6 +52,7 @@ self.addEventListener('activate', function (event) {
     await Promise.all(keys.map(function (k) {
       if ((k.indexOf('paintops-shell-') === 0 && k !== SHELL_CACHE) ||
           (k.indexOf('paintops-assets-') === 0 && k !== ASSET_CACHE) ||
+          (k.indexOf('paintops-private-') === 0 && k !== PRIVATE_CACHE) ||
           (k.indexOf('paintops-pages-') === 0 && k !== PAGE_CACHE)) {
         return caches.delete(k);
       }
@@ -62,9 +67,9 @@ self.addEventListener('message', function (event) {
 
   /* Logout housekeeping: the page posts this when it renders the
    * "please log in" view, so a shared device does not keep one user's
-   * cached job pages after they sign out. */
+   * cached job pages, or their photos and receipts, after they sign out. */
   if (data.type === 'paintops-clear-pages') {
-    event.waitUntil(caches.delete(PAGE_CACHE));
+    event.waitUntil(Promise.all([caches.delete(PAGE_CACHE), caches.delete(PRIVATE_CACHE)]));
     return;
   }
 
@@ -77,10 +82,34 @@ self.addEventListener('message', function (event) {
   if (data.type === 'paintops-precache' && Array.isArray(data.urls)) {
     event.waitUntil((async function () {
       var cache = await caches.open(PAGE_CACHE);
+      var priv = await caches.open(PRIVATE_CACHE);
       await Promise.all(data.urls.map(async function (u) {
         try {
-          var r = await fetch(u, { credentials: 'same-origin' });
-          if (r && r.ok && r.type === 'basic') { await cache.put(u, r.clone()); }
+          // The header tells the server this is the worker's own copy, not
+          // the painter's visit, so it must not take their one-time save
+          // banner (paintops_flash_take()).
+          var r = await fetch(u, { credentials: 'same-origin', headers: { 'X-PaintOps-Precache': '1' } });
+          if (!(r && r.ok && r.type === 'basic')) { return; }
+          await cache.put(u, r.clone());
+          /* The page's photo thumbnails come with it (1.2.081): a job
+           * saved for the day is no use in a basement without its photos,
+           * and photos are served through a route the worker only sees
+           * when the browser asks. Up to forty per page, in the private
+           * cache that sign-out clears. */
+          var html = await r.text();
+          var re = /admin-post\.php\?action=paintops_photo(?:&amp;|&)[^"'\s<>]*?size=thumb[^"'\s<>]*/g;
+          var seen = {}; var m; var n = 0;
+          while ((m = re.exec(html)) !== null && n < 40) {
+            var p = m[0].replace(/&amp;/g, '&').replace(/&#038;/g, '&');
+            var abs; try { abs = new URL(p, u).href; } catch (e2) { continue; }
+            if (seen[abs]) { continue; }
+            seen[abs] = true; n++;
+            try {
+              if (await priv.match(abs)) { continue; }
+              var pr = await fetch(abs, { credentials: 'same-origin' });
+              if (pr && pr.ok) { await priv.put(abs, pr); }
+            } catch (e3) { /* skip this one */ }
+          }
         } catch (e) { /* offline or a bad URL, skip it */ }
       }));
     })());
@@ -91,15 +120,16 @@ function isStaticAsset(url) {
   return /\.(?:css|js|mjs|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|otf)(?:\?|$)/i.test(url.pathname);
 }
 
-/* A receipt image or a supporting document, served through the
- * capability-checked route rather than from the uploads folder. Matched
- * on the exact action names so nothing else under admin-post.php is
- * touched. The nonce in the query string is part of the cache key, which
- * is fine: a stale key simply misses and re-fetches. */
+/* A job photo, a receipt image or a supporting document, served through
+ * the capability-checked routes rather than from the uploads folder.
+ * Matched on the exact action names so nothing else under admin-post.php
+ * is touched. A receipt or document link carries a nonce that is part of
+ * the cache key, which is fine: a stale key simply misses and re-fetches.
+ * A photo link has no nonce (1.2.081), so the same photo is one entry. */
 function isPrivateFileRequest(url) {
   if (url.pathname.indexOf('admin-post.php') === -1) { return false; }
   var action = url.searchParams ? url.searchParams.get('action') : '';
-  return action === 'paintops_receipt' || action === 'paintops_evidence';
+  return action === 'paintops_photo' || action === 'paintops_receipt' || action === 'paintops_evidence';
 }
 
 /* A minimal, self-contained offline page for a route that was never
@@ -107,7 +137,7 @@ function isPrivateFileRequest(url) {
 function offlinePage() {
   var html = '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<title>Reconnecting - PaintClarity</title><style>' +
+    '<title>Reconnecting: PaintClarity</title><style>' +
     'body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;' +
     'background:#2f5f7a;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}' +
     '.box{max-width:360px}h1{font-size:22px;margin:0 0 10px}p{font-size:15px;line-height:1.5;opacity:.92;margin:0 0 20px}' +
@@ -150,6 +180,10 @@ async function offlineNavigation(request) {
 async function withOfflineBanner(cached) {
   try {
     var text = await cached.clone().text();
+    // A one-time save banner ("Checked in at 7:14 pm") that happened to
+    // be on the page when it was saved has no place in a copy opened
+    // offline later; the server marks it so it can be dropped here.
+    text = text.replace(/<!--po-flash-->[\s\S]*?<!--\/po-flash-->/g, '');
     var bodyOpen = text.search(/<body[^>]*>/i);
     if (bodyOpen === -1) { return cached; }
     var insertAt = text.indexOf('>', bodyOpen) + 1;
@@ -182,31 +216,47 @@ async function withOfflineBanner(cached) {
   }
 }
 
-/* Warm the page cache in the background after an online visit, so the
- * page can be read later with no signal. ALWAYS re-fetches and overwrites
- * any existing entry (network-first) rather than skipping when one is
- * already cached: this page can reflect per-request state (logged in vs.
- * the "please log in" gate, a job's current status) that changes between
- * visits, so a stale snapshot from a previous state, e.g. cached the one
- * time the login cookie had expired, would otherwise be served offline
- * forever afterward even after the user is logged back in. Best-effort,
- * never user-facing. */
-async function warmPageCache(request) {
-  try {
-    var res = await fetch(request);
-    if (res && res.ok && res.type === 'basic') {
-      var cache = await caches.open(PAGE_CACHE);
-      await cache.put(request, res.clone());
+/* Network first for an app page while online; see the fetch handler.
+ * A redirect (the login gate) and a server error pass through untouched,
+ * because both are the live truth. Only a failed request, or one that is
+ * still hanging after SLOW_MS with a saved copy in hand, falls back. */
+var SLOW_MS = 6000;
+async function networkFirstNavigation(request) {
+  var cache = await caches.open(PAGE_CACHE);
+  var cached = null;
+  try { cached = await cache.match(request); } catch (e) { cached = null; }
+  var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var timer = null;
+  var net = fetch(request, controller ? { signal: controller.signal } : undefined)
+    .then(function (res) { return res; }, function () { return null; });
+  var res;
+  if (cached && controller) {
+    var slow = new Promise(function (resolve) { timer = setTimeout(function () { resolve('slow'); }, SLOW_MS); });
+    res = await Promise.race([net, slow]);
+    if (res === 'slow') {
+      try { controller.abort(); } catch (e) { /* ignore */ }
+      return withOfflineBanner(cached);
     }
-  } catch (e) { /* best effort */ }
+  } else {
+    res = await net;
+  }
+  if (timer) { clearTimeout(timer); }
+  if (res) {
+    if (res.ok && res.type === 'basic') {
+      cache.put(request, res.clone()).catch(function () {});
+    }
+    return res;
+  }
+  if (cached) { return withOfflineBanner(cached); }
+  return offlinePage();
 }
 
 /* Static assets: stale-while-revalidate. Serve the cached copy instantly
  * (fast, and works offline), but always kick off a background fetch to
  * refresh it, so an updated asset heals itself on the next load without
  * waiting for a version bump. With no cached copy yet, wait on network. */
-async function handleAssetRequest(request, event) {
-  var cache = await caches.open(ASSET_CACHE);
+async function handleAssetRequest(request, event, cacheName) {
+  var cache = await caches.open(cacheName || ASSET_CACHE);
   var cached = await cache.match(request);
   var networkPromise = fetch(request).then(function (res) {
     if (res && res.ok) { cache.put(request, res.clone()); }
@@ -228,12 +278,13 @@ self.addEventListener('fetch', function (event) {
   try { url = new URL(request.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) { return; }
 
-  // RECEIPTS AND THEIR DOCUMENTS ARE THE ONE EXCEPTION TO THE wp-admin
-  // RULE BELOW (2026-09-24). They used to be ordinary /wp-content/uploads
-  // image URLs, so isStaticAsset() matched them and a painter could open
-  // a receipt on a job with no signal. Now that they are served through a
-  // permission-checked route on admin-post.php, the blanket wp-admin
-  // bypass would drop them out of the cache and take that away.
+  // PHOTOS, RECEIPTS AND THEIR DOCUMENTS ARE THE ONE EXCEPTION TO THE
+  // wp-admin RULE BELOW (receipts 2026-09-24, job photos 1.2.081). They
+  // used to be ordinary /wp-content/uploads image URLs, so
+  // isStaticAsset() matched them and a painter could open a job's photos
+  // with no signal. Now that they are served through a permission-checked
+  // route on admin-post.php, the blanket wp-admin bypass would drop them
+  // out of the cache and take that away.
   //
   // What is cached here is a file this person was already allowed to see,
   // in their own browser, on their own phone. The check happens on the
@@ -241,14 +292,19 @@ self.addEventListener('fetch', function (event) {
   // anyone anything, it only keeps what they already received. The cache
   // is versioned with the plugin, so it clears on every update.
   if (isPrivateFileRequest(url)) {
-    event.respondWith(handleAssetRequest(request, event));
+    event.respondWith(handleAssetRequest(request, event, PRIVATE_CACHE));
     return;
   }
 
-  // Never get between the user and wp-admin / login / ajax.
-  if (url.pathname.indexOf('/wp-admin') === 0 ||
-      url.pathname.indexOf('/wp-login') === 0 ||
-      url.pathname.indexOf('/wp-json') === 0 ||
+  // Never get between the user and wp-admin / login / ajax. Matched
+  // anywhere in the path, not only at the start: with WordPress installed
+  // in a folder (example.com/wp/) these live at /wp/wp-admin/ and
+  // /wp/wp-login.php, and a root-anchored test missed them, so on a
+  // plain-permalink site (APP_PATH "/wp/") every admin page was being
+  // warmed into the page cache (subdirectory audit, 2026-10-12).
+  if (url.pathname.indexOf('/wp-admin') !== -1 ||
+      url.pathname.indexOf('/wp-login') !== -1 ||
+      url.pathname.indexOf('/wp-json') !== -1 ||
       url.pathname.indexOf('admin-ajax.php') !== -1) {
     return;
   }
@@ -257,15 +313,20 @@ self.addEventListener('fetch', function (event) {
     // Only concern ourselves with navigations inside the app.
     if (url.pathname.indexOf(APP_PATH) === 0) {
       if (self.navigator && self.navigator.onLine === false) {
-        // Genuinely offline: serve a saved page or the fallback screen.
+        // The device says it is offline: a saved page or the fallback
+        // screen, no network attempt.
         event.respondWith(offlineNavigation(request));
       } else {
-        // Online: DO NOT intercept. Let the browser do a normal native
-        // navigation, which is always reliable and can never be blocked
-        // or fail on the worker's own fetch (the cause of a page wrongly
-        // showing "offline" while connected). Warm the cache in the
-        // background so this page is still readable later with no signal.
-        event.waitUntil(warmPageCache(request));
+        // NETWORK FIRST, SAVED COPY AS THE FALLBACK (1.2.080, audit
+        // 2026-10-13 P2-18, decision 16a). The live page is asked for and
+        // cached on the way through; when the request fails, or a saved
+        // copy exists and the network has not answered within a few
+        // seconds (one bar and no throughput reports itself as online),
+        // the saved copy is served with its banner. Until 1.2.079 the
+        // worker stood aside whenever the device claimed to be online, so
+        // a painter on a weak signal got Chrome's "No internet" page with
+        // the job sitting saved on the phone.
+        event.respondWith(networkFirstNavigation(request));
       }
     }
     return;

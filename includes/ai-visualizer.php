@@ -52,6 +52,71 @@ if ( !defined( 'ABSPATH' ) ) {
  * 2026-09-28: "the main tab AI visualizer"). ?job= is carried across so a
  * painter who arrived from a job stays attached to it on either tab.
  */
+/**
+ * The job's photos as a strip both Visualizer tabs can show (2026-10-01):
+ * id, thumbnail url, full-size url and a caption a person can tell apart.
+ * The caption is the photo's note when it has one, else its role (before,
+ * after) and the day it was taken or uploaded, with a short count so two
+ * photos from the same minute never read the same. Capped at twelve,
+ * newest first, photos only (not receipts), and only when the viewer may
+ * see the job.
+ *
+ * @return array<int, array{id:int, url:string, full_url:string, caption:string}>
+ */
+function paintops_visualizer_job_photo_strip(  int $job_id  ) : array {
+    if ( $job_id <= 0 || !function_exists( 'paintops_get_job_photos' ) ) {
+        return [];
+    }
+    if ( function_exists( 'paintops_user_can_view_job' ) && !paintops_user_can_view_job( $job_id ) ) {
+        return [];
+    }
+    $out = [];
+    $n = 0;
+    foreach ( paintops_get_job_photos( $job_id, 'photo' ) as $p ) {
+        if ( !empty( $p['is_pdf'] ) || empty( $p['url'] ) ) {
+            continue;
+        }
+        $n++;
+        $out[] = [
+            'id'       => (int) $p['id'],
+            'url'      => (string) $p['url'],
+            'full_url' => (string) ($p['full_url'] ?? $p['url']),
+            'caption'  => paintops_job_photo_caption( $p, $n ),
+        ];
+        if ( count( $out ) >= 12 ) {
+            break;
+        }
+    }
+    return $out;
+}
+
+/**
+ * One line that tells a photo apart from its neighbours. Used by both
+ * Visualizer strips and by the before/after chooser on Notes & Photos.
+ *
+ * @param array<string, mixed> $p a row from paintops_get_job_photos()
+ */
+function paintops_job_photo_caption(  array $p, int $ordinal = 0  ) : string {
+    $note = trim( (string) ($p['notes'] ?? '') );
+    if ( $note !== '' ) {
+        return ( mb_strlen( $note ) > 40 ? mb_substr( $note, 0, 38 ) . '...' : $note );
+    }
+    $role = (string) ($p['photo_role'] ?? '');
+    $lead = ( $role === 'before' ? 'Before' : (( $role === 'after' ? 'After' : 'Photo' )) );
+    if ( $ordinal > 0 ) {
+        $lead .= ' ' . $ordinal;
+    }
+    $when = (string) ($p['taken_at'] ?? '');
+    if ( $when === '' || $when === '0000-00-00 00:00:00' ) {
+        $when = (string) ($p['uploaded_at'] ?? '');
+    }
+    $ts = ( $when !== '' ? strtotime( $when ) : false );
+    if ( $ts ) {
+        $lead .= ', ' . (( function_exists( 'paintops_fmt_date' ) ? paintops_fmt_date( $ts ) : gmdate( 'M j', $ts ) )) . ' ' . gmdate( 'g:i a', $ts );
+    }
+    return $lead;
+}
+
 function paintops_render_visualizer_tabs(  string $active  ) : void {
     $job_id = ( isset( $_GET['job'] ) ? absint( wp_unslash( $_GET['job'] ) ) : 0 );
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing arg
@@ -61,7 +126,12 @@ function paintops_render_visualizer_tabs(  string $active  ) : void {
     if ( $job_id > 0 ) {
         $base['job'] = $job_id;
     }
-    $ai_url = paintops_admin_url( $base );
+    // The AI tab link names its tab explicitly: on a Free site a bare
+    // ?visualizer=1 opens Manual (color-visualizer.php), so this link is the
+    // one way to the AI tab there. Pro is unaffected either way.
+    $ai_url = paintops_admin_url( $base + [
+        'tab' => 'ai',
+    ] );
     $manual_url = paintops_admin_url( $base + [
         'tab' => 'manual',
     ] );

@@ -279,11 +279,11 @@ function paintops_render_photo_picker_input(string $name, string $id = '', bool 
         : 'display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;';
     ?>
     <span class="paintops-photo-picker" style="<?php echo esc_attr($wrapper_style); ?>">
-        <input type="file"<?php echo wp_kses($id_attr . $name_attr, paintops_kses_allowed_html(), paintops_kses_protocols()); ?> class="paintops-photo-input pp-real-input" accept="<?php echo esc_attr($accept_attr); ?>" aria-label="<?php echo esc_attr($allow_pdf ? 'Selected photo or PDF' : 'Selected photo'); ?>" style="display:none;"<?php echo wp_kses($required_attr . $autosubmit_attr, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>>
-        <input type="file" class="pp-camera-input" accept="image/*" capture="environment" aria-label="Take a photo" style="display:none;">
-        <input type="file" class="pp-library-input" accept="<?php echo esc_attr($accept_attr); ?>" aria-label="<?php echo esc_attr($allow_pdf ? 'Choose a photo or PDF' : 'Choose a photo'); ?>" style="display:none;">
-        <button type="button" class="paintops-btn paintops-btn-secondary pp-camera-btn">Take Photo</button>
-        <button type="button" class="paintops-btn paintops-btn-secondary pp-library-btn"><?php echo esc_attr($allow_pdf ? 'Choose Photo/PDF' : 'Choose Photo'); ?></button>
+        <input type="file"<?php echo wp_kses($id_attr . $name_attr, paintops_kses_allowed_html(), paintops_kses_protocols()); ?> class="paintops-photo-input pp-real-input" accept="<?php echo esc_attr($accept_attr); ?>" aria-label="<?php echo esc_attr($allow_pdf ? __('Selected photo or PDF', 'paintops') : __('Selected photo', 'paintops')); ?>" style="display:none;"<?php echo wp_kses($required_attr . $autosubmit_attr, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>>
+        <input type="file" class="pp-camera-input" accept="image/*" capture="environment" aria-label="<?php esc_attr_e('Take a photo', 'paintops'); ?>" style="display:none;">
+        <input type="file" class="pp-library-input" accept="<?php echo esc_attr($accept_attr); ?>" aria-label="<?php echo esc_attr($allow_pdf ? __('Choose a photo or PDF', 'paintops') : __('Choose a photo', 'paintops')); ?>" style="display:none;">
+        <button type="button" class="paintops-btn paintops-btn-secondary pp-camera-btn"><?php esc_html_e('Take Photo', 'paintops'); ?></button>
+        <button type="button" class="paintops-btn paintops-btn-secondary pp-library-btn"><?php echo esc_attr($allow_pdf ? __('Choose Photo/PDF', 'paintops') : __('Choose Photo', 'paintops')); ?></button>
         <span class="pp-filename" style="color:#777;font-size:12px;"></span>
     </span>
     <?php
@@ -314,7 +314,7 @@ function paintops_echo_photo_picker_script(): void {
  */
 function paintops_render_before_after_capture_button(int $beforeId, string $beforeUrl): void {
     ?>
-    <button type="button" class="paintops-btn paintops-btn-secondary pp-take-after-btn" data-before-id="<?php echo esc_attr((string) $beforeId); ?>" data-before-url="<?php echo esc_url($beforeUrl); ?>" style="width:100%;margin-top:6px;">Take Matching After Photo</button>
+    <button type="button" class="paintops-btn paintops-btn-secondary pp-take-after-btn" data-before-id="<?php echo esc_attr((string) $beforeId); ?>" data-before-url="<?php echo esc_url($beforeUrl); ?>" style="width:100%;margin-top:6px;"><?php esc_html_e('Take Matching After Photo', 'paintops'); ?></button>
     <?php
 }
 
@@ -353,29 +353,29 @@ function paintops_echo_before_after_capture_script(int $job_id): void {
         <div style="position:relative;width:100%;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 0;box-sizing:border-box;">
             <div class="pp-after-stage" style="position:relative;max-width:100%;max-height:65vh;">
                 <video class="pp-after-video" playsinline autoplay muted style="max-width:100%;max-height:65vh;display:block;"></video>
-                <img class="pp-after-ghost" alt="Before photo (ghost overlay)" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;opacity:0.4;pointer-events:none;">
+                <img class="pp-after-ghost" alt="<?php esc_attr_e('Before photo (ghost overlay)', 'paintops'); ?>" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;opacity:0.4;pointer-events:none;">
             </div>
             <canvas class="pp-after-canvas" style="display:none;"></canvas>
 
             <div style="width:100%;max-width:400px;padding:12px;color:#fff;text-align:center;">
-                <label style="font-size:12px;display:block;margin-bottom:4px;">Ghost opacity</label>
-                <input type="range" class="pp-after-opacity" min="0" max="100" value="40" aria-label="After photo opacity" style="width:100%;">
+                <label style="font-size:12px;display:block;margin-bottom:4px;"><?php esc_html_e('Ghost opacity', 'paintops'); ?></label>
+                <input type="range" class="pp-after-opacity" min="0" max="100" value="40" aria-label="<?php esc_attr_e('After photo opacity', 'paintops'); ?>" style="width:100%;">
             </div>
 
             <div style="display:flex;gap:12px;padding:8px 12px 16px;">
-                <button type="button" class="paintops-btn paintops-btn-secondary pp-after-cancel">Cancel</button>
-                <button type="button" class="paintops-btn paintops-btn-primary pp-after-capture">Capture</button>
+                <button type="button" class="paintops-btn paintops-btn-secondary pp-after-cancel"><?php esc_html_e('Cancel', 'paintops'); ?></button>
+                <button type="button" class="paintops-btn paintops-btn-primary pp-after-capture"><?php esc_html_e('Capture', 'paintops'); ?></button>
             </div>
 
             <p class="pp-after-fallback-note" style="display:none;color:#fff;font-size:12px;max-width:320px;text-align:center;padding:0 12px 16px;">
-                Camera preview isn't available here, use your device's camera/photo picker below instead. Your Before photo is shown above for reference while you line up the shot.
+                <?php esc_html_e('Camera preview isn\'t available here, use your device\'s camera/photo picker below instead. Your Before photo is shown above for reference while you line up the shot.', 'paintops'); ?>
             </p>
-            <img class="pp-after-fallback-ghost" alt="Before photo" style="display:none;max-width:260px;max-height:260px;border-radius:6px;border:1px solid #666;margin-bottom:10px;">
+            <img class="pp-after-fallback-ghost" alt="<?php esc_attr_e('Before photo', 'paintops'); ?>" style="display:none;max-width:260px;max-height:260px;border-radius:6px;border:1px solid #666;margin-bottom:10px;">
 
             <form method="post" enctype="multipart/form-data" class="pp-after-form" style="text-align:center;">
                 <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
                 <input type="hidden" name="paintops_upload_after_photo" class="pp-after-before-id" value="">
-                <input type="file" name="job_after_photo_file" class="pp-after-fallback-input" accept="image/*" capture="environment" aria-label="After photo" style="display:none;">
+                <input type="file" name="job_after_photo_file" class="pp-after-fallback-input" accept="image/*" capture="environment" aria-label="<?php esc_attr_e('After photo', 'paintops'); ?>" style="display:none;">
             </form>
         </div>
     </div>
@@ -391,7 +391,7 @@ function paintops_echo_before_after_capture_script(int $job_id): void {
  */
 function paintops_render_compare_trigger_button(string $beforeUrl, string $afterUrl): void {
     ?>
-    <button type="button" class="paintops-btn paintops-btn-secondary pp-view-compare-btn" data-before-url="<?php echo esc_url($beforeUrl); ?>" data-after-url="<?php echo esc_url($afterUrl); ?>" style="width:100%;">View Comparison</button>
+    <button type="button" class="paintops-btn paintops-btn-secondary pp-view-compare-btn" data-before-url="<?php echo esc_url($beforeUrl); ?>" data-after-url="<?php echo esc_url($afterUrl); ?>" style="width:100%;"><?php esc_html_e('View Comparison', 'paintops'); ?></button>
     <?php
 }
 
@@ -421,18 +421,18 @@ function paintops_echo_before_after_compare_script(): void {
     <div class="pp-compare-modal-overlay" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,0.9);overflow-y:auto;">
         <div style="max-width:700px;margin:0 auto;padding:20px 16px;">
             <div class="pp-compare-stage" style="position:relative;width:100%;overflow:hidden;border-radius:6px;background:#111;">
-                <img class="pp-compare-before" alt="Before" style="display:block;width:100%;height:auto;">
-                <img class="pp-compare-after" alt="After" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);">
+                <img class="pp-compare-before" alt="<?php esc_attr_e('Before', 'paintops'); ?>" style="display:block;width:100%;height:auto;">
+                <img class="pp-compare-after" alt="<?php esc_attr_e('After', 'paintops'); ?>" style="position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;clip-path:inset(0 0 0 50%);">
                 <div class="pp-compare-divider" style="position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;pointer-events:none;"></div>
             </div>
 
-            <input type="range" class="pp-compare-slider" min="0" max="100" value="50" aria-label="Before and after comparison position" style="width:100%;margin-top:14px;">
+            <input type="range" class="pp-compare-slider" min="0" max="100" value="50" aria-label="<?php esc_attr_e('Before and after comparison position', 'paintops'); ?>" style="width:100%;margin-top:14px;">
             <div style="display:flex;justify-content:space-between;color:#fff;font-size:12px;margin-top:2px;">
-                <span>Before</span><span>After</span>
+                <span><?php esc_html_e('Before', 'paintops'); ?></span><span><?php esc_html_e('After', 'paintops'); ?></span>
             </div>
 
             <div style="text-align:center;margin-top:16px;">
-                <button type="button" class="paintops-btn paintops-btn-secondary pp-compare-close">Close</button>
+                <button type="button" class="paintops-btn paintops-btn-secondary pp-compare-close"><?php esc_html_e('Close', 'paintops'); ?></button>
             </div>
         </div>
     </div>
@@ -481,16 +481,25 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
         $private_file  = (string) ($row['private_file'] ?? '');
 
         // TWO KINDS OF ROW LIVE HERE AT ONCE, and this is the one place
-        // that has to know it. A job PHOTO is a media-library attachment
-        // and always will be. A RECEIPT is a file in private storage,
-        // unless it was filed before that shipped and has not been
-        // migrated yet, in which case it is still an attachment. See
-        // includes/receipt-storage.php.
+        // that has to know it. A row filed since private storage shipped
+        // (receipts 1.2.058, photos 1.2.081) is a file in the private
+        // folder; a row from before that has not been migrated yet is
+        // still a media-library attachment. A receipt comes back through
+        // the nonced receipt route (includes/receipt-storage.php), a photo
+        // through the photo route with its thumbnail
+        // (includes/photo-storage.php).
         if ($private_file !== '') {
-            $view = paintops_receipt_view('job', (int) $row['id'], $private_file, 0);
-            $row['url']      = $view['url'];
-            $row['full_url'] = $view['url'];
-            $row['is_pdf']   = $view['is_pdf'];
+            if ((string) $row['context'] === 'receipt') {
+                $view = paintops_receipt_view('job', (int) $row['id'], $private_file, 0);
+                $row['url']      = $view['url'];
+                $row['full_url'] = $view['url'];
+                $row['is_pdf']   = $view['is_pdf'];
+            } else {
+                $view = paintops_photo_view((int) $row['id']);
+                $row['url']      = $view['url'];
+                $row['full_url'] = $view['full_url'];
+                $row['is_pdf']   = false;
+            }
         } else {
             $thumb = wp_get_attachment_image_url($attachment_id, 'medium');
             $full = wp_get_attachment_image_url($attachment_id, 'full');
@@ -511,10 +520,11 @@ function paintops_get_job_photos(int $job_id, string $context = 'photo', ?int $e
         $uploader = (int) $row['uploaded_by'] > 0 ? get_userdata((int) $row['uploaded_by']) : false;
         $row['uploaded_by_name'] = $uploader ? $uploader->display_name : 'Someone';
 
-        // Plain date()/strtotime(), matching how every other stored
-        // timestamp in this plugin (createdOn, uploaded_at itself
-        // before this) is already displayed elsewhere, no GMT/site-
-        // timezone conversion layered on top, for consistency.
+        // Plain date()/strtotime(): uploaded_at is a site-time stamp
+        // (written with current_time() since 1.2.080; rows from before
+        // were shifted from the database clock once, at the upgrade, see
+        // paintops_convert_db_clock_stamps()), so no timezone conversion
+        // is layered on top, the same as every other stamp displayed here.
         $row['uploaded_at_display'] = !empty($row['uploaded_at'])
             ? paintops_fmt_datetime(strtotime((string) $row['uploaded_at']))
             : '';
@@ -554,7 +564,7 @@ function paintops_acc_count_chip(array $parts): string {
         return $p !== '';
     }));
     if (!$parts) {
-        return '<span class="pv-acc-count is-empty">none yet</span>';
+        return '<span class="pv-acc-count is-empty">' . esc_html__('none yet', 'paintops') . '</span>';
     }
     return '<span class="pv-acc-count">' . esc_html(implode(', ', $parts)) . '</span>';
 }
@@ -566,6 +576,19 @@ function paintops_acc_count_chip(array $parts): string {
 function paintops_count_label(int $n, string $singular, string $plural = ''): string {
     if ($n <= 0) {
         return '';
+    }
+    // The three kinds this is called with each have their own plural
+    // string, so a translator can inflect them (1.2.083).
+    switch ($singular) {
+        case 'photo':
+            /* translators: %d: number of photos */
+            return sprintf(_n('%d photo', '%d photos', $n, 'paintops'), $n);
+        case 'note':
+            /* translators: %d: number of notes */
+            return sprintf(_n('%d note', '%d notes', $n, 'paintops'), $n);
+        case 'pair':
+            /* translators: %d: number of before/after pairs */
+            return sprintf(_n('%d pair', '%d pairs', $n, 'paintops'), $n);
     }
     $plural = $plural !== '' ? $plural : $singular . 's';
     return $n . ' ' . ($n === 1 ? $singular : $plural);
@@ -580,17 +603,26 @@ function paintops_get_job_feed(int $job_id): array {
 
     $table = paintops_table('job_photos');
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT id, job_id, expense_id, context, attachment_id, uploaded_by, uploaded_at, notes, taken_at, gps_lat, gps_lng, photo_role, paired_photo_id
+        "SELECT id, job_id, expense_id, context, attachment_id, private_file, uploaded_by, uploaded_at, notes, taken_at, gps_lat, gps_lng, photo_role, paired_photo_id
          FROM %i
          WHERE job_id = %d AND context IN ('note','photo')
          ORDER BY uploaded_at DESC, id DESC", $table, $job_id), ARRAY_A) ?: [];
 
     foreach ($rows as &$row) {
         $attachment_id = (int) $row['attachment_id'];
-        $thumb = $attachment_id > 0 ? wp_get_attachment_image_url($attachment_id, 'medium') : false;
-        $full  = $attachment_id > 0 ? wp_get_attachment_image_url($attachment_id, 'full') : false;
-        $row['url']      = $thumb ?: ($full ?: '');
-        $row['full_url'] = $full ?: $row['url'];
+        $private_file  = trim((string) ($row['private_file'] ?? ''));
+        if ($private_file !== '') {
+            // A photo in private storage (1.2.081); see paintops_get_job_photos().
+            $view = paintops_photo_view((int) $row['id']);
+            $row['url']      = $view['url'];
+            $row['full_url'] = $view['full_url'];
+        } else {
+            $thumb = $attachment_id > 0 ? wp_get_attachment_image_url($attachment_id, 'medium') : false;
+            $full  = $attachment_id > 0 ? wp_get_attachment_image_url($attachment_id, 'full') : false;
+            $row['url']      = $thumb ?: ($full ?: '');
+            $row['full_url'] = $full ?: $row['url'];
+        }
+        $row['private'] = ($private_file !== '');
 
         $uploader = (int) $row['uploaded_by'] > 0 ? get_userdata((int) $row['uploaded_by']) : false;
         $row['uploaded_by_name'] = $uploader ? $uploader->display_name : 'Someone';
@@ -637,8 +669,13 @@ function paintops_add_job_text_note(int $job_id, string $notes) {
             'attachment_id' => null,
             'uploaded_by' => get_current_user_id(),
             'notes'       => $notes,
+            // Site time, like every other stamp the plugin writes (1.2.080,
+            // audit 2026-10-13 P2-6): left to the column default the database
+            // filled it from ITS clock, UTC on most hosts, and a note written
+            // at 11:16 am read "6:16 pm" on a Phoenix site.
+            'uploaded_at' => current_time('mysql'),
         ],
-        ['%d', '%s', '%d', '%d', '%s']
+        ['%d', '%s', '%d', '%d', '%s', '%s']
     );
 
     if ($ok === false) {
@@ -672,6 +709,20 @@ function paintops_render_job_notes_box(int $job_id): void {
     // three sections share name="pv-note-acc" (an exclusive accordion), so
     // exactly one gets `open`, chosen by which form was just submitted.
     $pv_active_acc = 'note';
+    // SHOW WHAT WAS JUST SAVED (Codex 2026-10-03): after "Note added" the
+    // composer used to stay open and the log stayed closed, so the painter
+    // could not see the text, the name and the time without another tap.
+    // A successful add now opens the log with the new entry on top, marked
+    // "Just added". A failed add (empty, or a bad photo) keeps the composer
+    // open so the text is still there to fix.
+    $pv_just_added = paintops_job_note_just_added() || !empty($_GET['pvNew']); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display state carried by the redirect after a save
+    if ($pv_just_added) {
+        $pv_active_acc = 'notes';
+    }
+    $pv_acc_get = sanitize_key((string) ($_GET['pvAcc'] ?? '')); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display state only
+    if (in_array($pv_acc_get, ['notes', 'ba'], true)) {
+        $pv_active_acc = $pv_acc_get;
+    }
     if (isset($_POST['paintops_delete_job_photo']) || isset($_POST['paintops_save_job_photo_notes'])) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- routing dispatch only, each branch handler verifies its own nonce before acting
         $pv_active_acc = 'notes';
     } elseif (isset($_POST['paintops_upload_before_photo']) || isset($_POST['paintops_upload_after_photo']) || isset($_POST['paintops_pair_existing_photos']) || isset($_POST['paintops_unpair_job_photo'])) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- routing dispatch only, each branch handler verifies its own nonce before acting
@@ -681,21 +732,28 @@ function paintops_render_job_notes_box(int $job_id): void {
     <?php paintops_enqueue_style('job-photos-notes'); ?>
 
     <details class="pv-acc" name="pv-note-acc"<?php echo esc_attr($pv_active_acc === 'note' ? ' open' : ''); ?>>
-        <summary>New Photo or Note</summary>
+        <summary><?php esc_html_e('New Photo or Note', 'paintops'); ?></summary>
         <div class="pv-acc-body">
-        <p style="color:#777;font-size:13px;margin-top:0;">Log what happened on the job: a quick note, a photo, or both. Everything is stamped with the time and who added it.</p>
+        <?php // The sentence that opened this box repeated the composer's placeholder (Mike 2026-10-28); gone. ?>
         <?php if ($at_photo_limit): ?>
-            <p style="color:#b00;font-size:13px;">This job has hit its <?php echo esc_html((string) $limit); ?>-photo limit, so new entries can be text-only until you remove a photo below (or raise the limit under PaintClarity &gt; Business &gt; Company Profile).</p>
+            <p style="color:#b00;font-size:13px;"><?php echo esc_html(sprintf(
+                /* translators: %d: the job's photo limit */
+                __('This job has hit its %d-photo limit, so new entries can be text-only until you remove a photo below (or raise the limit under PaintClarity > Business > Company Profile).', 'paintops'), (int) $limit)); ?></p>
         <?php endif; ?>
         <form method="post" enctype="multipart/form-data" class="pv-note-composer">
             <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-            <textarea name="job_note_text" rows="3" aria-label="Job note" placeholder="What happened on the job? (e.g. &quot;Second coat done on the north wall. Customer wants the trim a shade darker.&quot;)"></textarea>
+            <?php echo function_exists('paintops_once_field') ? paintops_once_field() : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- a fixed hidden input, the value is esc_attr()'d inside ?>
+            <textarea name="job_note_text" rows="3" aria-label="<?php esc_attr_e('Job note', 'paintops'); ?>" placeholder="<?php echo esc_attr__('What happened on the job? (e.g. "Second coat done on the north wall. Customer wants the trim a shade darker.")', 'paintops'); ?>"><?php echo esc_textarea((string) ($GLOBALS['paintops_note_text_keep'] ?? '')); ?></textarea>
             <?php if (!$at_photo_limit): ?>
             <div style="margin-top:10px;">
-                <?php paintops_render_photo_picker_input('job_note_photo', '', false, false, true); ?>
+                <?php // No autosubmit here (audit 2026-10-13, painter P3): this
+                      // composer has a note box beside the picker, and picking
+                      // the photo used to post the form at once, so a note typed
+                      // afterwards went nowhere. The Add to Log button posts both. ?>
+                <?php paintops_render_photo_picker_input('job_note_photo', '', false, false, false); ?>
             </div>
             <?php endif; ?>
-            <button type="submit" name="paintops_add_job_note" value="1" class="paintops-btn paintops-btn-primary" style="margin-top:10px;">Add to Log</button>
+            <button type="submit" name="paintops_add_job_note" value="1" class="paintops-btn paintops-btn-primary" style="margin-top:10px;"><?php esc_html_e('Add to Log', 'paintops'); ?></button>
         </form>
         </div>
     </details>
@@ -716,33 +774,36 @@ function paintops_render_job_notes_box(int $job_id): void {
             }
         }
         ?>
-        <summary><span class="pv-acc-title">Notes &amp; Photos <?php echo wp_kses(paintops_acc_count_chip([
+        <summary><span class="pv-acc-title"><?php esc_html_e('Notes & Photos', 'paintops'); ?> <?php echo wp_kses(paintops_acc_count_chip([
             paintops_count_label($pv_photo_n, 'photo'),
             paintops_count_label($pv_note_n, 'note'),
         ]), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span></summary>
         <div class="pv-acc-body">
         <?php if ($feed): ?>
         <div class="pv-note-feed">
-            <?php foreach ($feed as $item):
+            <?php $pv_first = true; foreach ($feed as $item):
                 $canEdit  = paintops_can_current_user_delete_upload((int) $item['uploaded_by']);
                 $hasPhoto = $item['url'] !== '';
+                $pv_is_new = $pv_just_added && $pv_first;
+                $pv_first = false;
             ?>
-            <div class="pv-note">
+            <div class="pv-note<?php echo $pv_is_new ? ' is-new' : ''; ?>"<?php echo $pv_is_new ? ' id="pvJustAdded"' : ''; ?>>
+                <?php if ($pv_is_new): ?><span class="pv-note-newchip"><?php esc_html_e('Just added', 'paintops'); ?></span><?php endif; ?>
                 <?php if ($hasPhoto): ?>
                 <div class="thumb">
-                    <a href="<?php echo esc_url($item['full_url']); ?>" target="_blank" rel="noopener noreferrer"><img src="<?php echo esc_url($item['url']); ?>" alt="Job photo"></a>
+                    <a href="<?php echo esc_url($item['full_url']); ?>" target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src="<?php echo esc_url($item['url']); ?>" alt="<?php esc_attr_e('Job photo', 'paintops'); ?>"></a>
                 </div>
                 <?php endif; ?>
                 <div class="body">
                     <?php if (!empty($item['photo_role'])): ?>
-                        <span style="display:inline-block;margin-bottom:4px;padding:1px 7px;border-radius:3px;font-size:10px;font-weight:600;text-transform:uppercase;<?php echo esc_attr($item['photo_role'] === 'before' ? 'background:#eee;color:#555;' : 'background:#dff0d8;color:#3c763d;'); ?>"><?php echo esc_html(ucfirst((string) $item['photo_role'])); ?><?php echo esc_attr(empty($item['paired_photo_id']) ? ' (unpaired)' : ''); ?></span>
+                        <span style="display:inline-block;margin-bottom:4px;padding:1px 7px;border-radius:3px;font-size:10px;font-weight:600;text-transform:uppercase;<?php echo esc_attr($item['photo_role'] === 'before' ? 'background:#eee;color:#555;' : 'background:#dff0d8;color:#3c763d;'); ?>"><?php echo esc_html($item['photo_role'] === 'before' ? __('Before', 'paintops') : __('After', 'paintops')); ?><?php echo esc_html(empty($item['paired_photo_id']) ? ' ' . __('(unpaired)', 'paintops') : ''); ?></span>
                     <?php endif; ?>
 
                     <?php if ($canEdit): ?>
                         <form method="post" style="margin:0 0 4px;">
                             <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-                            <textarea name="job_photo_notes_edit" rows="2" style="width:100%;box-sizing:border-box;font-size:14px;resize:vertical;" placeholder="Add a note..."><?php echo esc_textarea((string) ($item['notes'] ?? '')); ?></textarea>
-                            <button type="submit" name="paintops_save_job_photo_notes" value="<?php echo esc_attr((string) $item['id']); ?>" class="button button-small" style="margin-top:3px;">Save note</button>
+                            <textarea name="job_photo_notes_edit" rows="2" style="width:100%;box-sizing:border-box;font-size:14px;resize:vertical;" placeholder="<?php esc_attr_e('Add a note...', 'paintops'); ?>"><?php echo esc_textarea((string) ($item['notes'] ?? '')); ?></textarea>
+                            <button type="submit" name="paintops_save_job_photo_notes" value="<?php echo esc_attr((string) $item['id']); ?>" class="button button-small" style="margin-top:3px;"><?php esc_html_e('Save note', 'paintops'); ?></button>
                         </form>
                     <?php elseif (!empty($item['notes'])): ?>
                         <p class="txt"><?php echo esc_html((string) $item['notes']); ?></p>
@@ -750,14 +811,14 @@ function paintops_render_job_notes_box(int $job_id): void {
 
                     <div class="meta">
                         <?php echo esc_html($item['uploaded_at_display']); ?> &middot; <?php echo esc_html($item['uploaded_by_name']); ?>
-                        <?php if ($item['map_url'] !== ''): ?> &middot; <a href="<?php echo esc_url($item['map_url']); ?>" target="_blank" rel="noopener noreferrer">location</a><?php endif; ?>
+                        <?php if ($item['map_url'] !== ''): ?> &middot; <a href="<?php echo esc_url($item['map_url']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('location', 'paintops'); ?></a><?php endif; ?>
                     </div>
 
                     <?php if ($canEdit): ?>
                     <div class="pv-note-actions" style="margin-top:6px;">
-                        <form method="post" onsubmit="return confirm('Delete this entry?');">
+                        <form method="post" onsubmit="return confirm('<?php echo esc_js(__('Delete this entry?', 'paintops')); ?>');">
                             <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $item['id']); ?>" class="button button-small" style="color:#b32d2e;">Delete</button>
+                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $item['id']); ?>" class="button button-small" style="color:#b32d2e;"><?php esc_html_e('Delete', 'paintops'); ?></button>
                         </form>
                     </div>
                     <?php endif; ?>
@@ -766,14 +827,14 @@ function paintops_render_job_notes_box(int $job_id): void {
             <?php endforeach; ?>
         </div>
         <?php else: ?>
-            <p style="color:var(--po-text-muted,#777);">No notes yet. Add the first one above.</p>
+            <p style="color:var(--po-text-muted,#777);"><?php esc_html_e('No notes yet. Add the first one above.', 'paintops'); ?></p>
         <?php endif; ?>
         </div>
     </details>
 
     <?php $pv_pair_n = count(paintops_get_before_after_pairs($job_id)); ?>
     <details class="pv-acc" name="pv-note-acc"<?php echo esc_attr($pv_active_acc === 'ba' ? ' open' : ''); ?>>
-        <summary><span class="pv-acc-title">Before / After <?php echo wp_kses(paintops_acc_count_chip([
+        <summary><span class="pv-acc-title"><?php esc_html_e('Before / After', 'paintops'); ?> <?php echo wp_kses(paintops_acc_count_chip([
             paintops_count_label($pv_pair_n, 'pair'),
         ]), paintops_kses_allowed_html(), paintops_kses_protocols()); ?></span></summary>
         <div class="pv-acc-body">
@@ -1026,26 +1087,28 @@ function paintops_extract_indexed_file(array $files, $index): ?array {
 }
 
 /**
+ * intermediate_image_sizes_advanced filter callback, keeps only
+ * 'medium', dropping thumbnail/medium_large/large/theme-custom sizes.
+ * Job photos and receipts no longer become attachments at all (private
+ * storage, 1.2.058 and 1.2.081); this is kept for the one attachment the
+ * plugin still makes, the expense report PDF's page images
+ * (pro-expense-reports.php).
+ */
+function paintops_restrict_photo_image_sizes(array $sizes): array {
+    return array_intersect_key($sizes, ['medium' => true]);
+}
+
+/**
  * Handle one uploaded file (a single entry from $_FILES) for a job:
- * resize/compress it, register it as a normal WordPress media
- * attachment (so it lives in the Media Library, survives backups, and
- * works with any offload-to-S3 plugin), and record it in cs_job_photos.
+ * resize/compress it, move it into private storage with a thumbnail
+ * beside it (includes/photo-storage.php; receipts through
+ * includes/receipt-storage.php), and record it in cs_job_photos.
  *
  * Returns the new row's ID on success, or a WP_Error explaining what
  * went wrong, most commonly hitting the photo cap, which is enforced
  * here (not just in the UI, which merely hides the upload control once
  * the limit is reached, that's trivially bypassed by a raw POST).
  */
-
-/**
- * intermediate_image_sizes_advanced filter callback, keeps only
- * 'medium', dropping thumbnail/medium_large/large/theme-custom sizes.
- * See the doc comment at its add_filter() call site in
- * paintops_handle_job_photo_upload() for why.
- */
-function paintops_restrict_photo_image_sizes(array $sizes): array {
-    return array_intersect_key($sizes, ['medium' => true]);
-}
 
 function paintops_handle_job_photo_upload(int $job_id, array $file, string $context = 'photo', ?int $expense_id = null, string $notes = '', string $photo_role = '', ?int $pair_with_before_id = null) {
     if ($job_id <= 0) {
@@ -1081,11 +1144,21 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
 
     // Core admin includes loaded the documented way for front-end media
     // handling (the permitted require_once exception): wp_handle_upload()
-    // below comes from file.php, and wp_insert_attachment's metadata step
-    // further down (wp_generate_attachment_metadata) comes from image.php.
+    // below comes from file.php; image.php for the editor it may need.
     // Used immediately after loading, never called directly over HTTP.
     require_once ABSPATH . 'wp-admin/includes/image.php';
     require_once ABSPATH . 'wp-admin/includes/file.php';
+
+    // Too big for this site's PHP limit: say so in plain words with the
+    // limit, instead of core's "exceeds the upload_max_filesize directive
+    // in php.ini" (bad-day audit 2026-10-26).
+    if (in_array((int) ($file['error'] ?? UPLOAD_ERR_OK), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+        return new WP_Error('paintops_too_big', sprintf(
+            /* translators: %s: the site's upload limit, e.g. "2 MB" */
+            __('that file is too big for this site (the limit is %s). A photo taken with the phone camera is usually fine; a scan or a PDF may need to be smaller.', 'paintops'),
+            size_format(wp_max_upload_size())
+        ));
+    }
 
     $upload = wp_handle_upload($file, ['test_form' => false]);
 
@@ -1106,6 +1179,15 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
             ? 'Receipts can be an image or a PDF.'
             : 'Only image files can be uploaded here.');
     }
+    // Private storage keeps a short list of types it will serve (the
+    // ones every phone produces and every browser shows). Anything else
+    // is refused here, with the list, rather than at the adopt step
+    // below with a message that names no types.
+    $upload_ext = strtolower((string) pathinfo((string) $upload['file'], PATHINFO_EXTENSION));
+    if (!$is_pdf_receipt && !isset(paintops_private_allowed_types()[$upload_ext])) {
+        wp_delete_file($upload['file']);
+        return new WP_Error('paintops_not_an_image', ($context === 'receipt' ? 'Receipts' : 'Photos') . ' can be a JPG, PNG, GIF, WEBP or HEIC' . ($context === 'receipt' ? ', or a PDF.' : '.'));
+    }
 
     // Read whatever EXIF the photo already had BEFORE the resize/
     // recompress step below, which strips it, this is the only
@@ -1119,16 +1201,18 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         paintops_resize_and_compress_image($upload['file']);
     }
 
-    // A RECEIPT NEVER BECOMES AN ATTACHMENT (2026-09-24). Everything in
-    // the media library sits at a public URL, and a receipt is a
-    // purchase record: vendor, amount, date, often a card's last four.
-    // Job PHOTOS still go to the media library, because a photo of a
-    // finished fence is the thing the owner wants to text to a customer
-    // and nothing on it is private.
+    // NEITHER A RECEIPT NOR A PHOTO BECOMES AN ATTACHMENT. Everything in
+    // the media library sits at a public URL. A receipt is a purchase
+    // record (vendor, amount, date, often a card's last four; 2026-09-24)
+    // and a job photo is the inside of somebody's house with the address
+    // on the job (decision 18 of the 2026-10-13 audit; 1.2.081).
     //
     // The file has already been resized and had its EXIF read above, so
     // this just moves it out of uploads/ and into the private folder
-    // under a generated name. See includes/receipt-storage.php.
+    // under a generated name. A photo gets a thumbnail beside it, since
+    // the gallery, the Before/After pairs and the job page show it
+    // small; a receipt is served at the size it was stored. See
+    // includes/receipt-storage.php and includes/photo-storage.php.
     $private_file  = '';
     $attachment_id = 0;
 
@@ -1140,39 +1224,12 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         }
         $private_file = $adopted[0];
     } else {
-        $attachment_id = wp_insert_attachment([
-            'post_mime_type' => $upload['type'],
-            'post_title'     => sanitize_file_name(basename($upload['file'])),
-            'post_content'   => '',
-            'post_status'    => 'inherit',
-        ], $upload['file']);
-
-        if (!$attachment_id || is_wp_error($attachment_id)) {
-            return new WP_Error('paintops_attach_failed', 'Could not save the uploaded photo.');
+        $stored = paintops_photo_store_file((string) $upload['file']);
+        if (is_wp_error($stored)) {
+            wp_delete_file($upload['file']);
+            return new WP_Error('paintops_attach_failed', $stored->get_error_message());
         }
-    }
-
-    // Left to its defaults, wp_generate_attachment_metadata() generates
-    // every image size WordPress core AND the active theme have
-    // registered, thumbnail, medium, medium_large, large, whatever
-    // custom sizes a theme adds, for every single photo/receipt.
-    // paintops_get_job_photos() only ever reads 'medium' (grid thumbnail)
-    // and 'full' (the original file itself, already capped to ~1600px by
-    // paintops_resize_and_compress_image() above, not a generated size,
-    // so it exists regardless of this filter). Everything else was pure
-    // wasted disk space that multiplies with every photo on every job
-    // (one upload was producing 6 files on disk). Scoped narrowly to
-    // just this one call, so the rest of the site's media library,
-    // blog post images uploaded the normal way, etc., keeps its usual
-    // theme-registered sizes.
-    // Only an attachment has generated sizes. A private receipt is stored
-    // once, at the size the resize above left it, which is already
-    // bounded to roughly 1600px; nothing asks it for a 'medium'.
-    if (!$is_pdf_receipt && $attachment_id > 0) {
-        add_filter('intermediate_image_sizes_advanced', 'paintops_restrict_photo_image_sizes');
-        $attach_data = wp_generate_attachment_metadata($attachment_id, $upload['file']);
-        remove_filter('intermediate_image_sizes_advanced', 'paintops_restrict_photo_image_sizes');
-        wp_update_attachment_metadata($attachment_id, $attach_data);
+        $private_file = $stored;
     }
 
     global $wpdb;
@@ -1183,8 +1240,9 @@ function paintops_handle_job_photo_upload(int $job_id, array $file, string $cont
         'attachment_id' => $attachment_id > 0 ? $attachment_id : null,
         'private_file'  => $private_file !== '' ? $private_file : null,
         'uploaded_by'   => get_current_user_id(),
+        'uploaded_at'   => current_time('mysql'), // site time, see paintops_add_job_note() (1.2.080)
     ];
-    $formats = ['%d', '%s', '%d', '%s', '%d'];
+    $formats = ['%d', '%s', '%d', '%s', '%d', '%s'];
 
     $notes = trim(wp_strip_all_tags($notes));
     if ($notes !== '') {
@@ -1439,6 +1497,32 @@ function paintops_user_can_manage_job_photos(int $job_id): bool {
  * is rendered, so the page always reflects the just-submitted change.
  * Returns a status message to display, or '' if nothing was submitted.
  */
+/**
+ * True on the render that follows a successful note add on this request,
+ * set by paintops_process_job_photos_post() and read by the notes box so
+ * it can open the log on the new entry.
+ */
+function paintops_job_note_just_added(?bool $set = null): bool {
+    static $flag = false;
+    if ($set !== null) {
+        $flag = $set;
+    }
+    return $flag;
+}
+
+/**
+ * A Notes & Photos action succeeded: go back to the page by GET with the
+ * notice (redirect after post, 2026-10-26), carrying which accordion to show
+ * (pvAcc) or that a note was just added (pvNew). Theme-chrome mode cannot
+ * redirect and gets the notice back to print inline, as before.
+ */
+function paintops_photos_done(int $job_id, string $notice, array $extra = []): string {
+    if (function_exists('paintops_save_and_go')) {
+        paintops_save_and_go(array_merge(['jobPhotos' => $job_id], $extra), $notice);
+    }
+    return $notice;
+}
+
 function paintops_process_job_photos_post(int $job_id): string {
     if ($job_id <= 0 || !paintops_user_can_manage_job_photos($job_id)) {
         return '';
@@ -1452,7 +1536,17 @@ function paintops_process_job_photos_post(int $job_id): string {
         $nonce_ok = isset($_POST['paintops_job_photos_nonce'])
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            // Keep the typed note for the composer below (the photo cannot be
+            // kept, the browser has to pick it again), and say what happened
+            // in plain words (bad-day audit 2026-10-26).
+            $GLOBALS['paintops_note_text_keep'] = sanitize_textarea_field(wp_unslash($_POST['job_note_text'] ?? '')); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce failed, that is why this runs; nothing is written
+            return '<div class="paintops-notice is-error">' . esc_html__('This page sat open too long, so the note was not saved. Your text is still in the box: pick the photo again if there was one, then press the button again.', 'paintops') . '</div>';
+        }
+        // The same composer posted twice (Back then "Resend", a refresh after
+        // saving): the once token refuses the second one so the note and its
+        // photo are not added again (bad-day audit 2026-10-26).
+        if (function_exists('paintops_once_check') && !paintops_once_check()) {
+            return '<div class="paintops-notice">' . esc_html__('That note was already saved once, so it was not added again.', 'paintops') . '</div>';
         }
 
         $notes = sanitize_textarea_field(wp_unslash($_POST['job_note_text'] ?? ''));
@@ -1461,7 +1555,7 @@ function paintops_process_job_photos_post(int $job_id): string {
         $has_file = is_array($file) && !empty($file['name']);
 
         if ($notes === '' && !$has_file) {
-            return '<div class="paintops-notice is-error">Add a note or a photo to log an entry.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Add a note or a photo to log an entry.', 'paintops') . '</div>';
         }
 
         if ($has_file) {
@@ -1469,14 +1563,16 @@ function paintops_process_job_photos_post(int $job_id): string {
             if (is_wp_error($result)) {
                 return '<div class="paintops-notice is-error">' . wp_kses($result->get_error_message(), ['br' => []]) . '</div>';
             }
-            return '<div class="paintops-notice is-success">Note added' . ($notes !== '' ? ' with photo' : ' (photo)') . '.</div>';
+            paintops_job_note_just_added(true);
+            return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html($notes !== '' ? __('Note added with photo. It is at the top of the log below.', 'paintops') : __('Note added (photo). It is at the top of the log below.', 'paintops')) . '</div>', ['pvNew' => 1]);
         }
 
         $result = paintops_add_job_text_note($job_id, $notes);
         if (is_wp_error($result)) {
             return '<div class="paintops-notice is-error">' . esc_html($result->get_error_message()) . '</div>';
         }
-        return '<div class="paintops-notice is-success">Note added.</div>';
+        paintops_job_note_just_added(true);
+        return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Note added. It is at the top of the log below.', 'paintops') . '</div>', ['pvNew' => 1]);
     }
 
     if (isset($_POST['paintops_upload_job_photo'])) {
@@ -1484,18 +1580,18 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         if (!isset($_FILES['job_photo_file'])) {
-            return '<div class="paintops-notice is-error">The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.', 'paintops') . '</div>';
         }
 
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
         $file = paintops_sanitize_upload($_FILES['job_photo_file']);
 
         if (empty($file['name'])) {
-            return '<div class="paintops-notice is-error">Please choose a photo to upload.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Please choose a photo to upload.', 'paintops') . '</div>';
         }
 
         $notes = sanitize_textarea_field(wp_unslash($_POST['job_photo_notes'] ?? ''));
@@ -1506,7 +1602,7 @@ function paintops_process_job_photos_post(int $job_id): string {
             return '<div class="paintops-notice is-error">' . wp_kses($result->get_error_message(), ['br' => []]) . ' (Details: name=' . esc_html(sanitize_file_name((string) $file['name'])) . ', size=' . esc_html((string) (int) ($file['size'] ?? 0)) . ' bytes, php error code=' . esc_html((string) (int) ($file['error'] ?? 0)) . ')</div>';
         }
 
-        return '<div class="paintops-notice is-success">Photo uploaded (attachment/photo row #' . esc_html((string) $result) . ').</div>';
+        return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Photo uploaded.', 'paintops') . '</div>', []);
     }
 
     if (isset($_POST['paintops_delete_job_photo'])) {
@@ -1514,20 +1610,20 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $photo_id = (int) $_POST['paintops_delete_job_photo'];
 
         if (!paintops_user_can_delete_job_photo($photo_id, $job_id)) {
-            return '<div class="paintops-notice is-error">You can only delete a photo you uploaded yourself, ask an Administrator if it needs to come down.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('You can only delete a photo you uploaded yourself, ask an Administrator if it needs to come down.', 'paintops') . '</div>';
         }
 
         if (paintops_delete_job_photo($photo_id, $job_id)) {
-            return '<div class="paintops-notice is-success">Photo deleted.</div>';
+            return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Photo deleted.', 'paintops') . '</div>', ['pvAcc' => 'notes']);
         }
 
-        return '<div class="paintops-notice is-error">Could not delete that photo.</div>';
+        return '<div class="paintops-notice is-error">' . esc_html__('Could not delete that photo.', 'paintops') . '</div>';
     }
 
     if (isset($_POST['paintops_save_job_photo_notes'])) {
@@ -1535,21 +1631,21 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $photo_id = (int) $_POST['paintops_save_job_photo_notes'];
         $notes = sanitize_textarea_field(wp_unslash($_POST['job_photo_notes_edit'] ?? ''));
 
         if (!paintops_user_can_delete_job_photo($photo_id, $job_id)) {
-            return '<div class="paintops-notice is-error">You can only edit the note on a photo you uploaded yourself, ask an Administrator if it needs to change.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('You can only edit the note on a photo you uploaded yourself, ask an Administrator if it needs to change.', 'paintops') . '</div>';
         }
 
         if (paintops_update_job_photo_notes($photo_id, $job_id, $notes)) {
-            return '<div class="paintops-notice is-success">Note saved.</div>';
+            return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Note saved.', 'paintops') . '</div>', ['pvAcc' => 'notes']);
         }
 
-        return '<div class="paintops-notice is-error">Could not save that note.</div>';
+        return '<div class="paintops-notice is-error">' . esc_html__('Could not save that note.', 'paintops') . '</div>';
     }
 
     if (isset($_POST['paintops_upload_before_photo'])) {
@@ -1557,18 +1653,18 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         if (!isset($_FILES['job_before_photo_file'])) {
-            return '<div class="paintops-notice is-error">The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.', 'paintops') . '</div>';
         }
 
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
         $file = paintops_sanitize_upload($_FILES['job_before_photo_file']);
 
         if (empty($file['name'])) {
-            return '<div class="paintops-notice is-error">Please choose or take a "Before" photo to upload.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Please choose or take a "Before" photo to upload.', 'paintops') . '</div>';
         }
 
         $notes = sanitize_textarea_field(wp_unslash($_POST['job_before_photo_notes'] ?? ''));
@@ -1586,7 +1682,7 @@ function paintops_process_job_photos_post(int $job_id): string {
         // matching After. See paintops_render_before_after_box().
         $GLOBALS['paintops_ba_scroll'] = 'waiting';
 
-        return '<div class="paintops-notice is-success">Before photo uploaded. Use "Take Matching After Photo" below when you\'re ready to line up the After shot.</div>';
+        return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Before photo uploaded. Use "Take Matching After Photo" below when you\'re ready to line up the After shot.', 'paintops') . '</div>', ['pvAcc' => 'ba']);
     }
 
     if (isset($_POST['paintops_upload_after_photo'])) {
@@ -1594,24 +1690,24 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $before_id = (int) $_POST['paintops_upload_after_photo'];
 
         if ($before_id <= 0 || !in_array($before_id, array_column(paintops_get_unpaired_before_photos($job_id), 'id'), false)) {
-            return '<div class="paintops-notice is-error">That Before photo is no longer available to pair with, it may have already been matched or deleted. Refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('That Before photo is no longer available to pair with, it may have already been matched or deleted. Refresh the page and try again.', 'paintops') . '</div>';
         }
 
         if (!isset($_FILES['job_after_photo_file'])) {
-            return '<div class="paintops-notice is-error">The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.', 'paintops') . '</div>';
         }
 
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
         $file = paintops_sanitize_upload($_FILES['job_after_photo_file']);
 
         if (empty($file['name'])) {
-            return '<div class="paintops-notice is-error">Please take or choose the matching After photo.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Please take or choose the matching After photo.', 'paintops') . '</div>';
         }
 
         $result = paintops_handle_job_photo_upload($job_id, $file, 'photo', null, '', '', $before_id);
@@ -1623,7 +1719,7 @@ function paintops_process_job_photos_post(int $job_id): string {
         // Land the reloaded page on the fresh pair rather than the top.
         $GLOBALS['paintops_ba_scroll'] = 'pairs';
 
-        return '<div class="paintops-notice is-success">After photo uploaded and paired. Your Before/After comparison is ready below.</div>';
+        return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('After photo uploaded and paired. Your Before/After comparison is ready below.', 'paintops') . '</div>', ['pvAcc' => 'ba']);
     }
 
     if (isset($_POST['paintops_pair_existing_photos'])) {
@@ -1631,18 +1727,18 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $before_id = (int) ($_POST['pair_before_photo_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
         $after_id = (int) ($_POST['pair_after_photo_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
 
         if ($before_id <= 0 || $after_id <= 0) {
-            return '<div class="paintops-notice is-error">Choose both a Before and an After photo to pair.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Choose both a Before and an After photo to pair.', 'paintops') . '</div>';
         }
 
         if ($before_id === $after_id) {
-            return '<div class="paintops-notice is-error">Those are the same photo, choose two different photos for Before and After.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Those are the same photo, choose two different photos for Before and After.', 'paintops') . '</div>';
         }
 
         // Re-check against the live unpaired list before attempting the
@@ -1655,15 +1751,15 @@ function paintops_process_job_photos_post(int $job_id): string {
         $unpairedIds = array_map('intval', array_column(paintops_get_unpaired_photos($job_id), 'id'));
 
         if (!in_array($before_id, $unpairedIds, true) || !in_array($after_id, $unpairedIds, true)) {
-            return '<div class="paintops-notice is-error">One of those photos is no longer available to pair, it may have just been paired or deleted, or this may be a resubmit of a pairing that already went through. Refresh the page and check the Before/After list below.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('One of those photos is no longer available to pair, it may have just been paired or deleted, or this may be a resubmit of a pairing that already went through. Refresh the page and check the Before/After list below.', 'paintops') . '</div>';
         }
 
         if (paintops_pair_photos($before_id, $after_id, $job_id)) {
             $GLOBALS['paintops_ba_scroll'] = 'pairs';
-            return '<div class="paintops-notice is-success">Photos paired as Before/After.</div>';
+            return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Photos paired as Before/After.', 'paintops') . '</div>', ['pvAcc' => 'ba']);
         }
 
-        return '<div class="paintops-notice is-error">Could not pair those photos, make sure both are unpaired photos on this job.</div>';
+        return '<div class="paintops-notice is-error">' . esc_html__('Could not pair those photos, make sure both are unpaired photos on this job.', 'paintops') . '</div>';
     }
 
     if (isset($_POST['paintops_unpair_job_photo'])) {
@@ -1671,17 +1767,17 @@ function paintops_process_job_photos_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_photos_nonce'])), 'paintops_job_photos_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $photo_id = (int) $_POST['paintops_unpair_job_photo'];
 
         if (paintops_unpair_photo($photo_id, $job_id)) {
             $GLOBALS['paintops_ba_scroll'] = 'box';
-            return '<div class="paintops-notice is-success">Pair removed, both photos are now ordinary, unpaired photos.</div>';
+            return paintops_photos_done($job_id, '<div class="paintops-notice is-success">' . esc_html__('Pair removed, both photos are now ordinary, unpaired photos.', 'paintops') . '</div>', ['pvAcc' => 'ba']);
         }
 
-        return '<div class="paintops-notice is-error">Could not unpair that photo.</div>';
+        return '<div class="paintops-notice is-error">' . esc_html__('Could not unpair that photo.', 'paintops') . '</div>';
     }
 
     return '';
@@ -1717,7 +1813,7 @@ function paintops_render_job_photos_box(int $job_id): void {
                     <?php $canEditThis = paintops_can_current_user_delete_upload((int) $photo['uploaded_by']); ?>
                     <div style="width:170px;">
                         <a href="<?php echo esc_url($photo['full_url']); ?>" target="_blank" rel="noopener noreferrer">
-                            <img src="<?php echo esc_url($photo['url']); ?>" alt="Job photo" style="width:170px;height:170px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
+                            <img loading="lazy" decoding="async" src="<?php echo esc_url($photo['url']); ?>" alt="Job photo" style="width:170px;height:170px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
                         </a>
 
                         <?php if (!empty($photo['photo_role'])): ?>
@@ -1745,9 +1841,9 @@ function paintops_render_job_photos_box(int $job_id): void {
                         <?php endif; ?>
 
                         <?php if ($canEditThis): ?>
-                        <form method="post" enctype="multipart/form-data" onsubmit="return confirm('Delete this photo?');" style="margin-top:4px;">
+                        <form method="post" enctype="multipart/form-data" onsubmit="return confirm('<?php echo esc_js(__('Delete this photo?', 'paintops')); ?>');" style="margin-top:4px;">
                             <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $photo['id']); ?>" class="button button-small" style="width:100%;">Delete</button>
+                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $photo['id']); ?>" class="button button-small" style="width:100%;"><?php esc_html_e('Delete', 'paintops'); ?></button>
                         </form>
                         <?php endif; ?>
                     </div>
@@ -1806,9 +1902,9 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
     ?>
     <?php if (!$bare): ?>
     <div class="cs-financial-box" id="paintops-before-after" style="margin-top:16px;">
-        <h3>Before / After</h3>
+        <h3><?php esc_html_e('Before / After', 'paintops'); ?></h3>
     <?php endif; ?>
-        <p style="color:#777;font-size:13px;margin-top:0;">Line up a matching "After" shot against a "Before" photo, then compare them side by side with a drag slider.</p>
+        <p style="color:#777;font-size:13px;margin-top:0;"><?php esc_html_e('Line up a matching "After" shot against a "Before" photo, then compare them side by side with a drag slider.', 'paintops'); ?></p>
 
         <?php if ($pairs): ?>
             <div id="paintops-ba-pairs" style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px;">
@@ -1820,14 +1916,14 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
                     ?>
                     <div style="width:220px;">
                         <div style="display:flex;gap:4px;">
-                            <img src="<?php echo esc_url($before['url']); ?>" alt="Before" style="width:108px;height:108px;object-fit:cover;border-radius:6px 0 0 6px;border:1px solid #ddd;display:block;">
-                            <img src="<?php echo esc_url($after['url']); ?>" alt="After" style="width:108px;height:108px;object-fit:cover;border-radius:0 6px 6px 0;border:1px solid #ddd;display:block;">
+                            <img loading="lazy" decoding="async" src="<?php echo esc_url($before['url']); ?>" alt="<?php esc_attr_e('Before', 'paintops'); ?>" style="width:108px;height:108px;object-fit:cover;border-radius:6px 0 0 6px;border:1px solid #ddd;display:block;">
+                            <img loading="lazy" decoding="async" src="<?php echo esc_url($after['url']); ?>" alt="<?php esc_attr_e('After', 'paintops'); ?>" style="width:108px;height:108px;object-fit:cover;border-radius:0 6px 6px 0;border:1px solid #ddd;display:block;">
                         </div>
                         <?php paintops_render_compare_trigger_button($before['full_url'], $after['full_url']); ?>
                         <?php if ($canUnpair): ?>
                             <form method="post" enctype="multipart/form-data" style="margin-top:4px;">
                                 <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-                                <button type="submit" name="paintops_unpair_job_photo" value="<?php echo esc_attr((string) $before['id']); ?>" class="button button-small" style="width:100%;">Unpair</button>
+                                <button type="submit" name="paintops_unpair_job_photo" value="<?php echo esc_attr((string) $before['id']); ?>" class="button button-small" style="width:100%;"><?php esc_html_e('Unpair', 'paintops'); ?></button>
                             </form>
                         <?php endif; ?>
                     </div>
@@ -1847,12 +1943,12 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
             $lastWaitingIndex = count($unpairedBefores) - 1;
             ?>
             <div id="paintops-ba-waiting" style="margin-bottom:16px;padding:12px 14px;border:1px solid #cfe0ec;border-radius:8px;background:#f3f9fd;color:#1f4f66;">
-                <p style="font-weight:700;font-size:14px;margin:0 0 2px;color:#2f5f7a;">Next step: take the matching After photo</p>
-                <p style="color:#666;font-size:12px;margin:0 0 10px;">Your Before photo is saved. Tap "Take Matching After Photo" to line up the same angle and shoot the After; the two pair up automatically.</p>
+                <p style="font-weight:700;font-size:14px;margin:0 0 2px;color:#2f5f7a;"><?php esc_html_e('Next step: take the matching After photo', 'paintops'); ?></p>
+                <p style="color:#666;font-size:12px;margin:0 0 10px;"><?php esc_html_e('Your Before photo is saved. Tap "Take Matching After Photo" to line up the same angle and shoot the After; the two pair up automatically.', 'paintops'); ?></p>
                 <div style="display:flex;flex-wrap:wrap;gap:14px;">
                     <?php foreach ($unpairedBefores as $waitingIndex => $before): ?>
                         <div class="pp-ba-waiting-card<?php echo esc_attr($waitingIndex === $lastWaitingIndex ? ' pp-ba-just-added' : ''); ?>" style="width:140px;">
-                            <img src="<?php echo esc_url($before['url']); ?>" alt="Before" style="width:140px;height:140px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
+                            <img loading="lazy" decoding="async" src="<?php echo esc_url($before['url']); ?>" alt="<?php esc_attr_e('Before', 'paintops'); ?>" style="width:140px;height:140px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
                             <?php paintops_render_before_after_capture_button((int) $before['id'], $before['full_url']); ?>
                         </div>
                     <?php endforeach; ?>
@@ -1878,9 +1974,9 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
                     <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
                     <?php paintops_render_photo_picker_input('job_before_photo_file', '', false, false, true); ?>
                     <div style="margin-top:8px;">
-                        <textarea name="job_before_photo_notes" placeholder="Optional note" aria-label="Note for this before photo" rows="2" style="width:100%;font-size:13px;box-sizing:border-box;resize:vertical;"></textarea>
+                        <textarea name="job_before_photo_notes" placeholder="<?php esc_attr_e('Optional note', 'paintops'); ?>" aria-label="<?php esc_attr_e('Note for this before photo', 'paintops'); ?>" rows="2" style="width:100%;font-size:13px;box-sizing:border-box;resize:vertical;"></textarea>
                     </div>
-                    <button type="submit" name="paintops_upload_before_photo" value="1" class="paintops-btn paintops-btn-primary" style="margin-top:8px;">Upload Before Photo</button>
+                    <button type="submit" name="paintops_upload_before_photo" value="1" class="paintops-btn paintops-btn-primary" style="margin-top:8px;"><?php esc_html_e('Upload Before Photo', 'paintops'); ?></button>
                 </form>
             <?php
             $beforeUploadForm = ob_get_clean();
@@ -1888,53 +1984,62 @@ function paintops_render_before_after_box(int $job_id, bool $bare = false): void
             <div style="max-width:340px;">
                 <?php if ($hasExistingBaWork): ?>
                     <details>
-                        <summary style="cursor:pointer;color:#4682B4;font-weight:600;font-size:13px;">Add another Before photo</summary>
+                        <summary style="cursor:pointer;color:#4682B4;font-weight:600;font-size:13px;"><?php esc_html_e('Add another Before photo', 'paintops'); ?></summary>
                         <div style="margin-top:10px;"><?php echo wp_kses($beforeUploadForm, paintops_kses_allowed_html(), paintops_kses_protocols()); ?></div>
                     </details>
                 <?php else: ?>
-                    <p style="font-weight:600;font-size:13px;margin-bottom:6px;">Add a Before Photo</p>
+                    <p style="font-weight:600;font-size:13px;margin-bottom:6px;"><?php esc_html_e('Add a Before Photo', 'paintops'); ?></p>
                     <?php echo wp_kses($beforeUploadForm, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
                 <?php endif; ?>
             </div>
 
             <?php if (count($unpairedAll) >= 2): ?>
                 <form method="post" enctype="multipart/form-data" style="max-width:340px;" id="paintops-pair-existing-form">
-                    <p style="font-weight:600;font-size:13px;margin-bottom:6px;">Pair Two Existing Photos</p>
+                    <p style="font-weight:600;font-size:13px;margin-bottom:6px;"><?php esc_html_e('Pair Two Existing Photos', 'paintops'); ?></p>
                     <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
                     <?php
-                    // Both dropdowns used to render the same list with no
-                    // placeholder, so they defaulted to the SAME first
-                    // photo, changing only one side then submitted the
-                    // same id twice and hit the generic "Could not pair"
-                    // error. Now each starts on a "Choose..." placeholder
-                    // (value '', which the POST handler already rejects
-                    // with "Choose both..."), option labels carry the
-                    // photo's role tag so a 'before'-tagged shot is
-                    // recognizable, and the script below disables
-                    // whichever photo is selected on the other side.
-                    $pairOptionLabel = static function (array $photo): string {
-                        $label = 'Photo #' . (string) $photo['id'] . ', ' . (string) $photo['uploaded_at_display'];
-                        if (!empty($photo['photo_role'])) {
-                            $label .= ' (tagged ' . ucfirst((string) $photo['photo_role']) . ')';
-                        }
-                        return $label;
+                    // THUMBNAILS, NOT DROPDOWNS (2026-10-01, Codex: "Photo
+                    // choices used numbers and timestamps. Two originals
+                    // shared a timestamp"). Each side is a row of radio
+                    // tiles: the picture, then a caption that is the photo's
+                    // note when it has one, else its role and the day and
+                    // time it was taken (paintops_job_photo_caption, the same
+                    // line both Visualizer strips use), plus the id so two
+                    // from the same minute still differ. The two radio groups
+                    // post the same field names the handler already reads;
+                    // job-photos-pair.js keeps one photo from being chosen on
+                    // both sides.
+                    $pairTile = static function (array $photo, string $side, int $ordinal): string {
+                        $cap = function_exists('paintops_job_photo_caption') ? paintops_job_photo_caption($photo, $ordinal) : ('Photo #' . (int) $photo['id']);
+                        $cap .= ' (#' . (int) $photo['id'] . ')';
+                        $id = 'pair_' . $side . '_' . (int) $photo['id'];
+                        return '<label class="po-pair-tile" for="' . esc_attr($id) . '" title="' . esc_attr($cap) . '">'
+                            . '<input type="radio" name="pair_' . esc_attr($side) . '_photo_id" id="' . esc_attr($id) . '" value="' . esc_attr((string) $photo['id']) . '">'
+                            . '<img loading="lazy" decoding="async" src="' . esc_url((string) ($photo['url'] ?? '')) . '" alt="">'
+                            . '<span class="po-pair-cap">' . esc_html($cap) . '</span>'
+                            . '</label>';
                     };
                     ?>
-                    <label for="pair_before_photo_id" style="font-size:12px;display:block;margin-bottom:2px;">Before</label>
-                    <select name="pair_before_photo_id" id="pair_before_photo_id" style="width:100%;margin-bottom:8px;">
-                        <option value="">-- Choose the Before photo --</option>
-                        <?php foreach ($unpairedAll as $photo): ?>
-                            <option value="<?php echo esc_attr((string) $photo['id']); ?>"><?php echo esc_html($pairOptionLabel($photo)); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <label for="pair_after_photo_id" style="font-size:12px;display:block;margin-bottom:2px;">After</label>
-                    <select name="pair_after_photo_id" id="pair_after_photo_id" style="width:100%;margin-bottom:8px;">
-                        <option value="">-- Choose the After photo --</option>
-                        <?php foreach ($unpairedAll as $photo): ?>
-                            <option value="<?php echo esc_attr((string) $photo['id']); ?>"><?php echo esc_html($pairOptionLabel($photo)); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <button type="submit" name="paintops_pair_existing_photos" value="1" class="paintops-btn paintops-btn-secondary">Pair Photos</button>
+                    <style>
+                        .po-pair-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+                        .po-pair-tile { width: 96px; border: 2px solid var(--po-card-border, #d9dde2); border-radius: 6px; overflow: hidden; cursor: pointer; background: var(--po-card-bg, #fff); display: flex; flex-direction: column; position: relative; }
+                        .po-pair-tile input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+                        .po-pair-tile img { width: 100%; height: 68px; object-fit: cover; display: block; }
+                        .po-pair-cap { font-size: 10.5px; line-height: 1.25; padding: 3px 4px; color: var(--po-text-muted, #666); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                        .po-pair-tile:has(input:checked) { border-color: var(--po-accent, #4682B4); }
+                        .po-pair-tile:has(input:disabled) { opacity: 0.35; cursor: not-allowed; }
+                        .po-pair-tile.is-on { border-color: var(--po-accent, #4682B4); }
+                        .po-pair-tile.is-off { opacity: 0.35; cursor: not-allowed; }
+                    </style>
+                    <p style="font-size:12px;display:block;margin-bottom:4px;"><?php esc_html_e('Before', 'paintops'); ?></p>
+                    <div class="po-pair-grid" data-side="before">
+                        <?php $po_n = 0; foreach ($unpairedAll as $photo): $po_n++; echo wp_kses($pairTile($photo, 'before', $po_n), paintops_kses_allowed_html(), paintops_kses_protocols()); endforeach; ?>
+                    </div>
+                    <p style="font-size:12px;display:block;margin-bottom:4px;"><?php esc_html_e('After', 'paintops'); ?></p>
+                    <div class="po-pair-grid" data-side="after">
+                        <?php $po_n = 0; foreach ($unpairedAll as $photo): $po_n++; echo wp_kses($pairTile($photo, 'after', $po_n), paintops_kses_allowed_html(), paintops_kses_protocols()); endforeach; ?>
+                    </div>
+                    <button type="submit" name="paintops_pair_existing_photos" value="1" class="paintops-btn paintops-btn-secondary"><?php esc_html_e('Pair Photos', 'paintops'); ?></button>
                     <?php paintops_enqueue_script('job-photos-pair'); ?>
                 </form>
             <?php endif; ?>
@@ -1998,20 +2103,20 @@ function paintops_process_job_receipts_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_receipts_nonce'])), 'paintops_job_receipts_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $expense_id = (int) ($_POST['job_receipt_expense_id'] ?? 0); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- value is cast to a number, sanitization not applicable
 
         if (!isset($_FILES['job_receipt_file'])) {
-            return '<div class="paintops-notice is-error">The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('The server never received a file field at all, this points to a hosting-level limit (post_max_size) or a form/enctype problem, not the photo itself.', 'paintops') . '</div>';
         }
 
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- the whole FILES entry is sanitized field-by-field by paintops_sanitize_upload() before wp_handle_upload() validates it
         $file = paintops_sanitize_upload($_FILES['job_receipt_file']);
 
         if (empty($file['name'])) {
-            return '<div class="paintops-notice is-error">Please choose a receipt photo to upload.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Please choose a receipt photo to upload.', 'paintops') . '</div>';
         }
 
         $result = paintops_handle_job_photo_upload($job_id, $file, 'receipt', $expense_id);
@@ -2020,7 +2125,8 @@ function paintops_process_job_receipts_post(int $job_id): string {
             return '<div class="paintops-notice is-error">' . wp_kses($result->get_error_message(), ['br' => []]) . ' (Details: name=' . esc_html(sanitize_file_name((string) $file['name'])) . ', size=' . esc_html((string) (int) ($file['size'] ?? 0)) . ' bytes, php error code=' . esc_html((string) (int) ($file['error'] ?? 0)) . ', expense_id=' . esc_html((string) (int) $expense_id) . ')</div>';
         }
 
-        return '<div class="paintops-notice is-success">Receipt uploaded (photo row #' . esc_html((string) $result) . ').</div>';
+        /* translators: %d: the photo's row number */
+        return '<div class="paintops-notice is-success">' . sprintf(esc_html__('Receipt uploaded (photo row #%d).', 'paintops'), (int) $result) . '</div>';
     }
 
     if (isset($_POST['paintops_delete_job_receipt'])) {
@@ -2028,20 +2134,20 @@ function paintops_process_job_receipts_post(int $job_id): string {
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_receipts_nonce'])), 'paintops_job_receipts_' . $job_id);
 
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
 
         $photo_id = (int) $_POST['paintops_delete_job_receipt'];
 
         if (!paintops_user_can_delete_job_photo($photo_id, $job_id)) {
-            return '<div class="paintops-notice is-error">You can only delete a receipt you uploaded yourself, ask an Administrator if it needs to come down.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('You can only delete a receipt you uploaded yourself, ask an Administrator if it needs to come down.', 'paintops') . '</div>';
         }
 
         if (paintops_delete_job_photo($photo_id, $job_id)) {
-            return '<div class="paintops-notice is-success">Receipt deleted.</div>';
+            return '<div class="paintops-notice is-success">' . esc_html__('Receipt deleted.', 'paintops') . '</div>';
         }
 
-        return '<div class="paintops-notice is-error">Could not delete that receipt.</div>';
+        return '<div class="paintops-notice is-error">' . esc_html__('Could not delete that receipt.', 'paintops') . '</div>';
     }
 
     // Delete an entire expense RECORD, not just its attachment (Mike
@@ -2053,17 +2159,17 @@ function paintops_process_job_receipts_post(int $job_id): string {
         $nonce_ok = isset($_POST['paintops_job_receipts_nonce'])
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_receipts_nonce'])), 'paintops_job_receipts_' . $job_id);
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
         if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
-            return '<div class="paintops-notice is-error">Only staff can remove an expense record, ask the office if this one needs to go.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Only staff can remove an expense record, ask the office if this one needs to go.', 'paintops') . '</div>';
         }
         global $wpdb;
         $expense_id = (int) $_POST['paintops_delete_job_expense'];
         $owned = (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM %i WHERE id = %d AND job_id = %d", paintops_table('job_expenses'), $expense_id, $job_id));
         if ($expense_id <= 0 || !$owned) {
-            return '<div class="paintops-notice is-error">That expense could not be found on this job.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('That expense could not be found on this job.', 'paintops') . '</div>';
         }
         foreach (paintops_get_job_photos($job_id, 'receipt', $expense_id) as $ex_photo) {
             paintops_delete_job_photo((int) $ex_photo['id'], $job_id);
@@ -2075,7 +2181,7 @@ function paintops_process_job_receipts_post(int $job_id): string {
             paintops_evidence_delete_for_expense('job', $expense_id);
         }
         $wpdb->delete(paintops_table('job_expenses'), ['id' => $expense_id, 'job_id' => $job_id], ['%d', '%d']);
-        return '<div class="paintops-notice is-success">Expense removed, along with its receipt image.</div>';
+        return '<div class="paintops-notice is-success">' . esc_html__('Expense removed, along with its receipt image.', 'paintops') . '</div>';
     }
 
     // Edit an existing expense's core fields (Mike 2026-09-06): date,
@@ -2085,17 +2191,17 @@ function paintops_process_job_receipts_post(int $job_id): string {
         $nonce_ok = isset($_POST['paintops_job_receipts_nonce'])
             && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['paintops_job_receipts_nonce'])), 'paintops_job_receipts_' . $job_id);
         if (!$nonce_ok) {
-            return '<div class="paintops-notice is-error">Security check failed or expired, please refresh the page and try again.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Security check failed or expired, please refresh the page and try again.', 'paintops') . '</div>';
         }
         if (!function_exists('paintops_user_can_manage') || !paintops_user_can_manage()) {
-            return '<div class="paintops-notice is-error">Only staff can edit an expense record, ask the office if this one needs a change.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Only staff can edit an expense record, ask the office if this one needs a change.', 'paintops') . '</div>';
         }
         global $wpdb;
         $expense_id = (int) $_POST['paintops_update_job_expense'];
         $owned = (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM %i WHERE id = %d AND job_id = %d", paintops_table('job_expenses'), $expense_id, $job_id));
         if ($expense_id <= 0 || !$owned) {
-            return '<div class="paintops-notice is-error">That expense could not be found on this job.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('That expense could not be found on this job.', 'paintops') . '</div>';
         }
         $e_date = sanitize_text_field(wp_unslash($_POST['je_date'] ?? ''));
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $e_date) || !strtotime($e_date)) { $e_date = current_time('Y-m-d'); }
@@ -2107,7 +2213,7 @@ function paintops_process_job_receipts_post(int $job_id): string {
             ? paintops_money_to_float(sanitize_text_field(wp_unslash((string) ($_POST['je_amount'] ?? '0'))))
             : (float) preg_replace('/[^0-9.\-]/', '', (string) ($_POST['je_amount'] ?? '0'));
         if ($e_amount <= 0) {
-            return '<div class="paintops-notice is-error">Enter an amount greater than 0.</div>';
+            return '<div class="paintops-notice is-error">' . esc_html__('Enter an amount greater than 0.', 'paintops') . '</div>';
         }
         $wpdb->update(paintops_table('job_expenses'), [
             'expense_date' => $e_date,
@@ -2115,7 +2221,7 @@ function paintops_process_job_receipts_post(int $job_id): string {
             'category'     => $e_cat,
             'amount'       => $e_amount,
         ], ['id' => $expense_id, 'job_id' => $job_id], ['%s', '%s', '%s', '%f'], ['%d', '%d']);
-        return '<div class="paintops-notice is-success">Expense updated.</div>';
+        return '<div class="paintops-notice is-success">' . esc_html__('Expense updated.', 'paintops') . '</div>';
     }
 
     return '';
@@ -2172,29 +2278,38 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
     $je_edit_cats = ['Materials/Supplies', 'Subcontractor', 'Equipment/Rental', 'Other'];
     ?>
     <div class="cs-financial-box" style="margin-top:16px;">
-        <?php if ($show_header): ?><div class="job-form-section">Expenses</div><?php endif; ?>
+        <?php if ($show_header): ?><div class="job-form-section"><?php esc_html_e('Expenses', 'paintops'); ?></div><?php endif; ?>
         <?php if ($show_manage_link): ?>
             <p class="description" style="margin-top:0;">Expenses and their receipts are added from the job's Add Expense page, use the Add Expense action below.</p>
         <?php endif; ?>
 
         <?php if (!$expenses): ?>
-            <p style="color:#777;">No expenses logged yet.</p>
+            <p style="color:#777;"><?php esc_html_e('No expenses logged yet.', 'paintops'); ?></p>
         <?php else: ?>
             <table class="cs-fin-table">
                 <thead>
                     <tr>
-                        <th>Date</th>
+                        <th><?php esc_html_e('Date', 'paintops'); ?></th>
                         <?php if ($show_costs): ?>
-                            <th>Vendor</th>
-                            <th>Category</th>
-                            <th>Amount</th>
+                            <th><?php esc_html_e('Vendor', 'paintops'); ?></th>
+                            <th><?php esc_html_e('Category', 'paintops'); ?></th>
+                            <th><?php esc_html_e('Amount', 'paintops'); ?></th>
                         <?php else: ?>
-                            <th>Item</th>
+                            <th><?php esc_html_e('Item', 'paintops'); ?></th>
                         <?php endif; ?>
-                        <th>Receipt</th>
+                        <th><?php esc_html_e('Receipt', 'paintops'); ?></th>
+                        <?php // Edit and Remove used to sit UNDER the receipt buttons in the
+                              // Receipt cell, five controls on three lines per row (Mike
+                              // 2026-10-30: "the 5 buttons side by side are cluttered").
+                              // They are text links in a column of their own now, and the
+                              // receipt cell starts with one button. ?>
+                        <?php if ($je_can_edit || (function_exists('paintops_user_can_manage') && paintops_user_can_manage())): ?>
+                            <th class="po-exp-actions-h"><?php esc_html_e('Actions', 'paintops'); ?></th>
+                        <?php endif; ?>
                     </tr>
                 </thead>
                 <tbody>
+                    <?php $po_exp_cols = ($show_costs ? 5 : 3) + (($je_can_edit || (function_exists('paintops_user_can_manage') && paintops_user_can_manage())) ? 1 : 0); ?>
                     <?php foreach ($expenses as $expense_index => $expense): ?>
                         <?php
                         $expense_id = (int) $expense['id'];
@@ -2211,46 +2326,68 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                                       // 2026-09-29: the amount and vendor vanished the moment
                                       // they saved it). Other people's stay "Expense #n". ?>
                                 <?php if ((int) ($expense['created_by'] ?? 0) > 0 && (int) $expense['created_by'] === get_current_user_id()): ?>
-                                    <td><?php echo esc_html(($expense['vendor'] ?: 'Receipt') . ', ' . paintops_currency_symbol() . number_format((float) $expense['amount'], 2) . ' (yours)'); ?></td>
+                                    <td><span translate="no" class="notranslate"><?php echo esc_html(($expense['vendor'] ?: __('Receipt', 'paintops')) . ', ' . paintops_currency_symbol() . number_format((float) $expense['amount'], 2)); ?></span> <?php esc_html_e('(yours)', 'paintops'); ?></td>
                                 <?php else: ?>
-                                    <td>Expense #<?php echo esc_html((string) ($expense_index + 1)); ?></td>
+                                    <td><?php
+                                    /* translators: %d: the expense's position in the list */
+                                    echo esc_html(sprintf(__('Expense #%d', 'paintops'), $expense_index + 1)); ?></td>
                                 <?php endif; ?>
                             <?php endif; ?>
                             <td>
-                                <?php if ($receipts): ?>
+                                <?php
+                                // The View button only for a receipt this person may open:
+                                // the office, or the painter who filed it (1.2.080,
+                                // decision 17a; the route refuses the rest anyway).
+                                $po_rc_mine = $receipts && ($show_costs || (int) ($receipts[0]['uploaded_by'] ?? 0) === get_current_user_id());
+                                ?>
+                                <?php if ($receipts && !$po_rc_mine): ?>
+                                    <span style="color:#aaa;"><?php esc_html_e('Filed by a colleague', 'paintops'); ?></span>
+                                <?php elseif ($receipts): ?>
                                     <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                                        <a href="<?php echo esc_url($receipts[0]['full_url']); ?>" target="_blank" rel="noopener noreferrer" class="button button-small">View</a>
+                                        <a href="<?php echo esc_url($receipts[0]['full_url']); ?>" target="_blank" rel="noopener noreferrer" class="button button-small"><?php esc_html_e('View', 'paintops'); ?></a>
                                         <?php if (paintops_can_current_user_delete_upload((int) $receipts[0]['uploaded_by'])): ?>
-                                            <form method="post" enctype="multipart/form-data" onsubmit="return confirm('Delete this receipt?');" style="margin:0;">
+                                            <form method="post" enctype="multipart/form-data" onsubmit="return confirm('<?php echo esc_js(__('Delete this receipt?', 'paintops')); ?>');" style="margin:0;">
                                                 <?php paintops_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
-                                                <button type="submit" name="paintops_delete_job_receipt" value="<?php echo esc_attr((string) $receipts[0]['id']); ?>" class="button button-small">Delete</button>
+                                                <button type="submit" name="paintops_delete_job_receipt" value="<?php echo esc_attr((string) $receipts[0]['id']); ?>" class="button button-small"><?php esc_html_e('Delete', 'paintops'); ?></button>
                                             </form>
                                         <?php endif; ?>
                                     </div>
                                 <?php elseif (function_exists('paintops_user_can_add_job_receipt') && paintops_user_can_add_job_receipt($job_id)): ?>
-                                    <form method="post" enctype="multipart/form-data" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                    <?php // One "Add Receipt" button; a tap unfolds Take Photo and
+                                          // Choose Photo/PDF in its place, and the pick uploads by
+                                          // itself (the picker's autosubmit; nothing else to type on
+                                          // this form), so the Upload button is gone. The flag the
+                                          // handler keys on travels as a hidden field because the
+                                          // autosubmit falls back to form.submit() when there is no
+                                          // submit button to click. ?>
+                                    <form method="post" enctype="multipart/form-data" class="po-receipt-form" style="margin:0;">
                                         <?php paintops_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
                                         <input type="hidden" name="job_receipt_expense_id" value="<?php echo esc_attr((string) $expense_id); ?>">
-                                        <?php paintops_render_photo_picker_input('job_receipt_file', '', false, false, false, true); ?>
-                                        <button type="submit" name="paintops_upload_job_receipt" value="1" class="button button-small">Upload</button>
+                                        <input type="hidden" name="paintops_upload_job_receipt" value="1">
+                                        <button type="button" class="button button-small po-receipt-add"><?php esc_html_e('Add Receipt', 'paintops'); ?></button>
+                                        <span class="po-receipt-pick" hidden><?php paintops_render_photo_picker_input('job_receipt_file', '', false, false, true, true); ?></span>
                                     </form>
                                 <?php else: ?>
-                                    <span style="color:#aaa;">None</span>
+                                    <span style="color:#aaa;"><?php esc_html_e('None', 'paintops'); ?></span>
                                 <?php endif; ?>
+                            </td>
+                            <?php if ($je_can_edit || (function_exists('paintops_user_can_manage') && paintops_user_can_manage())): ?>
+                            <td class="po-exp-actions">
+                                <span class="po-rowlinks">
                                 <?php if ($je_can_edit): ?>
-                                    <div style="margin:6px 0 0;">
-                                        <a href="<?php echo esc_url(add_query_arg('editJobExp', $expense_id)); ?>" class="button button-small">Edit</a>
-                                    </div>
+                                    <a href="<?php echo esc_url(add_query_arg('editJobExp', $expense_id)); ?>" class="po-rowlink"><?php esc_html_e('Edit', 'paintops'); ?></a>
                                 <?php endif; ?>
                                 <?php if (function_exists('paintops_user_can_manage') && paintops_user_can_manage()): ?>
                                     <?php // Removes the RECORD, not just the image (Mike
                                           // 2026-07-23: duplicates were stuck). ?>
-                                    <form method="post" onsubmit="return confirm('Remove this expense record (and its receipt image, if any)? This cannot be undone.');" style="margin:6px 0 0;">
+                                    <form method="post" onsubmit="return confirm('Remove this expense record (and its receipt image, if any)? This cannot be undone.');" style="margin:0;display:inline;">
                                         <?php paintops_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
-                                        <button type="submit" name="paintops_delete_job_expense" value="<?php echo esc_attr((string) $expense_id); ?>" class="button button-small" style="color:#b32d2e;">Remove Expense</button>
+                                        <button type="submit" name="paintops_delete_job_expense" value="<?php echo esc_attr((string) $expense_id); ?>" class="po-rowlink po-rowlink-danger"><?php esc_html_e('Remove', 'paintops'); ?></button>
                                     </form>
                                 <?php endif; ?>
+                                </span>
                             </td>
+                            <?php endif; ?>
                         </tr>
                         <?php
                         // SUPPORTING DOCUMENTS, as their own full-width row
@@ -2272,11 +2409,12 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                         ?>
                         <?php if ($po_ev_panel !== ''): ?>
                         <tr>
-                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="padding-top:0;">
+                            <td colspan="<?php echo esc_attr((string) $po_exp_cols); ?>" style="padding-top:0;">
                                 <details class="po-ev-fold"<?php echo $po_ev_count > 0 ? ' open' : ''; ?>>
                                     <summary><?php echo esc_html($po_ev_count > 0
-                                        ? ($po_ev_count . ' supporting ' . ($po_ev_count === 1 ? 'document' : 'documents'))
-                                        : 'Add a supporting document'); ?></summary>
+                                        /* translators: %d: how many supporting documents are attached */
+                                        ? sprintf(_n('%d supporting document', '%d supporting documents', $po_ev_count, 'paintops'), $po_ev_count)
+                                        : __('Add a supporting document', 'paintops')); ?></summary>
                                     <?php echo wp_kses($po_ev_panel, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
                                 </details>
                             </td>
@@ -2290,7 +2428,7 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                               // with editJobExp stripped so a save returns to
                               // the list. ?>
                         <tr>
-                            <td colspan="<?php echo esc_attr($show_costs ? '5' : '3'); ?>" style="background:#fbfbf7;color:#33383d;">
+                            <td colspan="<?php echo esc_attr((string) $po_exp_cols); ?>" style="background:#fbfbf7;color:#33383d;">
                                 <form method="post" action="<?php echo esc_url(remove_query_arg('editJobExp')); ?>" style="margin:0;">
                                     <?php paintops_nonce_field('paintops_job_receipts_' . $job_id, 'paintops_job_receipts_nonce'); ?>
                                     <div class="po-expense-grid">
@@ -2329,7 +2467,7 @@ function paintops_render_job_receipts_box(int $job_id, bool $show_costs = true, 
                     <tfoot>
                         <tr>
                             <td colspan="3" style="text-align:right;"><strong>Total</strong></td>
-                            <td colspan="2"><strong><?php echo esc_html(paintops_currency_symbol()) . number_format($total, 2); ?></strong></td>
+                            <td colspan="<?php echo esc_attr((string) ($po_exp_cols - 3)); ?>"><strong><?php echo esc_html(paintops_currency_symbol()) . number_format($total, 2); ?></strong></td>
                         </tr>
                     </tfoot>
                 <?php endif; ?>
@@ -2387,26 +2525,29 @@ function paintops_render_job_photos_list(int $job_id): string {
     ob_start();
     ?>
     <div class="paintops-job-photos">
-        <h3 style="margin-bottom:6px;">Job Notes &amp; Photos <?php if ($delete_action !== ''): ?><a href="<?php echo esc_url($delete_action); ?>" style="font-weight:400;font-size:13px;">View all &amp; add &rarr;</a><?php endif; ?></h3>
+        <h3 style="margin-bottom:6px;"><?php esc_html_e('Job Notes & Photos', 'paintops'); ?> <?php if ($delete_action !== ''): ?><a href="<?php echo esc_url($delete_action); ?>" style="font-weight:400;font-size:13px;display:inline-flex;align-items:center;min-height:44px;padding:0 6px;"><?php esc_html_e('View all & add', 'paintops'); ?> &rarr;</a><?php endif; ?></h3>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <?php foreach ($photos as $photo): ?>
                 <?php
                 $hoverBits = [];
-                if ($photo['taken_at_display'] !== '') { $hoverBits[] = 'Taken ' . $photo['taken_at_display']; }
+                if ($photo['taken_at_display'] !== '') { $hoverBits[] = sprintf(
+                    /* translators: %s: the date and time the photo was taken */
+                    __('Taken %s', 'paintops'), $photo['taken_at_display']); }
                 if (!empty($photo['notes'])) { $hoverBits[] = $photo['notes']; }
                 $hoverTitle = implode(', ', $hoverBits);
                 ?>
                 <div style="width:100px;">
                     <a href="<?php echo esc_url($photo['full_url']); ?>" target="_blank" rel="noopener noreferrer">
-                        <img src="<?php echo esc_url($photo['url']); ?>" alt="Job photo" title="<?php echo esc_attr($hoverTitle); ?>" style="width:100px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
+                        <?php // Eager on purpose: the job page is what a painter opens before driving into a basement, and the worker can only keep a photo the browser asked for. ?>
+                        <img decoding="async" src="<?php echo esc_url($photo['url']); ?>" alt="<?php esc_attr_e('Job photo', 'paintops'); ?>" title="<?php echo esc_attr($hoverTitle); ?>" style="width:100px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #ddd;display:block;">
                     </a>
                     <?php if (!empty($photo['notes'])): ?>
                         <p style="font-size:11px;color:#777;margin:3px 0 0;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;"><?php echo esc_html($photo['notes']); ?></p>
                     <?php endif; ?>
                     <?php if ($can_manage && $delete_action !== '' && paintops_can_current_user_delete_upload((int) $photo['uploaded_by'])) : ?>
-                        <form method="post" action="<?php echo esc_url($delete_action); ?>" onsubmit="return confirm('Delete this photo?');" style="margin-top:4px;">
+                        <form method="post" action="<?php echo esc_url($delete_action); ?>" onsubmit="return confirm('<?php echo esc_js(__('Delete this photo?', 'paintops')); ?>');" style="margin-top:4px;">
                             <?php paintops_nonce_field('paintops_job_photos_' . $job_id, 'paintops_job_photos_nonce'); ?>
-                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $photo['id']); ?>" class="button button-small" style="width:100%;">Delete</button>
+                            <button type="submit" name="paintops_delete_job_photo" value="<?php echo esc_attr((string) $photo['id']); ?>" class="button button-small" style="width:100%;"><?php esc_html_e('Delete', 'paintops'); ?></button>
                         </form>
                     <?php endif; ?>
                 </div>

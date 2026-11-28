@@ -2,6 +2,21 @@
         if (window.paintopsPhotoPickerWired) return;
         window.paintopsPhotoPickerWired = true;
 
+        // "Add Receipt" in the expenses table (2026-10-30): one button per row
+        // until it is tapped, then the two picker choices take its place.
+        document.addEventListener('click', function(e) {
+            var addBtn = e.target.closest ? e.target.closest('.po-receipt-add') : null;
+            if (!addBtn) return;
+            e.preventDefault();
+            var form = addBtn.closest('form');
+            var pick = form ? form.querySelector('.po-receipt-pick') : null;
+            if (!pick) return;
+            addBtn.hidden = true;
+            pick.hidden = false;
+            var first = pick.querySelector('.pp-camera-btn, .pp-library-btn');
+            if (first) first.focus();
+        });
+
         document.addEventListener('click', function(e) {
             var camBtn = e.target.closest ? e.target.closest('.pp-camera-btn') : null;
             var libBtn = e.target.closest ? e.target.closest('.pp-library-btn') : null;

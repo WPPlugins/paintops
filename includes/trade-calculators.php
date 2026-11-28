@@ -196,6 +196,17 @@ function paintops_render_category_calculators(array $calculator_keys, array $con
             // value freshly merged via paintops_calc_used_panels(), not
             // replayed as-is, see below)
         }
+        // THE ITEMIZE CARD'S OWN FIELDS ARE NEVER REPLAYED (2026-10-13
+        // audit, P1-3). The script in paintops_calc_add_to_quote_script()
+        // snapshots supplyDesc1..5 / supplyCost1..5 and the overflow
+        // arrays fresh from the card on every submit. A copy of the
+        // PREVIOUS Calculate's values replayed here landed later in the
+        // form, so the stale copy won and a second Calculate wiped or
+        // reverted lines the estimator had typed or added, and the quote
+        // then saved short with no warning.
+        if (preg_match('/^supply(Desc|Cost|Extra)/', $key)) {
+            continue;
+        }
         $isCalcField = false;
         foreach ($known_prefixes as $prefix) {
             if (strpos($key, $prefix) === 0) {
@@ -315,7 +326,7 @@ function paintops_maybe_save_job_area(int $job_id): ?float {
         return null;
     }
 
-    $wpdb->update($table, ['paintable_sqft' => round($stored, 2)], ['id' => $job_id], ['%f'], ['%d']);
+    $wpdb->update($table, ['paintable_sqft' => round($stored, 2), 'updated_on' => paintops_db_now()], ['id' => $job_id], ['%f', '%s'], ['%d']);
 
     // Returns the DISPLAYED figure, not the stored one: the only caller
     // uses it to confirm what the estimator just clicked, and confirming
@@ -363,7 +374,27 @@ function paintops_calc_active_panel(): string {
  * *different* calculator's button was the one actually clicked.
  */
 function paintops_calc_form_submitted(): bool {
-    return paintops_calc_active_panel() !== '';
+    if (paintops_calc_active_panel() !== '') {
+        return true;
+    }
+    // THE SAVE-AREA BUTTON SUBMITS THE SAME FORM WITHOUT A PANEL (found
+    // 2026-10-01 from Codex's walk-through). "Save 539 sq ft as this job's
+    // paintable area" is a submit button on the shared calc form that
+    // carries po_save_area and no calc_active_panel, so this returned
+    // false, every $val() fell back to its starter default, and the
+    // calculator re-rendered its results from 1,500 sq ft and 600 ft of
+    // baseboard while calc_used_panels still said "show results". The
+    // estimator saw 1,239 sq ft and $1,290 of baseboards on a room they
+    // had entered as 224 sq ft with zero baseboards, and the green button
+    // then offered exactly those numbers to the quote. Any request that
+    // carries the calc nonce together with the used-panels list or the
+    // save-area field is a submit of this form, and the typed values in
+    // it are the ones to read.
+    if (!paintops_calc_nonce_ok()) {
+        return false;
+    }
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce verified on the line above
+    return isset($_GET['calc_used_panels']) || isset($_GET['po_save_area']);
 }
 
 /**
@@ -581,6 +612,28 @@ function paintops_calc_shared_cleanup_script(array $prefixes): string {
  * own Interior/Exterior checkboxes through so a job marked exterior-only
  * doesn't show or factor in Baseboards/interior fields at all.
  */
+/**
+ * MEASUREMENTS START BLANK (Mike and Codex, 2026-10-03). Every calculator
+ * used to open with a filled-in example size (1,500 sq ft of interior,
+ * 600 ft of baseboard, 160 ft of exterior perimeter, 20 cabinet doors,
+ * and so on). Those were meant as something to type over, but a section
+ * the estimator never touched still counted: Codex's bedroom quote
+ * carried the exterior example until it was cleared by hand, and the
+ * same numbers could reach the paintable area that feeds Production
+ * Rates. Quantities now start empty, with the old example shown as grey
+ * placeholder text, so an untouched field is zero and a total only ever
+ * holds what someone typed. Rates, ceiling height, coats and coverage
+ * keep their starter values: they are prices and constants, not a claim
+ * about this job's size.
+ *
+ * paintops_calc_qty_attr() renders the value/placeholder pair: a blank
+ * value stays blank (never "0"), a typed value comes back as typed.
+ */
+function paintops_calc_qty_attr($raw, string $example): string {
+    $raw = trim((string) $raw);
+    return ' value="' . esc_attr($raw) . '" placeholder="' . esc_attr('e.g. ' . $example) . '"';
+}
+
 function paintops_render_paint_sqft_calculator(array $context = []): string {
     // Business Settings > Company Profile > Currency's symbol.
     $currencySymbol = paintops_currency_symbol();
@@ -625,13 +678,13 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
     // something reasonable to type over, not a precise conversion of any
     // specific business's numbers.
     $defaults = [
-        'pc_interior_sqft'    => $metric ? 140    : 1500,
+        'pc_interior_sqft'    => '',
         'pc_ceiling_height'   => $metric ? 2.4    : 8,
         'pc_auto_wall'        => 1,
-        'pc_baseboard_ft'     => $metric ? 180    : 600,
+        'pc_baseboard_ft'     => '',
         'pc_interior_rate'    => $metric ? 21.50  : 2.00,
         'pc_baseboard_rate'   => $metric ? 7.05   : 2.15,
-        'pc_exterior_linear'  => $metric ? 49     : 160,
+        'pc_exterior_linear'  => '',
         'pc_exterior_height'  => $metric ? 2.7    : 9,
         'pc_exterior_rate'    => $metric ? 27.00  : 2.50,
         'pc_trim_level'       => 'moderate',
@@ -811,8 +864,8 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
             }
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
-                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills empty itemized Supply Cost field(s) below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddThisCalcToQuote(this)" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers Below</button>'
+                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills empty itemized Supply Cost field(s) below (or updates its own if already added) and refreshes the total, review before saving.</p>';
         }
 
         $resultsHtml .= '</div>';
@@ -843,10 +896,10 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
     if ($showInterior) {
         $interiorSectionHtml = '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
             . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Interior</h3>'
-            . '<label style="display:block;margin-top:10px;font-size:13px;">Interior Floor ' . esc_html($areaUnit) . '<input form="paintopsCalcForm" name="pc_interior_sqft" type="number" step="any" value="' . esc_attr((string) $interiorSqFt) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+            . '<label style="display:block;margin-top:10px;font-size:13px;">Interior Floor ' . esc_html($areaUnit) . '<input form="paintopsCalcForm" name="pc_interior_sqft" type="number" step="any"' . paintops_calc_qty_attr($val('pc_interior_sqft'), $metric ? '140' : '1,500') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Ceiling Height (' . esc_html($lengthUnit) . ')<input form="paintopsCalcForm" name="pc_ceiling_height" type="number" step="any" value="' . esc_attr((string) $ceilingHeight) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:flex;align-items:center;gap:6px;font-size:14px;margin-top:10px;"><input type="checkbox" form="paintopsCalcForm" name="pc_auto_wall" value="1"' . checked($autoWall, true, false) . ' style="width:auto;margin-top:0;"> Calculate wall area from room size (unchecked = floor size is the wall area)</label>'
-            . '<label style="display:block;margin-top:10px;font-size:13px;">Interior Baseboard (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="pc_baseboard_ft" type="number" step="any" value="' . esc_attr((string) $baseboardFt) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+            . '<label style="display:block;margin-top:10px;font-size:13px;">Interior Baseboard (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="pc_baseboard_ft" type="number" step="any"' . paintops_calc_qty_attr($val('pc_baseboard_ft'), $metric ? '180' : '600') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Interior Rate (' . esc_html($currencySymbol) . '/' . esc_html($rateUnit) . ')<input form="paintopsCalcForm" name="pc_interior_rate" type="number" step="0.01" value="' . esc_attr((string) $interiorRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Baseboard Rate (' . esc_html($currencySymbol) . '/' . esc_html($rateUnitLinear) . ')<input form="paintopsCalcForm" name="pc_baseboard_rate" type="number" step="0.01" value="' . esc_attr((string) $baseboardRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '</div>';
@@ -856,7 +909,7 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
     if ($showExterior) {
         $exteriorSectionHtml = '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
             . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Exterior</h3>'
-            . '<label style="display:block;margin-top:10px;font-size:13px;">Exterior Perimeter (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="pc_exterior_linear" type="number" step="any" value="' . esc_attr((string) $exteriorLinear) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+            . '<label style="display:block;margin-top:10px;font-size:13px;">Exterior Perimeter (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="pc_exterior_linear" type="number" step="any"' . paintops_calc_qty_attr($val('pc_exterior_linear'), $metric ? '49' : '160') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Exterior Wall Height (' . esc_html($lengthUnit) . ')<input form="paintopsCalcForm" name="pc_exterior_height" type="number" step="any" value="' . esc_attr((string) $exteriorHeight) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Exterior Rate (' . esc_html($currencySymbol) . '/' . esc_html($rateUnit) . ')<input form="paintopsCalcForm" name="pc_exterior_rate" type="number" step="0.01" value="' . esc_attr((string) $exteriorRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
             . '<label style="display:block;margin-top:10px;font-size:13px;">Exterior Trim Level<select form="paintopsCalcForm" name="pc_trim_level" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;">' . $trimOptions . '</select></label>'
@@ -885,7 +938,7 @@ function paintops_render_paint_sqft_calculator(array $context = []): string {
         . '<h2 style="margin:0 0 14px;font-size:18px;color:var(--po-text,#23282d);">Paint Calculator</h2>'
         . $interiorSectionHtml
         . $exteriorSectionHtml
-        . '<button type="submit" form="paintopsCalcForm" name="calc_active_panel" value="paintopsCalcPanel" class="button" style="margin-top:4px;padding:10px 18px;background-color:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;">Calculate Quote</button>'
+        . '<button type="submit" form="paintopsCalcForm" name="calc_active_panel" value="paintopsCalcPanel" class="button" style="margin-top:4px;padding:10px 18px;background-color:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;">Calculate</button>'
         . $resultsHtml
         . '</div>' // .paintops-modal-box
         . '</div>'; // #paintopsCalcPanel.paintops-modal-overlay
@@ -922,7 +975,7 @@ function paintops_render_paint_materials_calculator(array $context = []): string
     $volUnitSingle = $metric ? 'liter' : 'gallon';
 
     $defaults = [
-        'pm_wall_area'      => $metric ? 140  : 1500,
+        'pm_wall_area'      => '',
         'pm_ceiling_area'   => 0,
         'pm_coats'          => 2,
         'pm_coverage'       => $metric ? 10   : 350, // area covered per gallon/liter
@@ -973,8 +1026,8 @@ function paintops_render_paint_materials_calculator(array $context = []): string
                 'desc' => 'Paint & Primer Materials (' . number_format($totalVolume, 0) . ' ' . $volUnit . ')',
                 'cost' => (int) round($materialCost),
             ]];
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
-                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills an empty itemized Supply Cost field below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddThisCalcToQuote(this)" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers Below</button>'
+                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills an empty itemized Supply Cost field below (or updates its own if already added) and refreshes the total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
     }
@@ -987,7 +1040,7 @@ function paintops_render_paint_materials_calculator(array $context = []): string
         $shouldAutoOpen,
         'gallons'
     )
-        . '<label style="display:block;margin-top:10px;font-size:13px;">Wall Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="pm_wall_area" type="number" step="any" value="' . esc_attr((string) $wallArea) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        . '<label style="display:block;margin-top:10px;font-size:13px;">Wall Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="pm_wall_area" type="number" step="any"' . paintops_calc_qty_attr($val('pm_wall_area'), $metric ? '140' : '1,500') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Ceiling Area (' . esc_html($areaUnitLower) . ', optional)<input form="paintopsCalcForm" name="pm_ceiling_area" type="number" step="any" value="' . esc_attr((string) $ceilingArea) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Number of Coats<select form="paintopsCalcForm" name="pm_coats" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;">'
         . '<option value="1"' . selected($coats, 1, false) . '>1</option>'
@@ -1018,13 +1071,13 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
     $rateUnitLinear = $metric ? 'm' : 'ft';
 
     $defaults = [
-        'ct_cab_doors'      => 20,
+        'ct_cab_doors'      => '',
         'ct_cab_doors_rate' => 60,
-        'ct_cab_boxes'      => 10,
+        'ct_cab_boxes'      => '',
         'ct_cab_boxes_rate' => 70,
         'ct_int_doors'      => 0,
         'ct_int_doors_rate' => 100,
-        'ct_trim_length'    => $metric ? 30  : 100,
+        'ct_trim_length'    => '',
         'ct_trim_rate'      => $metric ? 8.20 : 2.50,
     ];
 
@@ -1089,8 +1142,8 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
             ];
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
-                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddThisCalcToQuote(this)" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers Below</button>'
+                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes the total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
     }
@@ -1105,9 +1158,9 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
     )
         . '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
         . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Cabinets</h3>'
-        . '<label style="display:block;margin-top:10px;font-size:13px;">Doors &amp; Drawers (count)<input form="paintopsCalcForm" name="ct_cab_doors" type="number" step="1" min="0" value="' . esc_attr((string) $cabDoors) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        . '<label style="display:block;margin-top:10px;font-size:13px;">Doors &amp; Drawers (count)<input form="paintopsCalcForm" name="ct_cab_doors" type="number" step="1" min="0"' . paintops_calc_qty_attr($val('ct_cab_doors'), '20') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Rate per Door/Drawer (' . esc_html($currencySymbol) . ')<input form="paintopsCalcForm" name="ct_cab_doors_rate" type="number" step="0.01" value="' . esc_attr((string) $cabDoorsRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
-        . '<label style="display:block;margin-top:10px;font-size:13px;">Boxes/Frames (count)<input form="paintopsCalcForm" name="ct_cab_boxes" type="number" step="1" min="0" value="' . esc_attr((string) $cabBoxes) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        . '<label style="display:block;margin-top:10px;font-size:13px;">Boxes/Frames (count)<input form="paintopsCalcForm" name="ct_cab_boxes" type="number" step="1" min="0"' . paintops_calc_qty_attr($val('ct_cab_boxes'), '10') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Rate per Box/Frame (' . esc_html($currencySymbol) . ')<input form="paintopsCalcForm" name="ct_cab_boxes_rate" type="number" step="0.01" value="' . esc_attr((string) $cabBoxesRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '</div>'
         . '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
@@ -1117,7 +1170,7 @@ function paintops_render_cabinet_trim_calculator(array $context = []): string {
         . '</div>'
         . '<div class="calc-section" style="background:var(--po-card-bg,#fff);border:1px solid var(--po-card-border,#ddd);border-radius:8px;padding:16px 20px 20px;margin-bottom:16px;">'
         . '<h3 style="margin:0 0 12px;font-size:15px;text-transform:uppercase;letter-spacing:0.4px;color:var(--po-heading,#2563eb);">Trim &amp; Molding</h3>'
-        . '<label style="display:block;margin-top:10px;font-size:13px;">Length (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="ct_trim_length" type="number" step="any" value="' . esc_attr((string) $trimLength) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        . '<label style="display:block;margin-top:10px;font-size:13px;">Length (' . esc_html($lengthUnitLinear) . ')<input form="paintopsCalcForm" name="ct_trim_length" type="number" step="any"' . paintops_calc_qty_attr($val('ct_trim_length'), $metric ? '30' : '100') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Rate per ' . esc_html($rateUnitLinear) . ' (' . esc_html($currencySymbol) . ')<input form="paintopsCalcForm" name="ct_trim_rate" type="number" step="0.01" value="' . esc_attr((string) $trimRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '</div>'
         . '<button type="submit" form="paintopsCalcForm" name="calc_active_panel" value="paintopsCabinetPanel" class="button" style="margin-top:4px;padding:10px 18px;background-color:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;">Calculate</button>'
@@ -1166,9 +1219,15 @@ function paintops_render_labor_days_calculator(array $context = []): string {
     // Paintable Area field above it.
     //
     // Free and Pro alike. The rate is a setting, not analysis.
-    $po_cat  = (int) ($context['job_category'] ?? 0);
-    $po_rate = function_exists('paintops_category_production_rate')
-        ? paintops_category_production_rate($po_cat)
+    //
+    // Since 1.2.083 the job's classification joins in: the most specific
+    // figure the owner set wins (category and classification together,
+    // then classification, then category, then business), see
+    // paintops_production_rate_for_job().
+    $po_cat   = (int) ($context['job_category'] ?? 0);
+    $po_class = (int) ($context['job_classification'] ?? 0);
+    $po_rate = function_exists('paintops_production_rate_for_job')
+        ? paintops_production_rate_for_job($po_cat, $po_class)
         : ['rate' => ($metric ? 28 * PAINTOPS_SQFT_PER_SQM : 300), 'source' => 'business', 'label' => ''];
     $setRateShown = function_exists('paintops_area_from_storage')
         ? round(paintops_area_from_storage((float) $po_rate['rate']), 2)
@@ -1178,7 +1237,7 @@ function paintops_render_labor_days_calculator(array $context = []): string {
     }
 
     $defaults = [
-        'ld_area'            => $metric ? 140 : 1500,
+        'ld_area'            => '',
         'ld_production_rate' => $setRateShown,
         'ld_crew_size'       => 2,
         'ld_daily_rate'      => $defaultDailyRate,
@@ -1240,8 +1299,8 @@ function paintops_render_labor_days_calculator(array $context = []): string {
                 // line, so always claiming it here is correct.
                 'forceSlot' => 1,
             ]];
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
-                . '<p style="margin-top:8px;font-size:12px;color:#777;">Replaces the Total ' . esc_html($laborWord) . ' Description &amp; Cost field below and refreshes Quote Total, review before saving.</p>';
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddThisCalcToQuote(this)" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers Below</button>'
+                . '<p style="margin-top:8px;font-size:12px;color:#777;">Replaces the Total ' . esc_html($laborWord) . ' Description &amp; Cost field below and refreshes the total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
     }
@@ -1254,15 +1313,19 @@ function paintops_render_labor_days_calculator(array $context = []): string {
         $shouldAutoOpen,
         'days'
     )
-        . '<label style="display:block;margin-top:10px;font-size:13px;">Paintable Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="ld_area" type="number" step="any" value="' . esc_attr((string) $area) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
+        . '<label style="display:block;margin-top:10px;font-size:13px;">Paintable Area (' . esc_html($areaUnitLower) . ')<input form="paintopsCalcForm" name="ld_area" type="number" step="any"' . paintops_calc_qty_attr($val('ld_area'), $metric ? '140' : '1,500') . ' style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Production Rate (' . esc_html($areaUnitLower) . ' per painter per day)<input form="paintopsCalcForm" name="ld_production_rate" type="number" step="any" value="' . esc_attr((string) $productionRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         // Say where the number came from. A prefilled figure with no
         // provenance is just another number to distrust, and the first
         // question an estimator asks a prefilled field is "says who?".
         . '<p style="margin:6px 0 0;font-size:12px;color:var(--po-muted,#646970);">'
-        . ($po_rate['source'] === 'category'
-            ? 'Your rate for ' . esc_html($po_rate['label'] !== '' ? $po_rate['label'] : 'this kind of work') . ', set under Business &gt; Job Categories. Type over it for this quote any time.'
-            : 'Your business rate, set under Business &gt; Pricing Rules. Type over it for this quote any time.')
+        . ($po_rate['source'] === 'cat_class'
+            ? 'Your rate for ' . esc_html($po_rate['label'] !== '' ? $po_rate['label'] : 'this kind of work') . ' (category and classification together), set on the Rates page or under Business &gt; Job Categories. Type over it here any time.'
+            : ($po_rate['source'] === 'class'
+                ? 'Your rate for ' . esc_html($po_rate['label'] !== '' ? $po_rate['label'] : 'this classification') . ' jobs, set on the Rates page or under Business &gt; Job Classifications. Type over it here any time.'
+                : ($po_rate['source'] === 'category'
+                    ? 'Your rate for ' . esc_html($po_rate['label'] !== '' ? $po_rate['label'] : 'this kind of work') . ', set under Business &gt; Job Categories. Type over it here any time.'
+                    : 'Your business rate, set under Business &gt; Pricing Rules. Type over it here any time.')))
         . '</p>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Crew Size (painters)<input form="paintopsCalcForm" name="ld_crew_size" type="number" step="1" min="1" value="' . esc_attr((string) $crewSize) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
         . '<label style="display:block;margin-top:10px;font-size:13px;">Daily Rate per Painter (' . esc_html($currencySymbol) . ')<input form="paintopsCalcForm" name="ld_daily_rate" type="number" step="0.01" value="' . esc_attr((string) $dailyRate) . '" style="padding:8px;margin-top:4px;width:100%;box-sizing:border-box;border:1px solid var(--po-input-border,#ccd0d4);border-radius:4px;"></label>'
@@ -1366,8 +1429,8 @@ function paintops_render_deck_fence_calculator(array $context = []): string {
             ];
         }
         if (!empty($addToQuoteItems)) {
-            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddAllCalcToQuote()" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add All Calculated Numbers to Quote</button>'
-                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes Quote Total, review before saving.</p>';
+            $resultsHtml .= '<button type="button" class="button paintops-calc-items-holder" data-calc-items="' . esc_attr(wp_json_encode($addToQuoteItems)) . '" onclick="paintopsAddThisCalcToQuote(this)" style="margin-top:14px;padding:10px 18px;background-color:#16a34a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:14px;width:100%;">Add These Numbers Below</button>'
+                . '<p style="margin-top:8px;font-size:12px;color:#777;">Fills up to 3 empty itemized Supply Cost fields below (or updates its own if already added) and refreshes the total, review before saving.</p>';
         }
         $resultsHtml .= '</div>';
     }

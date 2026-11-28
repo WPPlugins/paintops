@@ -1,0 +1,1 @@
+html,body{margin:0}body.paintops-app-canvas{background:#fff}.paintops-app-canvas-inner{box-sizing:border-box;padding:16px;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}@media(min-width:782px){.paintops-app-canvas-inner{padding:24px}}

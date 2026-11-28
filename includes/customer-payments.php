@@ -148,7 +148,7 @@ function paintops_handle_public_quote_request() : void {
     // values read here feed ONLY that check until it passes.
     $est_id = (int) $po_quote_param;
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-    $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
+    $token = ( isset( $_GET['token'] ) && is_string( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     global $wpdb;
     $estimate = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), $est_id ) );
     $valid = $estimate && !empty( $estimate->public_token ) && $token !== '' && hash_equals( (string) $estimate->public_token, $token );
@@ -172,10 +172,66 @@ function paintops_handle_public_quote_request() : void {
         paintops_render_customer_quote_shell( paintops_public_link_expired_html() );
         exit;
     }
+    // THE OFFICE CANNOT ACT AS THE CUSTOMER HERE (audit 2026-10-26 P1-1,
+    // decision 1b). The quote screen embeds this page in preview mode and
+    // the toolbar opens it in a tab; the buttons there are dimmed, but a
+    // dimmed form still posts on Enter, and that signed a customer's quote
+    // from the office, emailed them "we have your signed quote", flipped
+    // the job won and overwrote a signature the customer had given. So
+    // the three customer actions are refused for anyone logged in who can
+    // manage jobs, whatever the page looked like. An acceptance the
+    // customer gave by phone or on paper is recorded on the quote screen
+    // ("Record acceptance"), where it is marked as the office's doing.
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- presence check only; nothing is read or written, the request is refused
+    if ( (isset( $_POST['paintops_accept_quote'] ) || isset( $_POST['paintops_decline_quote'] ) || isset( $_POST['paintops_pay_deposit'] )) && is_user_logged_in() && function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() ) {
+        paintops_render_customer_quote_shell( '<h1>This page is the customer\'s</h1><p>Accepting, declining and paying here are for the customer, from their own link, so nothing was recorded. To record an acceptance the customer gave you by phone, in person or on paper, use <b>Record acceptance</b> on the ' . esc_html( paintops_doc_type_label( $job, $estimate, 'lower' ) ) . ' screen in PaintClarity.</p>', paintops_doc_type_label( $job, $estimate ) );
+        exit;
+    }
+    // THE THANK-YOU AND THE DECLINE PAGES ARE REACHED BY REDIRECT (audit
+    // 2026-10-26 P2-3, decision 9). They used to be the POST's own response,
+    // so a refresh re-sent the form: a second signature stamp, a second
+    // pair of emails, duplicate history lines. Now the POST records and
+    // redirects here with a flag; the page below is a GET and refreshes
+    // harmlessly. The flag alone proves nothing: the text follows the row.
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only; the state comes from the row, not the flag
+    if ( isset( $_GET['accepted'] ) && (int) $estimate->accepted === 1 ) {
+        $po_thanks = get_transient( 'paintops_thanks_' . $est_id );
+        if ( $po_thanks === 'stripe_failed' ) {
+            $po_company = paintops_company_profile();
+            $po_contact = array_filter( [trim( (string) ($po_company['phone'] ?? '') ), trim( (string) ($po_company['email'] ?? '') )] );
+            paintops_render_customer_quote_shell( '<h1>Thank you!</h1><p>Your acceptance has been recorded. The online deposit could not be started just now, so we will contact you to arrange the deposit and schedule the work.</p>' . (( $po_contact ? '<p>Questions in the meantime: ' . esc_html( implode( ' or ', $po_contact ) ) . '.</p>' : '' )) );
+            exit;
+        }
+        paintops_render_customer_quote_shell( '<h1>Thank you!</h1><p>Your ' . esc_html( paintops_doc_type_label( $job, $estimate, 'lower' ) ) . ' has been accepted. We\'ll be in touch shortly to schedule the work.</p>', paintops_doc_type_label( $job, $estimate ) );
+        exit;
+    }
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only; the state comes from the row, not the flag
+    if ( isset( $_GET['declined'] ) && !empty( $estimate->declined_date ) && (int) $estimate->accepted !== 1 ) {
+        paintops_render_customer_quote_shell( '<h1>Thanks for letting us know</h1><p>We appreciate you taking the time to tell us. If anything changes, or you\'d like to talk through the price or scope, just reply to the email we sent or give us a call, this link will keep working if you change your mind.</p>' );
+        exit;
+    }
+    // PAY THE DEPOSIT ON A QUOTE THAT IS ALREADY ACCEPTED (audit 2026-10-13,
+    // decision 2a). The office marked the job won by hand, or the customer
+    // signed when Stripe could not start: the acceptance is on record and
+    // only the deposit is missing, so the page offers one button that goes
+    // straight to Checkout without asking for another signature.
+    if ( isset( $_POST['paintops_pay_deposit'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_accept_nonce'] ?? '' ) ), 'paintops_accept_quote_' . $est_id ) ) {
+        paintops_process_deposit_only( $estimate, $job );
+        exit;
+    }
     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- presence check only, compared against fixed values, the raw value is never output or stored
     if ( isset( $_POST['paintops_accept_quote'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_accept_nonce'] ?? '' ) ), 'paintops_accept_quote_' . $est_id ) ) {
+        // ALREADY ACCEPTED (audit 2026-10-26 P2-3, decision 9): a resent
+        // form, or anyone holding the link posting again with a different
+        // name and other add-ons, used to re-sign the quote, fold more
+        // add-ons into a signed total and send both emails again. The
+        // first acceptance stands; the page shows the accepted state.
+        if ( (int) $estimate->accepted === 1 ) {
+            wp_safe_redirect( paintops_customer_quote_url( $est_id ) );
+            exit;
+        }
         if ( function_exists( 'paintops_quote_is_expired' ) && paintops_quote_is_expired( $estimate ) ) {
-            paintops_render_customer_quote_shell( '<h1>This quote has expired</h1><p>Prices can change over time, so this quote can no longer be accepted online. Please reply to the email it came in, or give us a call, and we\'ll be happy to refresh it for you.</p>' );
+            paintops_render_customer_quote_shell( '<h1>This ' . esc_html( paintops_doc_type_label( $job, $estimate, 'lower' ) ) . ' has expired</h1><p>Prices can change over time, so this ' . esc_html( paintops_doc_type_label( $job, $estimate, 'lower' ) ) . ' can no longer be accepted online. Please reply to the email it came in, or give us a call, and we\'ll be happy to refresh it for you.</p>' );
             exit;
         }
         paintops_process_quote_accept( $estimate, $job );
@@ -187,6 +243,18 @@ function paintops_handle_public_quote_request() : void {
     // changes their mind can still accept, and accepting clears the
     // decline (see paintops_process_quote_accept).
     if ( isset( $_POST['paintops_decline_quote'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['paintops_accept_nonce'] ?? '' ) ), 'paintops_accept_quote_' . $est_id ) ) {
+        // A decline on an accepted quote is refused (decision 9): the page
+        // shows the accepted state and the office handles a change of mind.
+        // A second decline on a declined quote records and emails nothing
+        // more; it just lands on the same thank-you page.
+        if ( (int) $estimate->accepted === 1 ) {
+            wp_safe_redirect( paintops_customer_quote_url( $est_id ) );
+            exit;
+        }
+        if ( !empty( $estimate->declined_date ) ) {
+            wp_safe_redirect( add_query_arg( 'declined', '1', paintops_customer_quote_url( $est_id ) ) );
+            exit;
+        }
         $decline_reason = sanitize_textarea_field( wp_unslash( $_POST['paintops_decline_reason'] ?? '' ) );
         $wpdb->update(
             paintops_table( 'estimates' ),
@@ -210,10 +278,18 @@ function paintops_handle_public_quote_request() : void {
                 'subject'     => ( $decline_reason !== '' ? 'Reason: ' . $decline_reason : 'No reason given' ),
             ] );
         }
-        paintops_render_customer_quote_shell( '<h1>Thanks for letting us know</h1><p>We appreciate you taking the time to tell us. If anything changes, or you\'d like to talk through the price or scope, just reply to the email we sent or give us a call, this link will keep working if you change your mind.</p>' );
+        wp_safe_redirect( add_query_arg( 'declined', '1', paintops_customer_quote_url( $est_id ) ) );
         exit;
     }
     paintops_mark_quote_viewed( $estimate, $job );
+    // STAFF PREVIEW (Mike 2026-10-26, "the quote preview would look better if
+    // the actual quote the customer sees from the link is shown"): the quote
+    // screen embeds this page with po_preview=1. For staff that adds a thin
+    // note at the top and turns the Accept / Decline / Pay buttons off, so
+    // nobody signs a customer's quote by mistake from inside the app. A
+    // customer with the same parameter sees the ordinary page.
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only
+    $GLOBALS['paintops_quote_preview'] = !empty( $_GET['po_preview'] ) && is_user_logged_in() && function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage();
     paintops_render_customer_quote_page( $estimate, $job );
     exit;
 }
@@ -235,6 +311,14 @@ add_action( 'init', 'paintops_handle_public_quote_request' );
  */
 function paintops_mark_quote_viewed(  $estimate, $job  ) : void {
     global $wpdb;
+    // STAFF PREVIEWS DO NOT COUNT (Mike 2026-10-02). The quote screen now
+    // links to this page as "Preview Online Quote", and the owner opening
+    // their own quote is not the customer opening it: no first-view stamp,
+    // no owner notification, no "Quote opened by customer" history line,
+    // no view_count. Anyone logged in who can manage jobs is staff here.
+    if ( is_user_logged_in() && function_exists( 'paintops_user_can_manage' ) && paintops_user_can_manage() ) {
+        return;
+    }
     $table = paintops_table( 'estimates' );
     $is_first_view = empty( $estimate->viewed_at );
     if ( $is_first_view ) {
@@ -256,7 +340,7 @@ function paintops_mark_quote_viewed(  $estimate, $job  ) : void {
             'estimate_id' => (int) $estimate->estID,
             'comm_type'   => 'quote_viewed',
             'recipient'   => (string) ($job->custEmail ?? ''),
-            'subject'     => 'First opened the quote link',
+            'subject'     => 'First opened the ' . paintops_doc_type_label( $job, $estimate, 'lower' ) . ' link',
         ] );
     }
 }
@@ -275,7 +359,7 @@ function paintops_handle_public_quote_full_request() : void {
     paintops_noindex_header();
     $est_id = (int) $po_quote_full_param;
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-    $token = ( isset( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
+    $token = ( isset( $_GET['token'] ) && is_string( $_GET['token'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['token'] ) ) : '' );
     global $wpdb;
     $estimate = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), $est_id ) );
     $valid = $estimate && !empty( $estimate->public_token ) && $token !== '' && hash_equals( (string) $estimate->public_token, $token );
@@ -370,36 +454,66 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
         ],
         ['%d']
     );
-    // OPTIONAL ADD-ONS, folded in BEFORE any money is calculated
-    // (2026-09-16). The customer ticked some boxes; those become part of
-    // what they just signed for, so the deposit, the Stripe charge and
-    // everything after this line have to be working from the new total.
-    // Only the ids are taken from the request; the prices come out of the
-    // database. See paintops_accept_estimate_upsells().
-    if ( function_exists( 'paintops_accept_estimate_upsells' ) ) {
-        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the accept flow is gated by the paintops_accept_quote nonce verified at the top of this handler
-        $po_ups_chosen = ( isset( $_POST['paintops_upsell'] ) && is_array( $_POST['paintops_upsell'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['paintops_upsell'] ) ) : [] );
-        if ( $po_ups_chosen ) {
-            $po_ups_rate = ( function_exists( 'paintops_job_tax_rate' ) ? paintops_job_tax_rate( (int) $job->id ) : 0.0 );
-            $po_ups_res = paintops_accept_estimate_upsells( (int) $estimate->estID, $po_ups_chosen, $po_ups_rate );
-            if ( $po_ups_res['count'] > 0 ) {
-                // Re-read: the estimate row this handler is holding was
-                // loaded before the fold and now has a stale total.
-                $po_ups_fresh = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), (int) $estimate->estID ) );
-                if ( $po_ups_fresh ) {
-                    $estimate = $po_ups_fresh;
-                }
+    // OPTIONAL ADD-ONS (2026-09-16; timing changed 1.2.080, audit
+    // 2026-10-13 P2-8, decision 1a). The customer ticked some boxes; those
+    // become part of what they signed for. They are folded into the quote
+    // AT THE SAME MOMENT THE ACCEPTANCE ITSELF IS RECORDED: right here on
+    // an offline or no-deposit acceptance, and in the deposit webhook on an
+    // online one, so a customer who signs, ticks an option and then closes
+    // the Stripe tab leaves the quote exactly as it was (they used to keep
+    // the folded add-on with nothing paid and nothing the office could
+    // undo). The Stripe deposit is priced on the would-be total through a
+    // dry run of the same fold. Only the ids are taken from the request;
+    // the prices come out of the database. See paintops_accept_estimate_upsells().
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the accept flow is gated by the paintops_accept_quote nonce verified at the top of this handler
+    $po_ups_chosen = ( function_exists( 'paintops_accept_estimate_upsells' ) && isset( $_POST['paintops_upsell'] ) && is_array( $_POST['paintops_upsell'] ) ? array_values( array_filter( array_map( 'intval', (array) wp_unslash( $_POST['paintops_upsell'] ) ) ) ) : [] );
+    $po_ups_rate = ( function_exists( 'paintops_job_tax_rate' ) ? paintops_job_tax_rate( (int) $job->id ) : 0.0 );
+    $po_ups_fold = function () use(
+        &$estimate,
+        &$po_ups_chosen,
+        $po_ups_rate,
+        $wpdb
+    ) : void {
+        if ( !$po_ups_chosen ) {
+            return;
+        }
+        $po_ups_res = paintops_accept_estimate_upsells( (int) $estimate->estID, $po_ups_chosen, $po_ups_rate );
+        $po_ups_chosen = [];
+        if ( $po_ups_res['count'] > 0 ) {
+            // Re-read: the estimate row this handler is holding was
+            // loaded before the fold and now has a stale total.
+            $po_ups_fresh = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM %i WHERE estID = %d LIMIT 1", paintops_table( 'estimates' ), (int) $estimate->estID ) );
+            if ( $po_ups_fresh ) {
+                $estimate = $po_ups_fresh;
             }
         }
-    }
+    };
+    // The would-be total with the ticked options, for the deposit figure.
+    $po_ups_try = ( $po_ups_chosen ? paintops_accept_estimate_upsells(
+        (int) $estimate->estID,
+        $po_ups_chosen,
+        $po_ups_rate,
+        true
+    ) : [
+        'gross' => 0.0,
+        'count' => 0,
+    ] );
+    $po_try_total = round( (float) $estimate->estTotal + (float) $po_ups_try['gross'], 2 );
+    $po_try_tax = ( $po_ups_rate > 0 && $po_try_total > 0 ? round( $po_try_total * $po_ups_rate / (100 + $po_ups_rate), 2 ) : (float) ($estimate->estTax ?? 0) );
     $payment_plan = paintops_sanitize_payment_plan( (string) ($job->payment_plan ?? 'deposit_online') );
-    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
+    $deposit_info = paintops_calculate_deposit( $po_try_total, $payment_plan, $po_try_tax );
     $can_pay_online = $payment_plan === 'deposit_online' && function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $deposit_info['requires_deposit'];
+    if ( !$can_pay_online ) {
+        $po_ups_fold();
+        // acceptance is recorded below on this request, so the options are too
+        $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
+    }
     if ( $can_pay_online ) {
         $quote_url = paintops_customer_quote_url( (int) $estimate->estID );
         $success_url = add_query_arg( 'paid', '1', $quote_url );
         $cancel_url = add_query_arg( 'cancelled', '1', $quote_url );
         $company = paintops_company_profile();
+        $paintops_public_name = ( function_exists( 'paintops_company_public_name' ) ? paintops_company_public_name( $company ) : trim( (string) ($company['name'] ?? '') ) );
         $description = ( $company['name'] !== '' ? "Deposit – {$company['name']}" : 'Job Deposit' );
         $session = paintops_create_stripe_checkout_session( [
             'estimate_id'    => (int) $estimate->estID,
@@ -413,15 +527,21 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
         ] );
         if ( is_wp_error( $session ) ) {
             // STRIPE COULD NOT START (2026-09-29 audit, P1). The customer has
-            // already signed and any ticked add-ons are already folded into
-            // the total, so bouncing them back to the same form with a cURL
-            // string was a dead end that left the owner with a changed quote
+            // already signed, so bouncing them back to the same form with a
+            // cURL string was a dead end that left the owner with a quote
             // nobody appeared to have accepted. Record the acceptance the
-            // same way the offline path does, tell the owner the deposit
-            // still has to be collected, and thank the customer without the
-            // error text. The Stripe reason goes in the owner's email.
+            // same way the offline path does (the ticked options fold in
+            // with it), tell the owner the deposit still has to be
+            // collected, and thank the customer without the error text.
+            // The Stripe reason goes in the owner's email.
             $po_stripe_failed = $session->get_error_message();
+            $po_ups_fold();
         } else {
+            // The ticked options wait for the deposit webhook, keyed by this
+            // session (decision 1a); see paintops_mark_deposit_paid().
+            if ( $po_ups_chosen && function_exists( 'paintops_pending_upsells_remember' ) ) {
+                paintops_pending_upsells_remember( (string) $session['id'], $po_ups_chosen );
+            }
             // Record the session id before sending the customer to Stripe, so
             // the webhook can be matched back to this estimate even if the
             // customer closes the tab instead of returning to success_url.
@@ -468,17 +588,24 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
         $wpdb->update(
             paintops_table( 'jobs' ),
             [
-                'jobType' => 2,
-                'not_won' => 0,
+                'jobType'    => 2,
+                'not_won'    => 0,
+                'updated_on' => paintops_db_now(),
             ],
             [
                 'id' => (int) $estimate->jobID,
             ],
-            ['%d', '%d'],
+            ['%d', '%d', '%s'],
             ['%d']
         );
     }
     paintops_notify_owner_quote_accepted( $job, $estimate, ( !empty( $po_stripe_failed ) ? (string) $po_stripe_failed : '' ) );
+    paintops_notify_customer_quote_accepted(
+        $job,
+        $estimate,
+        $deposit_info,
+        !empty( $po_stripe_failed )
+    );
     if ( function_exists( 'paintops_log_communication' ) ) {
         paintops_log_communication( [
             'job_id'      => (int) $job->id,
@@ -488,13 +615,66 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
             'subject'     => 'Signed as ' . $accept_name . (( !empty( $po_stripe_failed ) ? ' (online deposit could not start)' : '' )),
         ] );
     }
-    if ( !empty( $po_stripe_failed ) ) {
-        $po_company = paintops_company_profile();
-        $po_contact = array_filter( [trim( (string) ($po_company['phone'] ?? '') ), trim( (string) ($po_company['email'] ?? '') )] );
-        paintops_render_customer_quote_shell( '<h1>Thank you!</h1><p>Your acceptance has been recorded. The online deposit could not be started just now, so we will contact you to arrange the deposit and schedule the work.</p>' . (( $po_contact ? '<p>Questions in the meantime: ' . esc_html( implode( ' or ', $po_contact ) ) . '.</p>' : '' )) );
+    // Thank-you by redirect (decision 9): the GET side of
+    // paintops_handle_public_quote_request() prints the page, so a refresh
+    // cannot resend the acceptance. Which wording it prints rides in a
+    // two-minute transient; without it the plain thank-you shows.
+    set_transient( 'paintops_thanks_' . (int) $estimate->estID, ( !empty( $po_stripe_failed ) ? 'stripe_failed' : 'ok' ), 2 * MINUTE_IN_SECONDS );
+    wp_safe_redirect( add_query_arg( 'accepted', '1', paintops_customer_quote_url( (int) $estimate->estID ) ) );
+    exit;
+}
+
+/**
+ * The deposit alone, on a quote that is already accepted (audit 2026-10-13,
+ * decision 2a): a job the office marked won by hand, or an acceptance
+ * recorded when Stripe could not start. Starts a Checkout session for the
+ * deposit and sends the customer there; the webhook marks it paid exactly
+ * as it does after an online acceptance. Anything that is not that one
+ * case just shows the page again.
+ */
+function paintops_process_deposit_only(  $estimate, $job  ) : void {
+    global $wpdb;
+    if ( (int) $estimate->accepted !== 1 || (int) $estimate->deposit_paid === 1 ) {
+        paintops_render_customer_quote_page( $estimate, $job );
         return;
     }
-    paintops_render_customer_quote_shell( '<h1>Thank you!</h1><p>Your quote has been accepted. We\'ll be in touch shortly to schedule the work.</p>' );
+    $payment_plan = paintops_sanitize_payment_plan( (string) ($job->payment_plan ?? 'deposit_online') );
+    $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
+    $can_pay_online = $payment_plan === 'deposit_online' && function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $deposit_info['requires_deposit'];
+    if ( !$can_pay_online ) {
+        paintops_render_customer_quote_page( $estimate, $job );
+        return;
+    }
+    $quote_url = paintops_customer_quote_url( (int) $estimate->estID );
+    $company = paintops_company_profile();
+    $session = paintops_create_stripe_checkout_session( [
+        'estimate_id'    => (int) $estimate->estID,
+        'job_id'         => (int) $job->id,
+        'amount_cents'   => (int) round( $deposit_info['amount'] * 100 ),
+        'fee_cents'      => ( function_exists( 'paintops_card_fee_on' ) ? (int) round( paintops_card_fee_on( (float) $deposit_info['amount'] ) * 100 ) : 0 ),
+        'description'    => ( $company['name'] !== '' ? "Deposit – {$company['name']}" : 'Job Deposit' ),
+        'customer_email' => (string) $job->custEmail,
+        'success_url'    => add_query_arg( 'paid', '1', $quote_url ),
+        'cancel_url'     => add_query_arg( 'cancelled', '1', $quote_url ),
+    ] );
+    if ( is_wp_error( $session ) ) {
+        paintops_render_customer_quote_page( $estimate, $job, 'The online deposit could not be started just now. Please try again in a few minutes, or contact us and we will arrange it another way.' );
+        return;
+    }
+    $wpdb->update(
+        paintops_table( 'estimates' ),
+        [
+            'stripe_checkout_session_id' => $session['id'],
+        ],
+        [
+            'estID' => (int) $estimate->estID,
+        ],
+        ['%s'],
+        ['%d']
+    );
+    // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- destination is the Stripe-hosted checkout URL just returned by Stripe
+    wp_redirect( esc_url_raw( $session['url'] ) );
+    exit;
 }
 
 /**
@@ -504,18 +684,27 @@ function paintops_process_quote_accept(  $estimate, $job  ) : void {
  */
 function paintops_render_customer_quote_page(  $estimate, $job, string $error_message = ''  ) : void {
     $company = paintops_company_profile();
+    $paintops_public_name = ( function_exists( 'paintops_company_public_name' ) ? paintops_company_public_name( $company ) : trim( (string) ($company['name'] ?? '') ) );
     $categories = paintops_job_categories();
-    $cat_name = $categories[(int) $job->jobCat]['name'] ?? 'Quote';
-    // Same Quote/Estimate/Bid wording as the full quote page (see
-    // paintops_render_public_quote_details()). isBid comes from the JOB
-    // (job-level fact, follows a Bid -> Estimate change immediately);
-    // the estimate row's snapshot is only a fallback.
-    $quote_word = ( (int) ($job->isBid ?? $estimate->isBid ?? 0) === 1 ? 'Bid' : (( (string) ($job->quote_label ?? 'quote') === 'estimate' ? 'Estimate' : 'Quote' )) );
+    // Same Quote/Estimate/Bid wording as the full quote page, through the
+    // one shared helper (paintops_doc_type_label()). isBid comes from the
+    // JOB (follows a Bid -> Estimate change immediately); the estimate
+    // row's snapshot is only a fallback.
+    $quote_word = paintops_doc_type_label( $job, $estimate );
+    $cat_name = $categories[(int) $job->jobCat]['name'] ?? '';
     $payment_plan = paintops_sanitize_payment_plan( (string) ($job->payment_plan ?? 'deposit_online') );
     $deposit_info = paintops_calculate_deposit( (float) $estimate->estTotal, $payment_plan, (float) ($estimate->estTax ?? 0) );
     $can_pay_online = $payment_plan === 'deposit_online' && function_exists( 'paintops_online_payments_ready' ) && paintops_online_payments_ready() && function_exists( 'paintops_create_stripe_checkout_session' ) && $deposit_info['requires_deposit'];
     $already_paid = (int) $estimate->deposit_paid === 1;
     $already_accepted = (int) $estimate->accepted === 1;
+    // Staff preview (audit 2026-10-26 P1-1): the customer's controls are
+    // really off, not dimmed. Every input and button that could post an
+    // acceptance, a decline or a payment carries the disabled attribute,
+    // and the forms refuse to submit; the add-on tick boxes stay live so
+    // the office sees the total move the way the customer does. The
+    // server refuses a staff POST as well (paintops_handle_public_quote_request).
+    $po_prev_dis = ( !empty( $GLOBALS['paintops_quote_preview'] ) ? ' disabled' : '' );
+    $po_prev_nosub = ( !empty( $GLOBALS['paintops_quote_preview'] ) ? ' onsubmit="return false;"' : '' );
     // Payment-processing interstitial (2026-07-19, audit P1): returning
     // from Stripe with ?paid=1 does NOT prove payment (the webhook is the
     // proof, and it's async), but it DOES mean the customer very likely
@@ -557,7 +746,9 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     $exclusions_txt = paintops_exclusions_to_text( $exclusions );
     ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?php 
+    echo esc_attr( get_bloginfo( 'language' ) );
+    ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -567,13 +758,26 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
 <title><?php 
     echo esc_html( $quote_word );
     ?> from <?php 
-    echo esc_html( $company['name'] );
+    echo esc_html( $paintops_public_name );
     ?></title>
 <?php 
+    if ( !empty( $GLOBALS['paintops_quote_preview'] ) ) {
+        ?><base target="_top"><?php 
+    }
     paintops_customer_doc_styles();
     ?>
 </head>
-<body class="po-doc">
+<body class="po-doc<?php 
+    echo ( !empty( $GLOBALS['paintops_quote_preview'] ) ? ' po-doc-preview' : '' );
+    ?>">
+<?php 
+    if ( !empty( $GLOBALS['paintops_quote_preview'] ) ) {
+        ?>
+<style>.po-doc-preview .paintops-accept-btn, .po-doc-preview button[name="paintops_decline_quote"] { pointer-events: none; opacity: .5; }</style>
+<p class="po-preview-note" style="margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#eef3f8;color:#2b3440;font-size:13px;line-height:1.4;text-align:center;">This is the page your customer opens from the link. The Accept, Decline and Pay buttons are off in this preview.</p>
+<?php 
+    }
+    ?>
 <div class="paintops-quote-card">
     <?php 
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped at assignment or assembled above from escaped and fixed internal parts
@@ -588,13 +792,13 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         <img src="<?php 
         echo esc_url( (string) $company['logo'] );
         ?>" alt="<?php 
-        echo esc_attr( (string) $company['name'] );
+        echo esc_attr( $paintops_public_name );
         ?>" style="max-height:56px;max-width:220px;display:block;margin:0 0 10px;">
     <?php 
     }
     ?>
     <div class="paintops-quote-meta"><?php 
-    echo esc_html( $company['name'] );
+    echo esc_html( $paintops_public_name );
     ?></div>
     <h1><?php 
     echo esc_html( $cat_name );
@@ -619,7 +823,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     // total always matches the itemized breakdown to the penny.
     ?>
     <div class="paintops-quote-total" id="paintops-quote-total"><?php 
-    echo esc_html( paintops_currency_symbol() . number_format( (float) $estimate->estTotal, 2 ) );
+    echo paintops_nt( esc_html( paintops_currency_symbol() . number_format( (float) $estimate->estTotal, 2 ) ) );
     ?></div>
     <?php 
     // Optional add-ons (2026-09-16): shown here, under the hero total, so
@@ -641,13 +845,26 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     <?php 
     if ( $po_ups_offer ) {
         ?>
-        <p class="paintops-quote-meta" id="paintops-total-note">Base quote. Tick any add-ons below and this total updates.</p>
+        <p class="paintops-quote-meta" id="paintops-total-note">Base <?php 
+        echo esc_html( strtolower( $quote_word ) );
+        ?>. Tick any add-ons below and this total updates.</p>
     <?php 
     }
     ?>
 
+    <?php 
+    // A BUTTON, not a line of fine print (Mike 2026-10-30: a quote with two
+    // add-ons showed them prominently "and the customer didn't notice
+    // 'Show Quote Details'"). Same outline as the Accept button's fill,
+    // full width on a phone, the label swaps when open. Still a plain
+    // <details>, so it works without a script.
+    ?>
     <details class="paintops-quote-toggle">
-        <summary>Show Quote Details</summary>
+        <summary class="paintops-quote-toggle-btn"><span class="paintops-quote-toggle-show">Show <?php 
+    echo esc_html( $quote_word );
+    ?> Details</span><span class="paintops-quote-toggle-hide">Hide <?php 
+    echo esc_html( $quote_word );
+    ?> Details</span><svg class="paintops-quote-toggle-chev" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <div class="paintops-quote-toggle-body">
             <?php 
     paintops_render_quote_body_fragment( $estimate, $job, false );
@@ -659,15 +876,156 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     </details>
 
     <?php 
+    // THE MONEY STAYS ON THE PAGE AFTER ACCEPTANCE (audit 2026-10-13, decision
+    // 7): the deposit received or still due, the balance, and who signed when.
+    // A job the office marked won by hand carries no signature, so it says
+    // "scheduled", never "thanks for accepting" (decision 2a), and keeps the
+    // online deposit button until a deposit is on the books.
+    $po_signed_name = trim( (string) ($estimate->accepted_name ?? '') );
+    $po_signed_at = ( !empty( $estimate->accepted_at ) ? strtotime( (string) $estimate->accepted_at ) : 0 );
+    $po_paid_at = ( !empty( $estimate->deposit_paid_at ) ? strtotime( (string) $estimate->deposit_paid_at ) : 0 );
+    $po_money = static function ( float $n ) : string {
+        return paintops_nt( esc_html( paintops_currency_symbol() . number_format( $n, 2 ) ) );
+    };
+    $po_deposit_due = ( $deposit_info['requires_deposit'] ? (float) $deposit_info['amount'] : 0.0 );
+    $po_balance = ( $deposit_info['requires_deposit'] ? (float) $deposit_info['remaining'] : (float) $estimate->estTotal );
+    $po_deposit_logged = 0.0;
+    if ( $already_paid && !empty( $job->id ) ) {
+        global $wpdb;
+        $po_deposit_logged = (float) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount), 0) FROM %i WHERE job_id = %d AND method = 'Stripe' AND amount > 0", paintops_table( 'job_payments' ), (int) $job->id ) );
+    }
+    $po_offline_line = 'We will arrange the deposit with you directly (check, cash, or bank transfer) before work begins.';
+    ?>
+    <?php 
     if ( $already_paid ) {
         ?>
         <p><span class="paintops-status-badge">Deposit Paid</span></p>
-        <p>Thanks! Your deposit has been received and this job is on our schedule.</p>
+        <p>Thanks! Your deposit of <strong><?php 
+        echo $po_money( ( $po_deposit_logged > 0 ? $po_deposit_logged : $po_deposit_due ) );
+        ?></strong><?php 
+        if ( $po_paid_at > 0 ) {
+            ?> was received on <?php 
+            echo esc_html( paintops_fmt_date( $po_paid_at ) );
+        } else {
+            ?> has been received<?php 
+        }
+        ?>. Please contact us to confirm the work dates. The remaining <strong><?php 
+        echo $po_money( max( 0.0, (float) $estimate->estTotal - (( $po_deposit_logged > 0 ? $po_deposit_logged : $po_deposit_due )) ) );
+        ?></strong> is due upon completion.</p>
+        <?php 
+        if ( $po_signed_name !== '' ) {
+            ?><p class="paintops-quote-meta">Accepted by <?php 
+            echo esc_html( $po_signed_name );
+            if ( $po_signed_at > 0 ) {
+                ?> on <?php 
+                echo esc_html( paintops_fmt_datetime( $po_signed_at ) );
+            }
+            ?>.</p><?php 
+        }
+        ?>
+    <?php 
+    } elseif ( $already_accepted && $po_signed_name !== '' ) {
+        ?>
+        <p><span class="paintops-status-badge">Accepted</span></p>
+        <p>Thanks for accepting! We'll be in touch shortly to schedule the work.</p>
+        <p class="paintops-quote-meta">Accepted by <?php 
+        echo esc_html( $po_signed_name );
+        if ( $po_signed_at > 0 ) {
+            ?> on <?php 
+            echo esc_html( paintops_fmt_datetime( $po_signed_at ) );
+        }
+        ?>.</p>
+        <?php 
+        if ( $po_deposit_due > 0 ) {
+            ?>
+            <p>A deposit of <strong><?php 
+            echo $po_money( $po_deposit_due );
+            ?></strong> (<?php 
+            echo esc_html( paintops_deposit_percent_phrase( $deposit_info ) );
+            ?>) is due before work begins. The remaining <strong><?php 
+            echo $po_money( $po_balance );
+            ?></strong> is due upon completion.</p>
+            <?php 
+            if ( $can_pay_online ) {
+                ?>
+                <form method="post" style="margin:10px 0;"<?php 
+                echo $po_prev_nosub;
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+                ?>>
+                    <?php 
+                paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
+                ?>
+                    <button type="submit" name="paintops_pay_deposit" value="1" class="paintops-accept-btn"<?php 
+                echo $po_prev_dis;
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+                ?>>Pay the Deposit Online</button>
+                </form>
+            <?php 
+            } else {
+                ?>
+                <p style="font-size:13px;color:#666;"><?php 
+                echo esc_html( $po_offline_line );
+                ?></p>
+            <?php 
+            }
+            ?>
+        <?php 
+        } else {
+            ?>
+            <p>Payment of <strong><?php 
+            echo $po_money( (float) $estimate->estTotal );
+            ?></strong> is due upon completion of work.</p>
+        <?php 
+        }
+        ?>
     <?php 
     } elseif ( $already_accepted ) {
         ?>
         <p><span class="paintops-status-badge">Accepted</span></p>
-        <p>Thanks for accepting! We'll be in touch shortly to schedule the work.</p>
+        <p>This document has been accepted. Please contact us to confirm the work dates.</p>
+        <?php 
+        if ( $po_deposit_due > 0 ) {
+            ?>
+            <p>A deposit of <strong><?php 
+            echo $po_money( $po_deposit_due );
+            ?></strong> (<?php 
+            echo esc_html( paintops_deposit_percent_phrase( $deposit_info ) );
+            ?>) is due before work begins. The remaining <strong><?php 
+            echo $po_money( $po_balance );
+            ?></strong> is due upon completion.</p>
+            <?php 
+            if ( $can_pay_online ) {
+                ?>
+                <form method="post" style="margin:10px 0;"<?php 
+                echo $po_prev_nosub;
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+                ?>>
+                    <?php 
+                paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
+                ?>
+                    <button type="submit" name="paintops_pay_deposit" value="1" class="paintops-accept-btn"<?php 
+                echo $po_prev_dis;
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+                ?>>Pay the Deposit Online</button>
+                </form>
+            <?php 
+            } else {
+                ?>
+                <p style="font-size:13px;color:#666;"><?php 
+                echo esc_html( $po_offline_line );
+                ?></p>
+            <?php 
+            }
+            ?>
+        <?php 
+        } else {
+            ?>
+            <p>Payment of <strong><?php 
+            echo $po_money( (float) $estimate->estTotal );
+            ?></strong> is due upon completion of work.</p>
+        <?php 
+        }
+        ?>
     <?php 
     } elseif ( $payment_processing ) {
         ?>
@@ -680,7 +1038,9 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
     } elseif ( function_exists( 'paintops_quote_is_expired' ) && paintops_quote_is_expired( $estimate ) ) {
         ?>
         <p><span class="paintops-status-badge">Expired</span></p>
-        <p>This quote expired on <?php 
+        <p>This <?php 
+        echo esc_html( strtolower( $quote_word ) );
+        ?> expired on <?php 
         echo esc_html( paintops_fmt_date( (int) paintops_quote_expiration_ts( $estimate ) ) );
         ?>. Prices can change over time, so it can no longer be accepted online.</p>
         <?php 
@@ -729,19 +1089,12 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             // figure when the amount is within a dollar of it; the true
             // recomputed figure only when a clamp genuinely moved it.
             ?>
-            <?php 
-            $po_dep_pct = (float) $deposit_info['percent'];
-            $po_dep_nominal = ( isset( $deposit_info['nominal_percent'] ) ? (float) $deposit_info['nominal_percent'] : $po_dep_pct );
-            if ( abs( $po_dep_nominal - $po_dep_pct ) < 0.1 ) {
-                $po_dep_pct = $po_dep_nominal;
-            }
-            ?>
             <p>A deposit of <strong><?php 
-            echo esc_html( paintops_currency_symbol() . number_format( $deposit_info['amount'], 2 ) );
+            echo paintops_nt( esc_html( paintops_currency_symbol() . number_format( $deposit_info['amount'], 2 ) ) );
             ?></strong> (<?php 
-            echo esc_html( rtrim( rtrim( number_format( $po_dep_pct, 2 ), '0' ), '.' ) );
-            ?>% of the work) is required before work begins. The remaining <strong><?php 
-            echo esc_html( paintops_currency_symbol() . number_format( $deposit_info['remaining'], 2 ) );
+            echo esc_html( paintops_deposit_percent_phrase( $deposit_info ) );
+            ?>) is required before work begins. The remaining <strong><?php 
+            echo paintops_nt( esc_html( paintops_currency_symbol() . number_format( $deposit_info['remaining'], 2 ) ) );
             ?></strong> is due upon completion.</p>
             <?php 
             if ( !$can_pay_online ) {
@@ -790,7 +1143,10 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         ?>
         </div>
 
-        <form method="post">
+        <form method="post"<?php 
+        echo $po_prev_nosub;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?>>
             <?php 
         paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
         ?>
@@ -831,6 +1187,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
                     'deposit'   => (float) $po_ups_dep['amount'],
                     'remaining' => (float) $po_ups_dep['remaining'],
                     'percent'   => (float) $po_ups_dep['percent'],
+                    'pctPhrase' => paintops_deposit_percent_phrase( $po_ups_dep ),
                     'requires'  => !empty( $po_ups_dep['requires_deposit'] ),
                     'fee'       => round( $po_ups_fee, 2 ),
                     'feePct'    => ( function_exists( 'paintops_card_fee_percent' ) ? paintops_card_fee_percent() : 0 ),
@@ -839,7 +1196,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             ?>
             <div class="paintops-quote-upsells">
                 <h3>Would you like to add anything?</h3>
-                <p class="paintops-quote-upsell-lead">These are optional. Tick anything you would like included and the total above updates. Leave them unticked and your quote is unchanged.</p>
+                <p class="paintops-quote-upsell-lead">These are optional. Tick anything you would like included and the total above updates. Leave them unticked to keep the total unchanged.</p>
                 <?php 
             foreach ( $po_ups_offer as $po_ups_item ) {
                 ?>
@@ -869,7 +1226,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
                 ?>
                         </span>
                         <span class="paintops-quote-upsell-price">+<?php 
-                echo esc_html( paintops_currency_symbol() . number_format( $po_ups_add_one, 2 ) );
+                echo paintops_nt( esc_html( paintops_currency_symbol() . number_format( $po_ups_add_one, 2 ) ) );
                 ?></span>
                     </label>
                 <?php 
@@ -877,7 +1234,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             ?>
             </div>
             <?php 
-            paintops_customer_doc_upsell_script( 'var paintopsUpsellBaseTotal = ' . (float) $estimate->estTotal . ";\n" . 'var paintopsUpsellCombos = ' . wp_json_encode( array_values( $po_ups_combos ) ) . ";\n" . 'var paintopsUpsellCurrency = ' . wp_json_encode( paintops_currency_symbol() ) . ";\n" . 'var paintopsUpsellPlan = ' . wp_json_encode( $payment_plan ) . ';' );
+            paintops_customer_doc_upsell_script( 'var paintopsUpsellBaseTotal = ' . (float) $estimate->estTotal . ";\n" . 'var paintopsUpsellCombos = ' . wp_json_encode( array_values( $po_ups_combos ) ) . ";\n" . 'var paintopsUpsellOfflineNote = ' . wp_json_encode( ( $can_pay_online ? '' : 'Accept below and we will arrange the deposit with you directly (check, cash, or bank transfer) before work begins.' ) ) . ";\n" . 'var paintopsUpsellCurrency = ' . wp_json_encode( paintops_currency_symbol() ) . ";\n" . 'var paintopsUpsellPlan = ' . wp_json_encode( $payment_plan ) . ";\n" . 'var paintopsUpsellDocWord = ' . wp_json_encode( strtolower( $quote_word ) ) . ';' );
             ?>
             <?php 
         }
@@ -886,8 +1243,13 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         if ( $exclusions_txt !== '' ) {
             ?>
                 <label class="paintops-quote-ack">
-                    <input type="checkbox" name="paintops_exclusions_ack" value="1" required>
-                    <span>I've reviewed the quote details above, including the exclusions, and understand what's included in this price.</span>
+                    <input type="checkbox" name="paintops_exclusions_ack" value="1" required<?php 
+            echo $po_prev_dis;
+            // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+            ?>>
+                    <span>I've reviewed the <?php 
+            echo esc_html( strtolower( $quote_word ) );
+            ?> details above, including the exclusions, and understand what's included in this price.</span>
                 </label>
             <?php 
         }
@@ -913,7 +1275,7 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         // Outside the Terms guard (2026-08-31 walkthrough): the accept-by date must show even before the owner has saved any Terms, since acceptance is blocked after it passes.
         ?>
             <?php 
-        $paintops_cp_validity = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
+        $paintops_cp_validity = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate, strtolower( $quote_word ) ) : '' );
         ?>
             <?php 
         if ( $paintops_cp_validity !== '' ) {
@@ -933,7 +1295,10 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
         // record a GC can be held to.
         ?>
             <label style="display:block;margin:16px 0 6px;font-size:14px;font-weight:600;" for="paintops_accept_name">Type your full name to accept</label>
-            <input type="text" id="paintops_accept_name" name="paintops_accept_name" required autocomplete="name" autocapitalize="words"
+            <input type="text" id="paintops_accept_name" name="paintops_accept_name" required autocomplete="name" autocapitalize="words"<?php 
+        echo $po_prev_dis;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?>
                    placeholder="<?php 
         echo esc_attr( trim( $job->custFirst . ' ' . $job->custLast ) );
         ?>"
@@ -941,20 +1306,32 @@ function paintops_render_customer_quote_page(  $estimate, $job, string $error_me
             <p style="font-size:12px;color:#777;margin:6px 0 0;">Typing your name acts as your signature accepting this <?php 
         echo esc_html( strtolower( $quote_word ) );
         ?>.</p>
-            <button type="submit" name="paintops_accept_quote" value="1" class="paintops-accept-btn">
+            <button type="submit" name="paintops_accept_quote" value="1" class="paintops-accept-btn"<?php 
+        echo $po_prev_dis;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?>>
                 <?php 
-        echo wp_kses_post( ( $can_pay_online ? 'Accept &amp; Pay Deposit Online' : 'Accept This Quote' ) );
+        echo wp_kses_post( ( $can_pay_online ? 'Accept &amp; Pay Deposit Online' : 'Accept This ' . esc_html( $quote_word ) ) );
         ?>
             </button>
         </form>
         <details style="margin-top:20px;">
             <summary style="cursor:pointer;color:#888;font-size:13px;">Not interested? Let us know</summary>
-            <form method="post" style="margin-top:10px;">
+            <form method="post" style="margin-top:10px;"<?php 
+        echo $po_prev_nosub;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?>>
                 <?php 
         paintops_nonce_field( 'paintops_accept_quote_' . (int) $estimate->estID, 'paintops_accept_nonce' );
         ?>
-                <textarea name="paintops_decline_reason" rows="2" placeholder="Optional: mind telling us why? (price, timing, went another way...)" style="width:100%;box-sizing:border-box;padding:10px;font-size:14px;border:1px solid #ccc;border-radius:6px;"></textarea>
-                <button type="submit" name="paintops_decline_quote" value="1" style="margin-top:8px;background:#fff;color:#a05252;border:1px solid #d8b4b4;padding:8px 16px;font-size:13px;border-radius:6px;cursor:pointer;">Decline this <?php 
+                <textarea name="paintops_decline_reason" rows="2"<?php 
+        echo $po_prev_dis;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?> placeholder="Optional: mind telling us why? (price, timing, went another way...)" style="width:100%;box-sizing:border-box;padding:10px;font-size:14px;border:1px solid #ccc;border-radius:6px;"></textarea>
+                <button type="submit" name="paintops_decline_quote" value="1"<?php 
+        echo $po_prev_dis;
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed attribute string
+        ?> style="margin-top:8px;background:#fff;color:#a05252;border:1px solid #d8b4b4;padding:8px 16px;font-size:13px;border-radius:6px;cursor:pointer;">Decline this <?php 
         echo esc_html( strtolower( $quote_word ) );
         ?></button>
             </form>
@@ -1029,7 +1406,8 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     $isBid = (int) ($job->isBid ?? $estimate->isBid);
     // job-level fact, not the estimate row's stale snapshot
     $baseCatName = ( function_exists( 'paintops_get_category_details' ) ? (string) paintops_get_category_details( $jobCat, 0 ) : '' );
-    $quoteWord = ( (string) ($job->quote_label ?? 'quote') === 'estimate' ? 'Estimate' : 'Quote' );
+    $quoteWord = paintops_doc_type_label( $job, $estimate );
+    // 'Bid' is handled in its own branch below
     if ( $isBid === 1 ) {
         $jobCatName = esc_html( (string) $job->jobTitle ) . ' Bid Proposal';
         $quoteLang = 'Bid';
@@ -1052,6 +1430,35 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     // printed today still says what it said when the job was tagged,
     // even if the owner has since renamed or retired that rate.
     $paintopsTaxLineLabel = ( function_exists( 'paintops_job_tax_label' ) ? paintops_job_tax_label( (int) ($estimate->jobID ?? 0) ) : (( function_exists( 'paintops_tax_label' ) ? paintops_tax_label() : 'Tax' )) );
+    if ( !function_exists( 'paintops_quote_tax_lines' ) ) {
+        /**
+         * The tax rows a quote document prints (1.2.079): [['label', 'amount']].
+         * One row with the job's label for an ordinary job; for a GST + PST
+         * job one row per line with the label and rate each ("GST (5%)"),
+         * the amounts split by rate and adding up exactly to $tax_amount.
+         */
+        function paintops_quote_tax_lines(  int $job_id, float $tax_amount, string $single_label  ) : array {
+            if ( $job_id > 0 && function_exists( 'paintops_job_tax_lines' ) ) {
+                $lines = paintops_job_tax_lines( $job_id, $tax_amount );
+                if ( count( $lines ) > 1 ) {
+                    $out = [];
+                    foreach ( $lines as $line ) {
+                        $pct = ( function_exists( 'paintops_format_tax_percent' ) ? paintops_format_tax_percent( (float) $line['rate'] ) : (string) $line['rate'] );
+                        $out[] = [
+                            'label'  => $line['label'] . ' (' . $pct . '%)',
+                            'amount' => (float) $line['amount'],
+                        ];
+                    }
+                    return $out;
+                }
+            }
+            return [[
+                'label'  => $single_label,
+                'amount' => $tax_amount,
+            ]];
+        }
+
+    }
     $supplyDesc = [
         $estimate->supplyDesc1,
         $estimate->supplyDesc2,
@@ -1107,6 +1514,32 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     // simple total if the flag is on but there's nothing to itemize.
     $show_itemized = (int) ($estimate->show_itemized ?? 0) === 1 && $has_line_items;
     $priceListBody = '';
+    // Accepted add-ons print as their own lines, so the paper record says
+    // WHAT was bought and not just a bigger number (2026-09-16). Only
+    // accepted ones: an option the customer passed on has no business on
+    // the contract they signed. ONCE, AND BEFORE TAX (audit 2026-10-13,
+    // P1-2): estTotal already holds the add-on and its tax, so the itemized
+    // branch takes the add-ons' before-tax price out of the Misc plug and
+    // prints each add-on at that price above the tax rows; the single-row
+    // branch prints the original quoted price and the add-on at the
+    // tax-inclusive amount the customer was charged. Either way the rows
+    // add up to the Total, which they did not when the add-on sat inside
+    // Misc and the tax rows AND printed again at $728.
+    $po_addons = ( function_exists( 'paintops_estimate_accepted_upsells' ) ? paintops_estimate_accepted_upsells( (int) $estimate->estID ) : [] );
+    $po_addons_net = 0.0;
+    $po_addons_gross = 0.0;
+    foreach ( $po_addons as $po_ad ) {
+        $po_ad_gross = (float) ($po_ad['accepted_amount'] ?? 0);
+        if ( $po_ad_gross <= 0 ) {
+            $po_ad_gross = (float) $po_ad['price'];
+        }
+        // pre-stamp rows
+        $po_addons_net += (float) $po_ad['price'];
+        $po_addons_gross += $po_ad_gross;
+    }
+    $po_addon_row = static function ( array $po_ad, float $amount, string $suffix = '' ) : string {
+        return '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( 'Added: ' . (string) $po_ad['title'] ) . (( trim( (string) ($po_ad['description'] ?? '') ) !== '' ? '<br><span style="font-size:11px;color:#666;">' . esc_html( (string) $po_ad['description'] ) . '</span>' : '' )) . (( $suffix !== '' ? '<br><span style="font-size:11px;color:#666;">' . esc_html( $suffix ) . '</span>' : '' )) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $amount, 2 ) ) . '</td></tr>';
+    };
     if ( $show_itemized ) {
         // "Price", not "Unit Price": this column holds whole-line totals,
         // so a $1,900 cabinet line read to the customer as $1,900 per
@@ -1126,22 +1559,39 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
             if ( trim( (string) $desc ) === '' ) {
                 $desc = 'Additional work';
             }
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $desc ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( (float) $supplyCost[$i], 2 ) ) . '</td></tr>';
+            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $desc ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . paintops_nt( esc_html( paintops_currency_symbol() . number_format( (float) $supplyCost[$i], 2 ) ) ) . '</td></tr>';
         }
-        $otherCostDiff = $estTotal - $totalSupplyCost - $estTax;
-        $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">Misc material/operational/' . esc_html( strtolower( ( function_exists( 'paintops_spelling' ) ? paintops_spelling( 'Labor', 'Labour' ) : 'Labor' ) ) ) . ' expense</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $otherCostDiff, 2 ) ) . '</td></tr>';
+        foreach ( $po_addons as $po_ad ) {
+            $priceListBody .= $po_addon_row( $po_ad, (float) $po_ad['price'] );
+        }
+        $otherCostDiff = $estTotal - $totalSupplyCost - $estTax - $po_addons_net;
+        $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">Misc material/operational/' . esc_html( strtolower( ( function_exists( 'paintops_spelling' ) ? paintops_spelling( 'Labor', 'Labour' ) : 'Labor' ) ) ) . ' expense</td><td style="padding:8px;border:1px solid #ccc;">' . paintops_nt( esc_html( paintops_currency_symbol() . number_format( $otherCostDiff, 2 ) ) ) . '</td></tr>';
         if ( $estTax > 0 ) {
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( $paintopsTaxLineLabel ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '</td></tr>';
+            // One row per tax line: a GST + PST job prints two (1.2.079),
+            // split by rate so the two rows add up to the quote's tax.
+            foreach ( paintops_quote_tax_lines( (int) ($estimate->jobID ?? 0), (float) $estTax, $paintopsTaxLineLabel ) as $po_tl ) {
+                $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( $po_tl['label'] ) . '</td><td style="padding:8px;border:1px solid #ccc;">' . paintops_nt( esc_html( paintops_currency_symbol() . number_format( (float) $po_tl['amount'], 2 ) ) ) . '</td></tr>';
+            }
         }
     } else {
         $priceListHeadLabel = 'Price';
-        $priceListBody = '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $job->jobTitle ) . '<br>Please see &quot;' . esc_html( $workLang ) . ' of Work&quot; below for more details.</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $estTotal, 2 ) ) . '</td></tr>';
+        $priceListBody = '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( (string) $job->jobTitle ) . '<br>Please see &quot;' . esc_html( $workLang ) . ' of Work&quot; below for more details.</td><td style="padding:8px;border:1px solid #ccc;">' . paintops_nt( esc_html( paintops_currency_symbol() . number_format( $estTotal - $po_addons_gross, 2 ) ) ) . '</td></tr>';
+        foreach ( $po_addons as $po_ad ) {
+            $po_ad_amt = (float) ($po_ad['accepted_amount'] ?? 0);
+            if ( $po_ad_amt <= 0 ) {
+                $po_ad_amt = (float) $po_ad['price'];
+            }
+            $priceListBody .= $po_addon_row( $po_ad, $po_ad_amt, ( $estTax > 0 ? 'Includes tax' : '' ) );
+        }
         if ( $estTax > 0 ) {
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;font-size:11px;color:#666;" colspan="2">Includes ' . esc_html( $paintopsTaxLineLabel ) . ' of ' . esc_html( paintops_currency_symbol() . number_format( $estTax, 2 ) ) . '.</td></tr>';
+            foreach ( paintops_quote_tax_lines( (int) ($estimate->jobID ?? 0), (float) $estTax, $paintopsTaxLineLabel ) as $po_tl ) {
+                $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;font-size:11px;color:#666;" colspan="2">Includes ' . esc_html( $po_tl['label'] ) . ' of ' . paintops_nt( esc_html( paintops_currency_symbol() . number_format( (float) $po_tl['amount'], 2 ) ) ) . '.</td></tr>';
+            }
         }
     }
     $ourStandards = ( function_exists( 'paintops_get_category_details' ) ? (string) paintops_get_category_details( $jobCat, 2 ) : '' );
-    $dateOnly = date( 'Y-m-d', strtotime( (string) $estimate->createdOn ) );
+    // Site date format, like every other date on the page (audit 2026-10-13, P4).
+    $dateOnly = paintops_fmt_date( (int) strtotime( (string) $estimate->createdOn ) );
     // Renamed from "Scope & Exclusions", the quote's own Description of
     // Work above already is the scope; this field only ever holds what's
     // NOT included, so labeling it "Exclusions" is what it actually is.
@@ -1188,24 +1638,6 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     </thead>
     <tbody><?php 
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped at assignment or assembled above from escaped and fixed internal parts
-    // Accepted add-ons appear as their own lines on the document, so the
-    // paper record says WHAT was bought and not just a bigger number
-    // (2026-09-16). Only accepted ones: an option the customer passed on
-    // has no business being on the contract they signed. estTotal already
-    // includes these, so they are itemization, never an extra addition.
-    if ( function_exists( 'paintops_estimate_accepted_upsells' ) ) {
-        foreach ( paintops_estimate_accepted_upsells( (int) $estimate->estID ) as $po_ups_done ) {
-            // The STAMPED amount, not a fresh calculation: this is what
-            // the customer was charged for this add-on, so it is what the
-            // line has to say however the tax rate has moved since.
-            $po_ups_amt = (float) ($po_ups_done['accepted_amount'] ?? 0);
-            if ( $po_ups_amt <= 0 ) {
-                $po_ups_amt = (float) $po_ups_done['price'];
-                // pre-stamp rows
-            }
-            $priceListBody .= '<tr><td style="padding:8px;border:1px solid #ccc;">' . esc_html( 'Added: ' . (string) $po_ups_done['title'] ) . (( trim( (string) ($po_ups_done['description'] ?? '') ) !== '' ? '<br><span style="font-size:11px;color:#666;">' . esc_html( (string) $po_ups_done['description'] ) . '</span>' : '' )) . '</td><td style="padding:8px;border:1px solid #ccc;">' . esc_html( paintops_currency_symbol() . number_format( $po_ups_amt, 2 ) ) . '</td></tr>';
-        }
-    }
     echo wp_kses( $priceListBody, paintops_kses_allowed_html(), paintops_kses_protocols() );
     ?></tbody>
     <tfoot>
@@ -1214,7 +1646,7 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     echo esc_html( $quoteLangTotal );
     ?></strong></td>
         <td style="padding:8px;border:1px solid #ccc;"><strong><?php 
-    echo esc_html( paintops_currency_symbol() . number_format( $estTotal, 2 ) );
+    echo paintops_nt( esc_html( paintops_currency_symbol() . number_format( $estTotal, 2 ) ) );
     ?></strong></td>
       </tr>
     </tfoot>
@@ -1269,11 +1701,53 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
     ?>
 
   <?php 
-    if ( $include_next_steps && $isBid !== 1 ) {
+    // The acceptance on the paper record (audit 2026-10-13, decision 7): who
+    // signed, when, and the deposit state, instead of a "To accept" line on a
+    // document that has been accepted.
+    $po_doc_signed_name = trim( (string) ($estimate->accepted_name ?? '') );
+    $po_doc_signed_at = ( !empty( $estimate->accepted_at ) ? strtotime( (string) $estimate->accepted_at ) : 0 );
+    $po_doc_accepted = (int) ($estimate->accepted ?? 0) === 1;
+    $po_doc_paid = (int) ($estimate->deposit_paid ?? 0) === 1;
+    ?>
+  <?php 
+    if ( $po_doc_accepted && $po_doc_signed_name !== '' ) {
+        ?>
+  <div>
+    <h3>Accepted</h3>
+    <p style="margin:0;">Accepted by <?php 
+        echo esc_html( $po_doc_signed_name );
+        if ( $po_doc_signed_at > 0 ) {
+            ?> on <?php 
+            echo esc_html( paintops_fmt_datetime( $po_doc_signed_at ) );
+        }
+        ?>.<?php 
+        if ( $po_doc_paid ) {
+            ?> Deposit received<?php 
+            if ( !empty( $estimate->deposit_paid_at ) ) {
+                ?> on <?php 
+                echo esc_html( paintops_fmt_date( (int) strtotime( (string) $estimate->deposit_paid_at ) ) );
+            }
+            ?>.<?php 
+        }
+        ?></p>
+  </div>
+  <?php 
+    } elseif ( $po_doc_accepted ) {
+        ?>
+  <div>
+    <h3>Accepted</h3>
+    <p style="margin:0;">This document has been accepted. Please contact us to confirm the work dates.<?php 
+        if ( $po_doc_paid ) {
+            ?> Deposit received.<?php 
+        }
+        ?></p>
+  </div>
+  <?php 
+    } elseif ( $include_next_steps && $isBid !== 1 ) {
         ?>
   <div>
     <h3>What&rsquo;s Next?</h3>
-    <p style="margin:0;">To accept, use the Accept button on the quote summary page (link above), or just reply to your quote email or text.</p>
+    <p style="margin:0;">To accept, use the Accept button on the summary page (link above).</p>
   </div>
   <?php 
     }
@@ -1295,13 +1769,15 @@ function paintops_render_quote_body_fragment(  $estimate, $job, bool $include_ne
  */
 function paintops_render_public_quote_details(  $estimate, $job  ) : void {
     $company = paintops_company_profile();
+    $paintops_public_name = ( function_exists( 'paintops_company_public_name' ) ? paintops_company_public_name( $company ) : trim( (string) ($company['name'] ?? '') ) );
     $isBid = (int) ($job->isBid ?? $estimate->isBid);
-    $quoteWord = ( (string) ($job->quote_label ?? 'quote') === 'estimate' ? 'Estimate' : 'Quote' );
-    $quoteLang = ( $isBid === 1 ? 'Bid' : $quoteWord );
+    $quoteLang = paintops_doc_type_label( $job, $estimate );
     $backUrl = paintops_customer_quote_url( (int) $estimate->estID );
     ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?php 
+    echo esc_attr( get_bloginfo( 'language' ) );
+    ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1311,7 +1787,7 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
 <title><?php 
     echo esc_html( $quoteLang );
     ?> from <?php 
-    echo esc_html( $company['name'] );
+    echo esc_html( $paintops_public_name );
     ?></title>
 <?php 
     paintops_customer_doc_styles();
@@ -1321,7 +1797,7 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
 <div class="paintops-quote-toolbar">
     <a href="<?php 
     echo esc_url( $backUrl );
-    ?>">&larr; Back to quote summary</a>
+    ?>">&larr; Back to summary</a>
     &nbsp;|&nbsp;
     <a href="#" onclick="window.print();return false;">Print / Save as PDF</a>
 </div>
@@ -1336,13 +1812,13 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
         ?>"><img style="max-width:150px;" src="<?php 
         echo esc_url( $company['logo'] );
         ?>" alt="<?php 
-        echo esc_attr( $company['name'] );
+        echo esc_attr( $paintops_public_name );
         ?>"></a><br>
       <?php 
     }
     ?>
       <strong><?php 
-    echo esc_html( $company['name'] );
+    echo esc_html( $paintops_public_name );
     ?></strong><br>
       <?php 
     // Letterhead (audit 2026-09-29): only the lines that have
@@ -1389,7 +1865,7 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
     paintops_render_quote_body_fragment( $estimate, $job, true );
     ?>
   <?php 
-    $quote_validity_full = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate ) : '' );
+    $quote_validity_full = ( function_exists( 'paintops_quote_validity_line' ) ? paintops_quote_validity_line( $estimate, paintops_doc_type_label( $job, $estimate, 'lower' ) ) : '' );
     if ( $quote_validity_full !== '' ) {
         echo '<div style="margin-top:22px;font-size:12px;color:#555;">' . esc_html( $quote_validity_full ) . '</div>';
     }
@@ -1432,7 +1908,7 @@ function paintops_render_public_quote_details(  $estimate, $job  ) : void {
 function paintops_customer_doc_styles() : void {
     wp_register_style(
         'paintops-customer-doc',
-        plugins_url( 'assets/css/customer-doc.css', PAINTOPS_PLUGIN_FILE ),
+        plugins_url( ( function_exists( 'paintops_css_path' ) ? paintops_css_path( 'customer-doc' ) : 'assets/css/customer-doc.css' ), PAINTOPS_PLUGIN_FILE ),
         [],
         PAINTOPS_VERSION
     );
@@ -1475,17 +1951,21 @@ function paintops_customer_doc_upsell_script(  string $config  ) : void {
     wp_print_scripts( ['paintops-customer-upsells'] );
 }
 
-function paintops_render_customer_quote_shell(  string $body_html  ) : void {
+function paintops_render_customer_quote_shell(  string $body_html, string $title = 'Quote'  ) : void {
     ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?php 
+    echo esc_attr( get_bloginfo( 'language' ) );
+    ?>">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <?php 
     paintops_noindex_meta();
     ?>
-<title>Quote</title>
+<title><?php 
+    echo esc_html( $title );
+    ?></title>
 <?php 
     paintops_customer_doc_styles();
     ?>
@@ -1522,8 +2002,9 @@ function paintops_render_customer_quote_shell(  string $body_html  ) : void {
 function paintops_notify_owner_quote_viewed(  $job, $estimate  ) : void {
     $profile = paintops_company_profile();
     $to = ( $profile['email'] ?: get_option( 'admin_email' ) );
-    $subject = "Quote viewed: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
-    $message = "A customer just opened their quote for the first time.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n\n" . "This can be a good moment to follow up if they don't accept within a day or two.";
+    $word = ( function_exists( 'paintops_quote_doc_word' ) ? paintops_quote_doc_word( (int) ($job->isBid ?? 0), (string) ($job->quote_label ?? 'quote') ) : 'Quote' );
+    $subject = "{$word} viewed: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
+    $message = "A customer just opened their {$word} for the first time.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "{$word} total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n\n" . "This can be a good moment to follow up if they don't accept within a day or two.";
     wp_mail(
         $to,
         $subject,
@@ -1540,8 +2021,9 @@ function paintops_notify_owner_quote_viewed(  $job, $estimate  ) : void {
 function paintops_notify_owner_quote_declined(  $job, $estimate, string $reason  ) : void {
     $profile = paintops_company_profile();
     $to = ( $profile['email'] ?: get_option( 'admin_email' ) );
-    $subject = "Quote declined: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
-    $message = "A customer declined their quote online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n" . (( $reason !== '' ? "Their reason: {$reason}\n" : "No reason given.\n" )) . "\nTheir link still works if they change their mind; you can also revise and re-send the quote, or mark the lead Not Won on the Job Board.";
+    $word = ( function_exists( 'paintops_quote_doc_word' ) ? paintops_quote_doc_word( (int) ($job->isBid ?? 0), (string) ($job->quote_label ?? 'quote') ) : 'Quote' );
+    $subject = "{$word} declined: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
+    $message = "A customer declined their {$word} online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "{$word} total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n" . (( $reason !== '' ? "Their reason: {$reason}\n" : "No reason given.\n" )) . "\nYou can follow up, revise and send the {$word} again, or choose Mark as Not Won on the Job Board.";
     wp_mail(
         $to,
         $subject,
@@ -1550,13 +2032,71 @@ function paintops_notify_owner_quote_declined(  $job, $estimate, string $reason 
     );
 }
 
+/**
+ * A short confirmation to the CUSTOMER after they sign (1.2.080, audit
+ * 2026-10-13, decision 5a): until now the only mail they ever got at this
+ * moment came from Stripe, and nothing at all on an offline or no-deposit
+ * acceptance. Plain text, their quote link, the deposit due or the amount
+ * due on completion. Logged in Communication History.
+ */
+function paintops_notify_customer_quote_accepted(
+    $job,
+    $estimate,
+    array $deposit_info,
+    bool $stripe_failed = false
+) : void {
+    $to = trim( (string) ($job->custEmail ?? '') );
+    if ( $to === '' || !is_email( $to ) ) {
+        return;
+    }
+    $profile = paintops_company_profile();
+    $biz = ( trim( (string) ($profile['name'] ?? '') ) !== '' ? (string) $profile['name'] : get_bloginfo( 'name' ) );
+    $sym = ( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' );
+    $money = static function ( float $n ) use($sym) : string {
+        return $sym . number_format( $n, 2 );
+    };
+    $word = ( function_exists( 'paintops_quote_doc_word' ) ? paintops_quote_doc_word( (int) ($job->isBid ?? 0), (string) ($job->quote_label ?? 'quote') ) : 'Quote' );
+    $first = trim( (string) ($job->custFirst ?? '') );
+    $url = paintops_customer_quote_url( (int) $estimate->estID );
+    $contact = array_filter( [trim( (string) ($profile['phone'] ?? '') ), trim( (string) ($profile['email'] ?? '') )] );
+    $subject = "Your signed {$word} #{$estimate->estID} from {$biz}";
+    $body = 'Hi ' . (( $first !== '' ? $first : 'there' )) . ",\n\n" . "We have your signed {$word} #{$estimate->estID} for " . $money( (float) $estimate->estTotal ) . ". Thank you!\n\n";
+    if ( !empty( $deposit_info['requires_deposit'] ) && (float) ($deposit_info['amount'] ?? 0) > 0 ) {
+        $body .= 'A deposit of ' . $money( (float) $deposit_info['amount'] ) . ' (' . paintops_deposit_percent_phrase( $deposit_info ) . ') is due before work begins' . (( $stripe_failed ? '. The online payment could not be started just now, so we will contact you to arrange it.' : '. We will arrange it with you directly (check, cash, or bank transfer).' )) . "\nThe remaining " . $money( (float) ($deposit_info['remaining'] ?? 0) ) . " is due on completion.\n\n";
+    } else {
+        $body .= 'Payment of ' . $money( (float) $estimate->estTotal ) . " is due on completion of the work.\n\n";
+    }
+    $body .= "You can view your {$word} any time here:\n{$url}\n\n" . (( $contact ? 'Questions: ' . implode( ' or ', $contact ) . ".\n\n" : '' )) . $biz;
+    if ( function_exists( 'paintops_powered_by_footer_text' ) ) {
+        $pb = paintops_powered_by_footer_text();
+        if ( $pb !== '' ) {
+            $body .= "\n\n" . $pb;
+        }
+    }
+    if ( wp_mail(
+        $to,
+        $subject,
+        $body,
+        paintops_mail_headers()
+    ) && function_exists( 'paintops_log_communication' ) ) {
+        paintops_log_communication( [
+            'job_id'      => (int) $job->id,
+            'estimate_id' => (int) $estimate->estID,
+            'comm_type'   => 'accept_confirm_email',
+            'recipient'   => $to,
+            'subject'     => $subject,
+        ] );
+    }
+}
+
 function paintops_notify_owner_quote_accepted(  $job, $estimate, string $stripe_failure = ''  ) : void {
     $profile = paintops_company_profile();
     $to = ( $profile['email'] ?: get_option( 'admin_email' ) );
-    $subject = "Quote accepted: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
-    $message = "A customer just accepted their quote online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "Quote total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n\n" . "No online deposit was collected for this job (payment plan: " . (( function_exists( 'paintops_payment_plan_options' ) ? (string) (paintops_payment_plan_options()[$job->payment_plan] ?? $job->payment_plan) : $job->payment_plan )) . "). Follow up to arrange payment/scheduling as usual.";
+    $word = ( function_exists( 'paintops_quote_doc_word' ) ? paintops_quote_doc_word( (int) ($job->isBid ?? 0), (string) ($job->quote_label ?? 'quote') ) : 'Quote' );
+    $subject = "{$word} accepted: {$job->custFirst} {$job->custLast} (Job #{$job->id})";
+    $message = "A customer just accepted their {$word} online.\n\n" . "Customer: {$job->custFirst} {$job->custLast}\n" . "Address: {$job->custServiceAddress}\n" . "{$word} total: " . (( function_exists( 'paintops_currency_symbol' ) ? paintops_currency_symbol() : '$' )) . number_format( (float) $estimate->estTotal, 2 ) . "\n\n" . "No online deposit was collected for this job (payment plan: " . (( function_exists( 'paintops_payment_plan_options' ) ? (string) (paintops_payment_plan_options()[$job->payment_plan] ?? $job->payment_plan) : $job->payment_plan )) . "). Follow up to arrange payment/scheduling as usual.";
     if ( $stripe_failure !== '' ) {
-        $message .= "\n\nTHE CUSTOMER TRIED TO PAY THE DEPOSIT ONLINE AND STRIPE COULD NOT START. They were told you will contact them about the deposit. Stripe said: " . $stripe_failure . "\nCheck PaintClarity > Settings > Stripe Payments (the Test button there shows the same error).";
+        $message .= "\n\nThe online deposit could not be started. Please contact the customer to arrange payment. Check PaintClarity > Settings > Stripe Payments.\n\nTechnical details for website support:\n" . $stripe_failure;
     }
     wp_mail(
         $to,

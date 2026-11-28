@@ -133,16 +133,32 @@ function paintops_pwa_precache_list(): void {
     }
 
     global $wpdb;
-    $today = gmdate('Y-m-d', current_time('timestamp'));
     $jobs_table = paintops_table('jobs');
 
     // Same "spans today" logic as the Today's Crew widget and calendar:
-    // a Job occupies reqDays, a Quote is a single day.
+    // a Job occupies reqDays, a Quote is a single day. The span is worked
+    // out here rather than in SQL: the old TO_DAYS / DATE_ADD / IF() form
+    // ran only on MySQL, and on SQLite hosts (WordPress Playground, Studio)
+    // IF() returned the wrong branch, so a multi-day job was saved for
+    // offline use on its first day only (audit 2026-10-13). The query
+    // takes every job that started within the past year up to today and
+    // the loop keeps the ones still running.
+    $today_ts  = (int) current_time('timestamp');
+    $today_int = (int) gmdate('Ymd', $today_ts);
+    $floor_int = (int) gmdate('Ymd', $today_ts - 366 * DAY_IN_SECONDS);
     $rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT id, reqWorkers FROM %i
-         WHERE TO_DAYS(DATE_ADD(CONCAT(startYear, '-', LPAD(startMonth, 2, '0'), '-', LPAD(startDay, 2, '0')), INTERVAL IF(jobType = 2, GREATEST(reqDays, 1) - 1, 0) DAY)) >= TO_DAYS(%s)
-           AND TO_DAYS(CONCAT(startYear, '-', LPAD(startMonth, 2, '0'), '-', LPAD(startDay, 2, '0'))) <= TO_DAYS(%s)
-         ORDER BY startTime ASC", $jobs_table, $today, $today));
+        "SELECT id, reqWorkers, startYear, startMonth, startDay, reqDays, jobType FROM %i
+         WHERE (startYear * 10000 + startMonth * 100 + startDay) BETWEEN %d AND %d
+         ORDER BY startTime ASC", $jobs_table, $floor_int, $today_int));
+    $rows = array_values(array_filter((array) $rows, static function ($r) use ($today_ts): bool {
+        $start = mktime(0, 0, 0, (int) $r->startMonth, (int) $r->startDay, (int) $r->startYear);
+        if ($start === false) {
+            return false;
+        }
+        $span_days = ((int) $r->jobType === 2) ? max((int) $r->reqDays, 1) - 1 : 0;
+        $end       = $start + $span_days * DAY_IN_SECONDS;
+        return gmdate('Ymd', $end) >= gmdate('Ymd', $today_ts);
+    }));
 
     $is_manager = function_exists('paintops_user_can_manage') && paintops_user_can_manage();
     $uid = (int) get_current_user_id();
@@ -301,6 +317,14 @@ function paintops_pwa_enqueue_assets(): void {
         'swUrl'       => esc_url(paintops_pwa_sw_url()),
         'precacheUrl' => esc_url(paintops_pwa_precache_url()),
         'scope'       => esc_js(wp_parse_url(home_url('/'), PHP_URL_PATH) ?: '/'),
+        // The script's own wording, in the painter's language (1.2.083);
+        // the script falls back to English when a key is missing.
+        'i18n'        => [
+            'queuedOne'  => __('A check-in or check-out saved on this phone is waiting to send. Log in and it will send on its own.', 'paintops'),
+            /* translators: %d: number of saved check-ins or check-outs */
+            'queuedMany' => __('%d check-ins or check-outs saved on this phone are waiting to send. Log in and it will send on its own.', 'paintops'),
+            'iosInstall' => __('Install: tap Share, then Add to Home Screen', 'paintops'),
+        ],
     ];
     paintops_enqueue_style('pwa-app');
     paintops_enqueue_script('pwa-app', 'var paintopsPwaCfg = ' . wp_json_encode($cfg) . ';');
@@ -308,8 +332,9 @@ function paintops_pwa_enqueue_assets(): void {
 add_action('wp_enqueue_scripts', 'paintops_pwa_enqueue_assets');
 
 /**
- * In the app page footer: the offline banner and "Install app" chip
- * markup that assets/js/pwa-app.js (enqueued above) reads and drives.
+ * In the app page footer: the offline banner markup that
+ * assets/js/pwa-app.js (enqueued above) reads and drives. The install chip
+ * is printed in the Jobs list instead (paintops_pwa_render_install_chip()).
  * Priority 10 (was 20 when the JS was printed inline right after this
  * markup): the enqueued script now prints with the footer scripts at
  * priority 20, and it looks these elements up as it runs, so the markup
@@ -329,11 +354,47 @@ function paintops_pwa_footer(): void {
     paintops_pwa_enqueue_assets();
     ?>
 <div id="paintops-offline-banner" role="status" aria-live="polite" style="display:none">
-  You are offline. Showing saved job info; changes cannot be saved until you reconnect.
+  <?php esc_html_e('You are offline. Showing saved job info. Check-ins and check-outs are saved on this phone and sent when you reconnect; other changes wait until then.', 'paintops'); ?>
 </div>
-<button id="paintops-install-chip" type="button" aria-label="Install PaintClarity app" style="display:none">
-  <span>Install PaintClarity</span><span class="pi-x" data-role="dismiss">&times;</span>
-</button>
 <?php
 }
 add_action('wp_footer', 'paintops_pwa_footer', 10);
+
+/**
+ * Whether to offer "Install PaintClarity" (Add to Home Screen) at all
+ * (setup audit 1.2.092, item 3):
+ *
+ * - Only on https. Browsers only install a secure site, and Setup Health
+ *   already says the phone app waits for https, so an http site is never
+ *   pushed to install.
+ * - Not while the "Start here" card is still open for this person. First-run
+ *   setup comes first; the offer appears once the card is done or hidden.
+ */
+function paintops_pwa_install_offered(): bool {
+    if (!function_exists('paintops_site_is_secure') || !paintops_site_is_secure()) {
+        return false;
+    }
+    if (function_exists('paintops_start_here_open') && paintops_start_here_open()) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * The "Install PaintClarity" chip, printed IN THE PAGE on the Jobs list
+ * (under the setup cards), not as a floating bar. The floating version sat
+ * on top of the bottom nav, the Start here card, form fields and the fixed
+ * Save bar on a phone (setup audit 1.2.092, item 3). Printed in place, it
+ * cannot cover anything, and it is never on a form screen.
+ * assets/js/pwa-app.js shows it (phones only) and remembers the x.
+ */
+function paintops_pwa_render_install_chip(): void {
+    if (!paintops_pwa_is_app_page() || !paintops_pwa_install_offered()) {
+        return;
+    }
+    ?>
+<button id="paintops-install-chip" type="button" aria-label="<?php esc_attr_e('Install PaintClarity app', 'paintops'); ?>" style="display:none">
+  <span><?php esc_html_e('Install PaintClarity', 'paintops'); ?></span><span class="pi-x" data-role="dismiss" aria-label="<?php esc_attr_e('Hide', 'paintops'); ?>">&times;</span>
+</button>
+<?php
+}

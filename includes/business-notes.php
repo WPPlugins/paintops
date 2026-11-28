@@ -8,6 +8,10 @@
  * manage-jobs.php). Staff/owner only (paintops_user_can_manage()); it is
  * not a worker-facing screen.
  *
+ * Also carries "Add a Note to a Job" (Mike 2026-10-02): an accordion above
+ * the notebook that writes a text entry onto a chosen job's Notes & Photos
+ * log, because a note jotted in a hurry is usually about a job.
+ *
  * @package PaintClarity
  */
 
@@ -43,6 +47,55 @@ if (isset($_POST['paintops_add_note'])
         $po_notes_notice = '<div class="paintops-notice is-success">Note saved.</div>';
     }
 }
+
+// ---- Handle: add a note to a JOB's log (Mike 2026-10-02) ------------------
+// Business Notes is a main menu item and the place a busy owner opens to jot
+// something down, and in a hurry the something is usually about a job. This
+// writes a text entry onto that job's Notes & Photos log (the same row the
+// job's own composer writes, via paintops_add_job_text_note()), so the note
+// lands where the crew and the job page will see it, not in the business
+// notebook where it would need moving later.
+$po_jobnote_notice = '';
+$po_jobnote_open   = false;
+$po_jobnote_job    = 0;
+$po_jobnote_text   = '';
+if (isset($_POST['paintops_add_job_note_here'])
+    && wp_verify_nonce($_POST['paintops_jobnote_nonce'] ?? '', 'paintops_jobnote_add')
+    && (!function_exists('paintops_once_check') || paintops_once_check())) {
+    $po_jobnote_open = true;
+    $po_jobnote_job  = (int) ($_POST['jobnote_job_id'] ?? 0);
+    $po_jobnote_text = sanitize_textarea_field(wp_unslash($_POST['jobnote_text'] ?? ''));
+    $po_jobnote_row  = $po_jobnote_job > 0
+        ? $wpdb->get_row($wpdb->prepare("SELECT id, custFirst, custLast, jobTitle FROM %i WHERE id = %d LIMIT 1", paintops_table('jobs'), $po_jobnote_job))
+        : null;
+    if (!$po_jobnote_row) {
+        $po_jobnote_notice = '<div class="paintops-notice is-error">Pick the job this note belongs to.</div>';
+    } elseif (trim($po_jobnote_text) === '') {
+        $po_jobnote_notice = '<div class="paintops-notice is-error">Write the note before saving.</div>';
+    } elseif (!function_exists('paintops_add_job_text_note')) {
+        $po_jobnote_notice = '<div class="paintops-notice is-error">Job notes are not available on this install.</div>';
+    } else {
+        $po_jobnote_res = paintops_add_job_text_note($po_jobnote_job, $po_jobnote_text);
+        if (is_wp_error($po_jobnote_res)) {
+            $po_jobnote_notice = '<div class="paintops-notice is-error">' . esc_html($po_jobnote_res->get_error_message()) . '</div>';
+        } else {
+            $po_jobnote_who  = trim((string) $po_jobnote_row->custFirst . ' ' . (string) $po_jobnote_row->custLast);
+            $po_jobnote_link = paintops_href(['jobPhotos' => $po_jobnote_job]);
+            $po_jobnote_notice = '<div class="paintops-notice is-success">Note added to job #' . (int) $po_jobnote_job . ($po_jobnote_who !== '' ? ', ' . esc_html($po_jobnote_who) : '') . '. <a href="' . esc_url($po_jobnote_link) . '">Open its Notes &amp; Photos</a></div>';
+            $po_jobnote_text = '';
+            // Keep the job selected: a second note in a row is usually about
+            // the same job.
+        }
+    }
+}
+
+// Open requests and jobs for the picker: newest first, completed and not-won
+// left out (a note on a finished job belongs on the job page itself), the
+// label shaped like the Jobs page so it reads at a glance.
+$po_jobnote_choices = $wpdb->get_results($wpdb->prepare(
+    "SELECT id, custFirst, custLast, jobTitle, jobType FROM %i WHERE not_won != 1 AND completed != 1 ORDER BY id DESC LIMIT 150",
+    paintops_table('jobs')));
+$po_jobnote_choices = is_array($po_jobnote_choices) ? $po_jobnote_choices : [];
 
 // ---- Handle: update (edit) a note ------------------------------------------
 if (isset($_POST['paintops_update_note'])) {
@@ -87,6 +140,41 @@ $po_note_date = function ($row) {
     <?php echo wp_kses($po_notes_notice, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
 
     <p class="description" style="margin-top:0;">A simple place for business notes: reminders, vendor account numbers, insurance renewal dates, anything you want to keep. Available on Free and Pro.</p>
+
+    <?php echo wp_kses($po_jobnote_notice, paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+
+    <details class="cs-fin-acc" id="poJobNoteAcc" style="margin:0 0 12px;"<?php echo $po_jobnote_open ? ' open' : ''; ?>>
+        <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">Add a Note to a Job</span></summary>
+        <div class="cs-fin-acc-body">
+            <p class="description" style="margin:0 0 10px;">Jot something onto a job's Notes &amp; Photos log without leaving this page. It is stamped with the time and your name, the same as a note added on the job itself.</p>
+            <?php if (empty($po_jobnote_choices)) : ?>
+                <p style="margin:0;color:var(--po-text-muted,#777);">No open requests or jobs to add a note to.</p>
+            <?php else : ?>
+            <form method="post" style="margin:0;">
+                <?php paintops_nonce_field('paintops_jobnote_add', 'paintops_jobnote_nonce'); ?>
+                <?php echo wp_kses(function_exists('paintops_once_field') ? paintops_once_field() : '', paintops_kses_allowed_html(), paintops_kses_protocols()); ?>
+                <p style="margin:0 0 10px;">
+                    <label for="poJobNoteJob" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Job</label>
+                    <select name="jobnote_job_id" id="poJobNoteJob" translate="no" class="notranslate" style="width:100%;max-width:520px;box-sizing:border-box;">
+                        <option value="0">Pick a request or job...</option>
+                        <?php foreach ($po_jobnote_choices as $jc) :
+                            $jc_name  = trim((string) $jc->custFirst . ' ' . (string) $jc->custLast);
+                            $jc_title = trim((string) $jc->jobTitle);
+                            $jc_label = '#' . (int) $jc->id . ' ' . ($jc_name !== '' ? $jc_name : 'Customer') . ($jc_title !== '' ? ', ' . $jc_title : '') . ((int) $jc->jobType === 2 ? ' (job)' : ' (request)');
+                        ?>
+                            <option value="<?php echo esc_attr((string) (int) $jc->id); ?>"<?php selected($po_jobnote_job, (int) $jc->id); ?>><?php echo esc_html($jc_label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+                <p style="margin:0 0 12px;">
+                    <label for="poJobNoteText" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px;">Note</label>
+                    <textarea name="jobnote_text" id="poJobNoteText" rows="3" placeholder="What happened, or what to remember about this job" style="width:100%;max-width:640px;box-sizing:border-box;"><?php echo esc_textarea($po_jobnote_text); ?></textarea>
+                </p>
+                <p style="margin:0;"><button type="submit" name="paintops_add_job_note_here" value="1" class="paintops-btn paintops-btn-primary">Add to Job Log</button></p>
+            </form>
+            <?php endif; ?>
+        </div>
+    </details>
 
     <details class="cs-fin-acc" style="margin:0 0 18px;"<?php echo $po_notes_add_open ? ' open' : ''; ?>>
         <summary><span class="cs-fin-acc-title" style="font-size:14.5px;">New Note</span></summary>

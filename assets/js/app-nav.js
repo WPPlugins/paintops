@@ -43,6 +43,27 @@
 			// job-style.php), so the two stack instead of overlapping.
 			document.body.classList.add('paintops-nav-bottom-active');
 
+			// FIELDS LAND ABOVE THE BARS (setup audit 1.2.092). A field you tap,
+			// tab to or jump to used to scroll into view UNDER the bottom menu
+			// or the fixed Save bar. scroll-padding-bottom is what the browser
+			// keeps clear when it scrolls a field into view, so it is set to
+			// the height those fixed bars actually take on this screen (text
+			// size and the phone's safe area change it), plus a little room.
+			// The bottom menu is hidden on desktop, so there only a fixed Save
+			// bar counts.
+			var padForBars = function() {
+				var top = window.innerHeight;
+				[bar, document.querySelector('.paintops-sticky-save')].forEach(function(el) {
+					if (!el || window.getComputedStyle(el).position !== 'fixed') { return; }
+					var r = el.getBoundingClientRect();
+					if (r.height > 0) { top = Math.min(top, r.top); }
+				});
+				var pad = Math.max(0, Math.round(window.innerHeight - top));
+				document.documentElement.style.scrollPaddingBottom = pad ? (pad + 12) + 'px' : '';
+			};
+			padForBars();
+			window.addEventListener('resize', padForBars);
+
 			// TWO bottom sheets now (Mike 2026-09-13): "More", and the "+ New"
 			// chooser that replaced the raised +'s direct link to New Request.
 			// They share ONE backdrop and only one is ever open, so opening
@@ -100,6 +121,10 @@
 				try { url = new URL(a.href, window.location.href); } catch (err) { return; }
 				if (url.protocol !== 'http:' && url.protocol !== 'https:') { return; }
 				if (url.origin === window.location.origin && url.pathname.replace(/\/+$/, '') === paintopsAppPath) { return; }
+				// Sign out stays in this tab (audit 2026-10-13, P2-17): it is
+				// leaving the app, not visiting something beside it, and a new
+				// tab left the signed-in app open behind it on a shared phone.
+				if (url.origin === window.location.origin && /\/wp-login\.php$/.test(url.pathname)) { return; }
 				a.target = '_blank';
 				a.rel = (a.rel ? a.rel + ' ' : '') + 'noopener';
 			}, true);
@@ -125,3 +150,40 @@
 				}, 0);
 			}, true);
 		})();
+
+/* Crew initials: show / hide the full names (2026-10-01, refined 2026-10-02).
+ * One plain <button> holds the initials, so click, tap, Enter and Space all
+ * work; aria-expanded and the aria-label ("Show crew names" / "Hide crew
+ * names", no visible text) are kept in step. It is not a
+ * data-po-toggle and holds no link, so the row's Actions menu and links
+ * never act on it; the click is left to bubble so po-toggles.js treats it
+ * like any other click outside a floating menu. A click anywhere outside
+ * an open one collapses it. */
+(function () {
+	function setOpen(btn, open) {
+		btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		btn.setAttribute('aria-label', open ? (btn.getAttribute('data-hide') || 'Hide crew names') : (btn.getAttribute('data-show') || 'Show crew names'));
+		var id = btn.getAttribute('aria-controls');
+		var list = id ? document.getElementById(id) : null;
+		if (list) { list.hidden = !open; }
+	}
+	function closeAll(except) {
+		Array.prototype.forEach.call(document.querySelectorAll('.po-jrow-crewbtn[aria-expanded="true"]'), function (b) {
+			if (b !== except) { setOpen(b, false); }
+		});
+	}
+	document.addEventListener('click', function (ev) {
+		var b = ev.target && ev.target.closest ? ev.target.closest('.po-jrow-crewbtn') : null;
+		if (!b) {
+			if (!(ev.target && ev.target.closest && ev.target.closest('.po-jrow-crew'))) { closeAll(null); }
+			return;
+		}
+		ev.preventDefault();
+		var open = b.getAttribute('aria-expanded') === 'true';
+		closeAll(b);
+		setOpen(b, !open);
+	});
+	document.addEventListener('keydown', function (ev) {
+		if (ev.key === 'Escape' || ev.key === 'Esc') { closeAll(null); }
+	});
+})();

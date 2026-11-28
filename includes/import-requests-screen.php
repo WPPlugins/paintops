@@ -304,7 +304,7 @@ function paintops_import_req_render_map(): void {
             echo '<p class="description" style="margin:4px 0 0;">Read as month/day/year, so 3/4/2026 is March 4th. A date we cannot read for certain is left off the schedule rather than guessed at.</p>';
         }
         if ($field === 'total') {
-            echo '<p class="description" style="margin:4px 0 0;">Stored in whole dollars, so cents are rounded to the nearest dollar.</p>';
+            echo '<p class="description" style="margin:4px 0 0;">Cents are kept. A tax figure is matched to one of your rates under Business &gt; Pricing Rules when one fits, so a two-tax quote is filed under both names.</p>';
         }
         if ($field === 'line_items') {
             echo '<p class="description" style="margin:4px 0 0;">Whatever your old system exported goes straight onto the quote, however it is formatted.</p>';
@@ -393,7 +393,7 @@ function paintops_import_req_render_preview(): void {
             echo '<td>' . esc_html($how[(string) $s['how']] ?? (string) $s['how']) . '</td>';
             echo '<td>' . esc_html((string) $s['title']) . '</td>';
             echo '<td>' . esc_html($s['date'] !== '' ? (string) $s['date'] : 'none') . '</td>';
-            echo '<td>' . ($s['total'] === null ? 'none' : esc_html('$' . number_format_i18n((int) $s['total']))) . '</td>';
+            echo '<td>' . ($s['total'] === null ? 'none' : esc_html('$' . number_format_i18n((float) $s['total'], 2))) . '</td>';
             echo '</tr>';
         }
         echo '</tbody></table></div>';

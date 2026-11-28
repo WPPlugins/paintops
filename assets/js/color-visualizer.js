@@ -774,7 +774,7 @@
 			wctx.clearRect(0, 0, W, H);
 			wctx.drawImage(img, 0, 0, W, H);
 			baseData = wctx.getImageData(0, 0, W, H).data;
-			surfaces = []; activeId = null;
+			surfaces = []; activeId = null; showBrushPanel();
 			els.stage.classList.remove('is-empty');
 			// With a photo in, the stage is the painting surface rather than a
 			// file picker, so the toolbar regains the only way to swap.
@@ -802,6 +802,31 @@
 		};
 	}
 
+	/* On-screen stand-in for Shift (add) and Alt (take away), see the
+	   markup note on #poVisBrushPanel. A held key still wins. */
+	var brush = 'new';
+	var BRUSH_BTN = { 'new': 'poVisBrushNew', add: 'poVisBrushAdd', cut: 'poVisBrushCut' };
+	function setBrush(b) {
+		brush = b;
+		Object.keys(BRUSH_BTN).forEach(function (k) {
+			var el = $(BRUSH_BTN[k]);
+			if (!el) { return; }
+			el.classList.toggle('is-on', k === b);
+			el.setAttribute('aria-checked', k === b ? 'true' : 'false');
+		});
+	}
+	Object.keys(BRUSH_BTN).forEach(function (k) {
+		var el = $(BRUSH_BTN[k]);
+		if (el) { el.addEventListener('click', function () { setBrush(k); }); }
+	});
+	function showBrushPanel() {
+		var pnl = $('poVisBrushPanel');
+		if (pnl) { pnl.hidden = !surfaces.length; }
+		if (!surfaces.length) { setBrush('new'); }
+	}
+	function wantAdd(ev) { return !!(ev.shiftKey || (!ev.altKey && brush === 'add')); }
+	function wantCut(ev) { return !!(ev.altKey || (!ev.shiftKey && brush === 'cut')); }
+
 	view.addEventListener('click', function (ev) {
 		if (!baseData || selMode === 'rect') { return; }
 		var r = view.getBoundingClientRect();
@@ -815,7 +840,16 @@
 		if (found.tightened) { showTol(found.tol, true); }
 
 		var a = active();
-		if (ev.shiftKey && a) {
+		if (wantCut(ev) && a) {
+			/* take the tapped region OUT of the selected surface */
+			for (var q = 0; q < W * H; q++) { if (mask[q]) { a.mask[q] = 0; } }
+			a.seeds.push({ op: 'cut', kind: 'point', x: x, y: y, mode: selMode });
+			view.classList.remove('is-busy');
+			els.hint.innerHTML = '<b>Taken away.</b> Tap another part that should not be painted, or switch back to Add to it or New surface.';
+			renderList(); render(); updateUndo(); showBrushPanel();
+			return;
+		}
+		if (wantAdd(ev) && a) {
 			for (var p = 0; p < W * H; p++) { if (mask[p] > a.mask[p]) { a.mask[p] = mask[p]; } }
 			a.seeds.push({ op: 'add', kind: 'point', x: x, y: y, mode: selMode });
 			a.tol = found.tol;
@@ -840,17 +874,17 @@
 			els.hint.innerHTML = '<b>Tightened the selection to ' + found.tol + '.</b> At the setting you had, ' +
 				'it was spreading across most of the photo, which usually means the floor or the ground ' +
 				'measures about the same as the wall. Nudge the tolerance back up if it stopped too short.';
-			renderList(); render(); updateUndo();
+			renderList(); render(); updateUndo(); showBrushPanel();
 			return;
 		}
 		/* Spell out the ORDER. The right-hand panel is an inspector for
 		   whichever surface is selected, so setting a color before clicking
 		   the next surface silently repaints the previous one. Saying
 		   "click first, then color" is the whole fix. */
-		els.hint.innerHTML = '<b>Selected.</b> Turn the wheel to color it, and shift-click to add another ' +
-			'patch of the same surface. To paint something else, click that surface in the photo first, ' +
-			'then give it a color.';
-		renderList(); render(); updateUndo();
+		els.hint.innerHTML = '<b>Selected.</b> Turn the wheel to color it. Spread too far, or missed a patch? ' +
+			'Use the "Next tap on the photo" switch under the tolerance: Take away removes what you tap, Add to it adds it. ' +
+			'To paint something else, choose New surface and tap that surface first, then give it a color.';
+		renderList(); render(); updateUndo(); showBrushPanel();
 	});
 
 	/* ================= the box tool =================
@@ -877,7 +911,7 @@
 		try { view.setPointerCapture(ev.pointerId); } catch (e) { /* not fatal */ }
 		var pt = canvasPoint(ev);
 		rectDrag = { x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y,
-		             shift: ev.shiftKey, alt: ev.altKey, id: ev.pointerId };
+		             shift: wantAdd(ev), alt: wantCut(ev), id: ev.pointerId };
 		drawBand();
 	});
 
@@ -930,7 +964,7 @@
 				'the same surface, and holding Alt while you drag cuts one back out, which is how you ' +
 				'take the windows and the doors off a wall.';
 		}
-		renderList(); render(); updateUndo();
+		renderList(); render(); updateUndo(); showBrushPanel();
 	});
 
 	els.wheel.addEventListener('pointerdown', function (e) {
@@ -1061,6 +1095,21 @@
 
 	$('poVisLoad').addEventListener('click', function () { $('poVisFile').click(); });
 	$('poVisFile').addEventListener('change', onPicked);
+	// Job-photo strip (2026-10-01): one tap loads a photo already on the
+	// job, same path a chosen file takes. The image is same-origin (the
+	// private-file view or the media library), so the canvas stays
+	// readable for the flood fill.
+	var thumbStrip = $('poVisThumbs');
+	if (thumbStrip) {
+		thumbStrip.addEventListener('click', function (ev) {
+			var b = ev.target.closest('.po-aiv-thumb');
+			if (!b) { return; }
+			Array.prototype.forEach.call(thumbStrip.querySelectorAll('.po-aiv-thumb'), function (x) { x.classList.remove('is-on'); });
+			b.classList.add('is-on');
+			lastFile = null;
+			setImage(b.getAttribute('data-url'), b.getAttribute('data-caption') || 'Job photo');
+		});
+	}
 	var camInput = $('poVisCamera');
 	if (camInput) { camInput.addEventListener('change', onPicked); }
 
@@ -1139,10 +1188,21 @@
 	cmp.addEventListener('keyup', showNew);
 
 	els.btnUndo.addEventListener('click', function () {
+		/* One step back, not one surface back (2026-10-01). A surface built
+		   from several taps (add, take away) loses its LAST tap and is
+		   rebuilt; a surface with one tap is removed, as before. */
+		var a = active();
+		if (a && a.seeds && a.seeds.length > 1) {
+			a.seeds.pop();
+			rebuildSurface(a, a.tol || parseInt(els.tol.value, 10));
+			els.hint.innerHTML = '<b>Undid the last tap.</b> The surface is back to how it was before it.';
+			renderList(); render(); updateUndo(); showBrushPanel();
+			return;
+		}
 		surfaces.pop();
 		pickedIds = [];
 		activeId = surfaces.length ? surfaces[surfaces.length - 1].id : null;
-		renderList(); render(); updateUndo();
+		renderList(); render(); updateUndo(); showBrushPanel();
 	});
 
 	$('poVisPrint').addEventListener('click', function () { window.print(); });

@@ -18,7 +18,24 @@ body.po-doc-shell { padding:40px 24px; }
 .paintops-accept-btn { display:inline-block; background:#2563eb; color:#fff; border:none; padding:14px 28px; font-size:16px; border-radius:6px; cursor:pointer; margin-top:20px; }
 .paintops-status-badge { display:inline-block; background:#e6f4ea; color:#1e7a34; padding:4px 10px; border-radius:20px; font-size:13px; font-weight:600; }
 .paintops-quote-toggle { margin:12px 0 20px; }
-.paintops-quote-toggle > summary { cursor:pointer; color:#2563eb; font-size:14px; }
+/* The toggle is a button the size of the Accept button (2026-10-30): a
+ * customer who sees the total and the add-ons has to see this too. */
+.paintops-quote-toggle > summary.paintops-quote-toggle-btn {
+	display:flex; align-items:center; justify-content:center; gap:8px;
+	box-sizing:border-box; width:100%; max-width:360px; padding:12px 18px;
+	border:2px solid #2563eb; border-radius:6px; background:#fff; color:#2563eb;
+	font-size:16px; font-weight:600; line-height:1.2; cursor:pointer; list-style:none;
+}
+.paintops-quote-toggle > summary.paintops-quote-toggle-btn::-webkit-details-marker { display:none; }
+.paintops-quote-toggle > summary.paintops-quote-toggle-btn::marker { content:''; }
+.paintops-quote-toggle > summary.paintops-quote-toggle-btn:hover { background:#eef4ff; }
+.paintops-quote-toggle > summary.paintops-quote-toggle-btn:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.paintops-quote-toggle-chev { flex:0 0 auto; transition:transform .15s ease; }
+.paintops-quote-toggle[open] > summary .paintops-quote-toggle-chev { transform:rotate(180deg); }
+.paintops-quote-toggle-hide { display:none; }
+.paintops-quote-toggle[open] > summary .paintops-quote-toggle-show { display:none; }
+.paintops-quote-toggle[open] > summary .paintops-quote-toggle-hide { display:inline; }
+@media (max-width:600px) { .paintops-quote-toggle > summary.paintops-quote-toggle-btn { max-width:none; } }
 .paintops-quote-toggle-body { margin-top:14px; font-size:13px; border-top:1px solid #eee; padding-top:14px; }
 .paintops-quote-toggle-body table { width:100%; border-collapse:collapse; margin-bottom:20px; }
 .paintops-quote-toggle-body h3 { margin-bottom:6px; }

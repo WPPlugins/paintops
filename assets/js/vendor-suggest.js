@@ -100,19 +100,22 @@
             current = m;
             tip.textContent = '';
             var q = document.createElement('span');
-            q.textContent = 'Already on your books as ';
+            var I18N = cfg.i18n || {};
+            // "%s" marks where the vendor name goes in the translated sentence.
+            var parts = (I18N.alreadyAs || 'Already on your books as %s. Use it?').split('%s');
+            q.textContent = parts[0];
             var strong = document.createElement('strong');
             strong.textContent = m.label;
             q.appendChild(strong);
-            q.appendChild(document.createTextNode('. Use it?'));
+            q.appendChild(document.createTextNode(parts.length > 1 ? parts[1] : ''));
             var yes = document.createElement('button');
             yes.type = 'button';
             yes.className = 'po-vendor-tip-yes';
-            yes.textContent = 'Use ' + m.label;
+            yes.textContent = (I18N.useVendor || 'Use %s').replace('%s', m.label);
             var no = document.createElement('button');
             no.type = 'button';
             no.className = 'po-vendor-tip-no';
-            no.textContent = 'Keep what I typed';
+            no.textContent = (I18N.keepTyped || 'Keep what I typed');
             tip.appendChild(q);
             tip.appendChild(yes);
             tip.appendChild(no);

@@ -19,6 +19,12 @@
 	var combos = Array.isArray(paintopsUpsellCombos) ? paintopsUpsellCombos : [];
 	var symbol = (typeof paintopsUpsellCurrency === 'string') ? paintopsUpsellCurrency : '$';
 	var plan = (typeof paintopsUpsellPlan === 'string') ? paintopsUpsellPlan : '';
+	// The "we will arrange the deposit with you directly" line the server
+	// prints when there is no Pay button; '' when the deposit is paid online.
+	var offlineNote = (typeof paintopsUpsellOfflineNote === 'string') ? paintopsUpsellOfflineNote : '';
+	// Amounts are wrapped the way paintops_nt() wraps them on the server, so a
+	// browser's page translation leaves the figures alone after a re-render.
+	function nt(s) { return '<span translate="no" class="notranslate">' + s + '</span>'; }
 
 	function money(n) {
 		return symbol + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -53,15 +59,17 @@
 		var total = currentTotal();
 
 		var hero = document.getElementById('paintops-quote-total');
-		if (hero) { hero.textContent = money(total); }
+		if (hero) { hero.innerHTML = nt(money(total)); }
 
 		var note = document.getElementById('paintops-total-note');
 		if (note) {
 			var picked = 0;
 			boxes().forEach(function (b) { if (b.checked) { picked++; } });
+			// The document's own word (quote, estimate or bid), set by the page.
+			var doc = (typeof paintopsUpsellDocWord === 'string' && paintopsUpsellDocWord) ? paintopsUpsellDocWord : 'quote';
 			note.textContent = picked === 0
-				? 'Base quote. Tick any add-ons below and this total updates.'
-				: (picked === 1 ? 'Base quote plus 1 add-on.' : 'Base quote plus ' + picked + ' add-ons.');
+				? 'Base ' + doc + '. Tick any add-ons below and this total updates.'
+				: (picked === 1 ? 'Base ' + doc + ' plus 1 add-on.' : 'Base ' + doc + ' plus ' + picked + ' add-ons.');
 		}
 
 		var line = document.getElementById('paintops-deposit-line');
@@ -72,16 +80,19 @@
 		if (!line || !combo) { return; }
 
 		if (combo.requires) {
-			var html = '<p>A deposit of <strong>' + money(combo.deposit) + '</strong> (' +
-				trimPct(combo.percent) + '% of the work) is required before work begins. The remaining <strong>' +
-				money(combo.remaining) + '</strong> is due upon completion.</p>';
+			var html = '<p>A deposit of <strong>' + nt(money(combo.deposit)) + '</strong> (' +
+				(combo.pctPhrase ? combo.pctPhrase : trimPct(combo.percent) + '% of the work') + ') is required before work begins. The remaining <strong>' +
+				nt(money(combo.remaining)) + '</strong> is due upon completion.</p>';
+			if (offlineNote) {
+				html += '<p style="font-size:13px;color:#666;">' + offlineNote + '</p>';
+			}
 			// The card fee disclosure lives inside this sentence block, so
 			// it has to be rebuilt with it or ticking an add-on would make
 			// the fee notice silently disappear.
 			if (combo.fee > 0.005) {
 				html += '<p style="font-size:13px;color:#666;">Paying by card adds a ' + trimPct(combo.feePct) +
-					'% processing fee of ' + money(combo.fee) + ', so the card is charged ' +
-					money(combo.deposit + combo.fee) +
+					'% processing fee of ' + nt(money(combo.fee)) + ', so the card is charged ' +
+					nt(money(combo.deposit + combo.fee)) +
 					'. The fee covers card processing and does not reduce what is left on the job.</p>';
 			}
 			line.innerHTML = html;
@@ -96,5 +107,12 @@
 		if (e.target && e.target.classList.contains('paintops-upsell-box')) { render(); }
 	});
 
-	render();
+	// No render at load (audit 2026-10-13, P2-7): the server's sentence stands
+	// until a box is ticked. Rendering here used to replace "35% of the work"
+	// with "34.99%" and drop the offline-deposit line before the customer
+	// had touched anything. A box left ticked by a browser restore is
+	// re-applied, since the server rendered the page for none ticked.
+	var anyTicked = false;
+	boxes().forEach(function (b) { if (b.checked) { anyTicked = true; } });
+	if (anyTicked) { render(); }
 })();

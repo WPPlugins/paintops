@@ -1,5 +1,8 @@
 (function () {
   var CFG = window.paintopsPwaCfg || {};
+  // Wording comes from the page's config (translated server-side, 1.2.083); English when a key is missing.
+  var I18N = CFG.i18n || {};
+  function t(key, fallback) { return (I18N && typeof I18N[key] === 'string' && I18N[key] !== '') ? I18N[key] : fallback; }
   var SW_URL = CFG.swUrl;
   var PRECACHE_URL = CFG.precacheUrl;
   var SCOPE = CFG.scope;
@@ -30,13 +33,26 @@
           }
         });
 
-      if (document.querySelector('.paintops-login-required')) {
-        // Signed out on a shared device: clear cached job pages.
+      // THE SIGN-IN BOX ONLY (data-po-signed-out), not every box that
+      // shares its class: "You do not have access to this job" and the
+      // vehicle log's refusal use the same styling for a signed-in painter,
+      // and clearing the saved pages and photos on those would strip the
+      // phone of its offline copies over a reassigned job (review of
+      // 1.2.081).
+      if (document.querySelector('.paintops-login-required[data-po-signed-out]')) {
+        // Signed out on a shared device: clear cached job pages and the
+        // photos and receipts saved with them.
         navigator.serviceWorker.ready.then(function (reg) {
           if (reg && reg.active) {
             reg.active.postMessage({ type: 'paintops-clear-pages' });
           }
         }).catch(function () {});
+        // A punch saved on this phone while the login lapsed is still in
+        // the outbox (the Time Clock client only runs when signed in), so
+        // say so beside the login box instead of letting the drain's own
+        // notice vanish in the reload (audit 2026-10-13, painter P3). It
+        // sends by itself after the next sign-in.
+        paintopsNoteQueuedPunches();
       } else {
         // Logged in: pre-cache today's jobs once per session while online.
         paintopsPrecacheToday();
@@ -45,6 +61,34 @@
   }
 
   // --- Pre-cache today's scheduled jobs (tier 2) ---------------------
+  function paintopsNoteQueuedPunches() {
+    if (!('indexedDB' in window)) { return; }
+    try {
+      var req = indexedDB.open('paintops-offline', 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains('timeclock_outbox')) { db.createObjectStore('timeclock_outbox', { keyPath: 'op_id' }); }
+      };
+      req.onsuccess = function () {
+        var db = req.result;
+        try {
+          var r = db.transaction('timeclock_outbox', 'readonly').objectStore('timeclock_outbox').count();
+          r.onsuccess = function () {
+            var n = r.result || 0;
+            if (!n) { return; }
+            var box = document.querySelector('.paintops-login-required[data-po-signed-out]');
+            if (!box || box.querySelector('.paintops-tc-queued-note')) { return; }
+            var p = document.createElement('p');
+            p.className = 'paintops-tc-queued-note';
+            p.style.cssText = 'margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#fff3cd;color:#5c4a1a;border:1px solid #e0c36a;font-size:14px;';
+            p.textContent = (n === 1 ? t('queuedOne', 'A check-in or check-out saved on this phone is waiting to send. Log in and it will send on its own.') : t('queuedMany', '%d check-ins or check-outs saved on this phone are waiting to send. Log in and it will send on its own.').replace('%d', String(n)));
+            box.appendChild(p);
+          };
+        } catch (e) { /* no store yet */ }
+      };
+    } catch (e) { /* IndexedDB unavailable */ }
+  }
+
   function paintopsPrecacheToday() {
     if (!navigator.onLine) { return; }
     try { if (sessionStorage.getItem('paintops_precached') === '1') { return; } } catch (e) {}
@@ -87,7 +131,7 @@
   if (chip && isIOS && !isStandalone && !chipDismissed()) {
     iosHint = true;
     var label = chip.querySelector('span');
-    if (label) { label.textContent = 'Install: tap Share, then Add to Home Screen'; }
+    if (label) { label.textContent = t('iosInstall', 'Install: tap Share, then Add to Home Screen'); }
     chip.classList.add('is-visible');
   }
   if (chip) {
